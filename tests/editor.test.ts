@@ -134,3 +134,26 @@ describe('auto lip-sync analysis', () => {
     expect(['A', 'O']).toContain(v[12]);
   });
 });
+
+describe('video export sizes', () => {
+  it('keeps the stage aspect ratio and even dimensions', async () => {
+    const { presetSize } = await import('../src/encode');
+    const doc = createDoc();
+    expect(presetSize(doc, 'doc')).toEqual({ width: 960, height: 540 });
+    expect(presetSize(doc, 1080)).toEqual({ width: 1920, height: 1080 });
+    doc.width = 1001;
+    doc.height = 777;
+    const s = presetSize(doc, 720);
+    expect(s.height).toBe(720);
+    expect(s.width % 2).toBe(0);
+    expect(Math.abs(s.width / s.height - 1001 / 777)).toBeLessThan(0.01);
+  });
+});
+
+describe('embedded media', () => {
+  it('decodes data: URLs without fetch (blocked by the app CSP)', async () => {
+    const { dataUrlBytes } = await import('../src/media');
+    expect([...new Uint8Array(dataUrlBytes('data:audio/wav;base64,UklGRg=='))]).toEqual([82, 73, 70, 70]);
+    expect([...new Uint8Array(dataUrlBytes('data:text/plain,hi%21'))]).toEqual([104, 105, 33]);
+  });
+});

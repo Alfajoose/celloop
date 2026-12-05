@@ -251,7 +251,39 @@ async function main() {
     });
     check(pubErrors.length === 0 && painted > 500, 'published page plays without errors');
 
-    console.log('10. Test Movie');
+    console.log('10. Export video with sound (frame-exact encoder)');
+    // A 1 s 440 Hz tone on its own audio layer, starting at frame 7.
+    await ed(() => {
+      const rate = 48000, n = rate;
+      const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+      const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+      w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+      for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.sin((i / rate) * 2 * Math.PI * 440) * 20000, true);
+      let bin = '';
+      const u = new Uint8Array(buf);
+      for (let i = 0; i < u.length; i++) bin += String.fromCharCode(u[i]);
+      const { app } = globalThis.celloop_editor;
+      app.edit('Add tone', () => app.doc.library.push({ id: 'tone', kind: 'sound', name: 'Tone', folder: '', src: 'data:audio/wav;base64,' + btoa(bin), duration: 1, peaks: [] }));
+      const layer = app.addLayer('audio', 'Voice');
+      app.edit('Place tone', () => layer.keyframes.push({ frame: 6, elements: [], transform: layer.keyframes[0].transform, tween: null, sound: { assetId: 'tone', sync: 'event', loops: 1 } }));
+    });
+    const total = await ed(() => globalThis.celloop_editor.movieFrames(globalThis.celloop_editor.app.doc).length);
+    await ed(() => globalThis.celloop_editor.commands.run('file.exportVideo'));
+    await page.waitForSelector('dialog.form-dialog');
+    await page.locator('dialog.form-dialog select').nth(2).selectOption('720');
+    const t0 = Date.now();
+    const [vid] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.locator('dialog.form-dialog button', { hasText: 'Export' }).click()]);
+    const vidPath = path.join(OUT, vid.suggestedFilename());
+    await vid.saveAs(vidPath);
+    const secs = (Date.now() - t0) / 1000;
+    const info = await ed((bytes) => globalThis.celloop_editor.inspectMedia(new Uint8Array(bytes)), [...fs.readFileSync(vidPath)]);
+    check(info.frames === total && info.height === 720, `${vid.suggestedFilename()}: ${info.videoCodec} ${info.width}×${info.height}, ${info.frames} of ${total} frames`);
+    check(Math.abs(info.duration - total / 24) < 0.1, `duration ${info.duration.toFixed(2)} s matches ${total} frames at 24 fps`);
+    check(!!info.audioCodec && info.sampleRate === 48000, `soundtrack encoded (${info.audioCodec}, ${info.sampleRate} Hz)`);
+    check(secs < total / 24, `encoded faster than real time (${secs.toFixed(1)} s for ${(total / 24).toFixed(1)} s of movie)`);
+
+    console.log('11. Test Movie');
     await page.keyboard.press('Control+Enter');
     await page.waitForTimeout(500);
     check(await page.locator('.test-movie canvas').isVisible(), 'Test Movie window open');

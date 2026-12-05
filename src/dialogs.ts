@@ -23,6 +23,8 @@ export function showForm(title: string, fields: Field[], ok = 'OK', note?: strin
     const dlg = el('dialog', 'form-dialog');
     const form = el('form');
     form.method = 'dialog';
+    // Values are clamped on submit; browser step validation would silently block it.
+    form.noValidate = true;
     form.append(el('h2', '', title));
     if (note) form.append(el('p', 'muted', note));
     const inputs = new Map<string, HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>();

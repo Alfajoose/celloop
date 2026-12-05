@@ -44,10 +44,10 @@ async function ready(doc: Doc): Promise<void> {
 }
 
 /** Render one movie frame into a canvas at `scale`. */
-export function drawMovieFrame(ctx: CanvasRenderingContext2D, doc: Doc, mf: MovieFrame, transparent = false, scale = 1): void {
+export function drawMovieFrame(ctx: CanvasRenderingContext2D, doc: Doc, mf: MovieFrame, transparent = false, scale = 1, scaleY = scale): void {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.setTransform(scale, 0, 0, scaleY, 0, 0);
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, doc.width, doc.height);

@@ -6,6 +6,7 @@ import './style.css';
 import { App, type ToolId } from './app';
 import { ASSETS } from './assets';
 import { EditorAudio } from './audio';
+import type { Container, QualityLevel } from './encode';
 import { Commands, displayShortcut, type Command } from './commands';
 import { confirmDialog, prompt, showForm } from './dialogs';
 import { Dock } from './dock';
@@ -21,7 +22,7 @@ import { actionsPanel, assetsPanel, framePickerPanel, importFiles, libraryPanel,
 import { sampleDoc } from './sample';
 import { progressOverlay, shortcutEditor, testMovie, toast } from './shell';
 import { isTyping, Stage } from './stage';
-import { clearRecovery, desktop, writeRecovery, openProject, openProjectFolder, readRecovery, saveProject, saveUncompressed, unpackDoc } from './storage';
+import { clearRecovery, desktop, safeName, saveBytes, writeRecovery, openProject, openProjectFolder, readRecovery, saveProject, saveUncompressed, unpackDoc } from './storage';
 import { TimelinePanel } from './timeline';
 import { readZip } from './zip';
 import { cameraLayer } from './tools';
@@ -68,6 +69,7 @@ async function guard(label: string, fn: () => Promise<unknown>): Promise<void> {
   try {
     await fn();
   } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') return void toast(`${label} cancelled`);
     const msg = err instanceof Error ? err.message : String(err);
     app.log(`${label} failed: ${msg}`);
     toast(`${label} failed: ${msg}`);
@@ -192,14 +194,61 @@ async function exportAnimatedGif(): Promise<void> {
   if (v) await withProgress('Export GIF', (p) => exportGIF(app.doc, { scene: sceneArg(v.scene), scale: Number(v.scale), transparent: !!v.transparent, loop: !!v.loop }, p));
 }
 
+const CODEC_NAMES: Record<string, string> = { avc: 'H.264', hevc: 'H.265', vp9: 'VP9', vp8: 'VP8', av1: 'AV1', aac: 'AAC', opus: 'Opus', vorbis: 'Vorbis' };
+const VIDEO_PREFS = 'celloop.videoExport.v1';
+
 async function exportMovie(): Promise<void> {
+  const doc = app.doc;
+  if (typeof VideoEncoder === 'undefined') return exportMovieRealtime();
+  // The encoder (and its muxer) loads only when a video is exported.
+  const { encodeMovie, encoderSupport, presetSize } = await import('./encode');
+  const support = await encoderSupport(doc.width - (doc.width % 2), doc.height - (doc.height % 2));
+  const containers = (['mp4', 'webm'] as Container[]).filter((c) => support[c].video);
+  if (!containers.length) return exportMovieRealtime();
+  const total = movieFrames(doc).length;
+  let prefs: Record<string, string | number | boolean> = {};
+  try {
+    prefs = JSON.parse(localStorage.getItem(VIDEO_PREFS) ?? '{}');
+  } catch {
+    // ignore
+  }
+  const label = (c: Container) => `${c.toUpperCase()} (${CODEC_NAMES[support[c].video ?? ''] ?? '?'}${support[c].audio ? ` + ${CODEC_NAMES[support[c].audio ?? '']}` : ', no sound encoder'})`;
+  const sizes: [string, string][] = [['doc', `Stage size (${doc.width}×${doc.height})`], ['720', '720p'], ['1080', '1080p (Full HD)'], ['1440', '1440p'], ['2160', '2160p (4K)']];
+  const v = await showForm('Export Video', [
+    { key: 'container', label: 'Format', type: 'select', value: containers.includes(prefs.container as Container) ? String(prefs.container) : containers[0], options: containers.map((c): [string, string] => [c, label(c)]) },
+    { key: 'scene', label: 'Scenes', type: 'select', value: 'all', options: sceneOptions() },
+    { key: 'size', label: 'Resolution', type: 'select', value: String(prefs.size ?? 'doc'), options: sizes },
+    { key: 'quality', label: 'Quality', type: 'select', value: String(prefs.quality ?? 'high'), options: [['very-low', 'Very low (smallest file)'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['very-high', 'Very high'], ['custom', 'Custom bitrate']] },
+    { key: 'mbps', label: 'Custom bitrate (Mbit/s)', type: 'number', value: Number(prefs.mbps ?? 8), min: 0.2, max: 200, step: 0.5 },
+    { key: 'from', label: 'From frame', type: 'number', value: 1, min: 1, max: total },
+    { key: 'to', label: 'To frame', type: 'number', value: total, min: 1, max: total },
+    { key: 'audio', label: 'Include sound', type: 'checkbox', value: prefs.audio !== false },
+  ], 'Export', `Every frame is encoded exactly; this is usually faster than playing the movie. ${total} frames at ${doc.fps} fps (${(total / doc.fps).toFixed(1)} s). Frame numbers count across scenes; with one scene chosen they count within it.`);
+  if (!v) return;
+  localStorage.setItem(VIDEO_PREFS, JSON.stringify({ container: v.container, size: v.size, quality: v.quality, mbps: v.mbps, audio: v.audio }));
+  const container = v.container as Container;
+  const { width, height } = presetSize(doc, v.size === 'doc' ? 'doc' : Number(v.size));
+  const quality = v.quality === 'custom' ? Math.round(Number(v.mbps) * 1e6) : (v.quality as QualityLevel);
+  const from = Math.min(Number(v.from), Number(v.to)) - 1;
+  const to = Math.max(Number(v.from), Number(v.to)) - 1;
+  const t0 = performance.now();
+  await withProgress('Export Video', async (p, signal) => {
+    const res = await encodeMovie(doc, { container, width, height, quality, start: from, end: to, audio: !!v.audio, scene: sceneArg(v.scene) }, p, signal);
+    const secs = (performance.now() - t0) / 1000;
+    app.log(`Video: ${res.frames} frames, ${width}×${height}, ${CODEC_NAMES[res.videoCodec]}${res.audioCodec ? ` + ${CODEC_NAMES[res.audioCodec]}` : ''}, ${(res.data.length / 1e6).toFixed(1)} MB, encoded in ${secs.toFixed(1)} s`);
+    return saveBytes(res.data, `${safeName(doc.name)}.${container}`, 'Video', [container], res.mime);
+  }, true);
+}
+
+/** Fallback for systems without WebCodecs: real-time recording. */
+async function exportMovieRealtime(): Promise<void> {
   const formats = videoFormats();
-  if (!formats.length) return void toast('Video recording is not supported on this system');
+  if (!formats.length) return void toast('Video export is not supported on this system');
   const v = await showForm('Export Video', [
     { key: 'format', label: 'Format', type: 'select', value: formats[0].ext, options: formats.map((f): [string, string] => [f.ext, f.label]) },
     { key: 'scene', label: 'Scenes', type: 'select', value: 'all', options: sceneOptions() },
     { key: 'scale', label: 'Scale', type: 'number', value: 1, min: 0.25, max: 4, step: 0.25 },
-  ], 'Export', 'Records in real time with the soundtrack mixed in.');
+  ], 'Export', 'This system has no frame encoder, so the movie is recorded in real time with the soundtrack mixed in.');
   if (v) await withProgress('Export Video', (p, signal) => exportVideo(app.doc, { format: String(v.format), scene: sceneArg(v.scene), scale: Number(v.scale) }, p, signal), true);
 }
 
@@ -1167,4 +1216,4 @@ async function startup(): Promise<void> {
 void startup();
 
 // Expose for scripting, automated checks and the Commands menu.
-(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc };
+(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc, inspectMedia: async (d: Uint8Array) => (await import('./encode')).inspectMedia(d) };

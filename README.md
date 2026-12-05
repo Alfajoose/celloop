@@ -47,7 +47,10 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
 
 **Test and publish**
 - **Test Movie** (Ctrl+Enter) runs frame scripts, buttons, movie clips and sound. **Debug Movie** (Ctrl+Shift+Enter) adds a live clip tree and a trace output.
-- **Export:** video with sound (MP4 or WebM), PNG sequence (with an optional transparent background), animated GIF, a single PNG, or a sprite sheet.
+- **Video export:** every frame is rendered and encoded exactly, so no frames drop and it's usually much faster than real time. The soundtrack is mixed offline to the exact sample.
+  - Formats: MP4 (H.264) or WebM (VP9). Sound is AAC where the system has an encoder, otherwise Opus.
+  - Settings: resolution (stage size, 720p, 1080p, 1440p or 4K), quality level or an exact bitrate, frame range, and sound on or off.
+- **Other exports:** PNG sequence (with an optional transparent background), animated GIF, a single PNG, or a sprite sheet.
 - **Publish HTML5 Canvas:** writes one self-contained `.html` file that includes the CelLoop player.
 
 **Files**
@@ -90,7 +93,9 @@ The acceptance run drives the real UI from start to finish:
 3. Extends a pause and moves the camera with a tween.
 4. Undoes and redoes, then saves and reopens.
 5. Jumps to a middle frame and checks that the exported PNG matches the editor render pixel for pixel.
-6. Plays the published HTML5 page and opens Test Movie.
+6. Plays the published HTML5 page.
+7. Exports an MP4 with a soundtrack and reads it back, checking frame count, length and audio.
+8. Opens Test Movie.
 
 ## Building installers
 
@@ -104,7 +109,7 @@ The simplest way to get a Windows installer is GitHub Actions:
 1. Open **Actions → Desktop builds → Run workflow**.
 2. When it finishes, download the `CelLoop-Windows` artifact.
 
-Pushing a tag such as `v0.2.0` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
+Pushing a tag such as `v0.3.0` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
 
 ## Project layout
 
@@ -119,7 +124,8 @@ Pushing a tag such as `v0.2.0` also publishes a GitHub Release with the installe
 | `src/commands.ts`, `src/menubar.ts`, `src/main.ts`, `src/shell.ts` | Commands and shortcuts, menus, app wiring, Test Movie. |
 | `src/runtime.ts`, `src/player/` | Movie runtime (scripts, buttons, clips, sound) and the standalone HTML5 player. |
 | `src/audio.ts`, `src/lipsync.ts`, `src/assets.ts` | Editor sound, Auto Lip-Sync, built-in assets. |
-| `src/export.ts`, `src/gif.ts`, `src/storage.ts`, `src/zip.ts` | Export and publish, GIF encoder, packages and recovery. |
+| `src/export.ts`, `src/encode.ts`, `src/gif.ts` | Export and publish; frame-exact video encoder (WebCodecs + Mediabunny); GIF encoder. |
+| `src/storage.ts`, `src/zip.ts` | Project packages, folders and crash recovery. |
 | `electron/` | Desktop shell: window, native dialogs, recovery file, file associations, safe preload bridge. |
 | `scripts/acceptance.cjs` | End-to-end acceptance shot. |
 

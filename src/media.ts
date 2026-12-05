@@ -46,9 +46,23 @@ export function audioContext(): AudioContext {
   return audioCtx;
 }
 
-export async function decodeDataUrl(src: string, ctx: BaseAudioContext = audioContext()): Promise<AudioBuffer> {
-  const bytes = await (await fetch(src)).arrayBuffer();
-  return ctx.decodeAudioData(bytes);
+/** Bytes of a data: URL, decoded in place (fetch() of data: URLs is blocked by the app's CSP). */
+export function dataUrlBytes(src: string): ArrayBuffer {
+  const comma = src.indexOf(',');
+  if (!src.startsWith('data:') || comma < 0) throw new Error('Sound data is not embedded');
+  const meta = src.slice(5, comma);
+  const body = src.slice(comma + 1);
+  if (meta.endsWith(';base64')) {
+    const bin = atob(body);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out.buffer;
+  }
+  return new TextEncoder().encode(decodeURIComponent(body)).buffer as ArrayBuffer;
+}
+
+export function decodeDataUrl(src: string, ctx: BaseAudioContext = audioContext()): Promise<AudioBuffer> {
+  return ctx.decodeAudioData(dataUrlBytes(src));
 }
 
 export function getSound(item: SoundItem): Promise<AudioBuffer> {
