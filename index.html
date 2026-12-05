@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'" />
+    <meta name="description" content="CelLoop: a free 2D animation studio." />
+    <link rel="icon" href="./icon.svg" />
+    <title>CelLoop</title>
+  </head>
+  <body>
+    <div id="app">
+      <!-- Title / menu bar. In the desktop app the window buttons sit at the right of this bar. -->
+      <header class="titlebar">
+        <div class="brand"><img src="./icon.svg" alt="" /><span>CelLoop</span></div>
+        <nav class="menubar" id="menubar"></nav>
+        <div class="drag-region"></div>
+        <button class="icon-btn" data-action="play" title="Test movie (Ctrl+Enter)"></button>
+      </header>
+
+      <!-- Document tabs -->
+      <div class="doctabs">
+        <div class="doctab active"><span id="doc-tab-name"></span><span class="dirty" id="doc-dirty"></span></div>
+      </div>
+
+      <!-- Left tool strip -->
+      <aside class="toolbar" id="toolbar"></aside>
+
+      <!-- Edit bar + stage -->
+      <main class="workspace">
+        <div class="editbar">
+          <span class="scene"><span class="scene-icon"></span>Scene 1</span>
+          <div class="spacer"></div>
+          <button class="icon-btn" data-action="zoom-fit" title="Fit stage in window (Ctrl+1)"></button>
+          <label class="zoom">
+            <select id="zoom" title="Zoom">
+              <option value="fit">Fit</option>
+              <option value="0.25">25%</option>
+              <option value="0.5">50%</option>
+              <option value="1">100%</option>
+              <option value="2">200%</option>
+              <option value="4">400%</option>
+            </select>
+          </label>
+        </div>
+        <div class="stage-wrap" id="stage-wrap">
+          <canvas id="stage"></canvas>
+        </div>
+      </main>
+
+      <!-- Right panel -->
+      <aside class="panel" id="panel"></aside>
+
+      <!-- Timeline -->
+      <section class="timeline" id="timeline"></section>
+    </div>
+
+    <div class="menu-popup" id="menu-popup" hidden></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <dialog id="help">
+      <h2>Keyboard shortcuts</h2>
+      <div class="keys">
+        <div><kbd>V</kbd> Selection</div>
+        <div><kbd>Q</kbd> Free transform</div>
+        <div><kbd>B</kbd> Brush</div>
+        <div><kbd>E</kbd> Eraser</div>
+        <div><kbd>R</kbd> Rectangle</div>
+        <div><kbd>O</kbd> Oval</div>
+        <div><kbd>N</kbd> Line</div>
+        <div><kbd>K</kbd> Paint bucket</div>
+        <div><kbd>I</kbd> Eyedropper</div>
+        <div><kbd>H</kbd> / <kbd>Space</kbd> Hand (pan)</div>
+        <div><kbd>Z</kbd> Zoom (Alt = out)</div>
+        <div><kbd>Ctrl</kbd>+wheel Zoom</div>
+        <div><kbd>Enter</kbd> Play / pause</div>
+        <div><kbd>,</kbd> <kbd>.</kbd> Previous / next frame</div>
+        <div><kbd>F5</kbd> Insert frame</div>
+        <div><kbd>Shift</kbd>+<kbd>F5</kbd> Remove frame</div>
+        <div><kbd>F6</kbd> Insert keyframe</div>
+        <div><kbd>Shift</kbd>+<kbd>F6</kbd> Clear keyframe</div>
+        <div><kbd>F7</kbd> Insert blank keyframe</div>
+        <div><kbd>Del</kbd> Delete selection</div>
+        <div><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> Undo / redo</div>
+        <div><kbd>Ctrl</kbd>+<kbd>S</kbd> Save</div>
+        <div><kbd>[</kbd> <kbd>]</kbd> Brush size</div>
+        <div><kbd>X</kbd> Swap stroke / fill</div>
+      </div>
+      <h3>Making a tween</h3>
+      <ol>
+        <li>Draw something on frame 1.</li>
+        <li>Click a later frame and press <kbd>F6</kbd> to copy the keyframe there.</li>
+        <li>Move, recolour or transform the drawing on the new keyframe.</li>
+        <li>Click back inside the first span and choose <b>Insert ▸ Classic Tween</b>, or set the tween in the Frame tab.</li>
+      </ol>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+
+    <dialog id="about">
+      <h2>CelLoop</h2>
+      <p class="muted">A free 2D animation studio. Version <span id="version"></span>.</p>
+      <form method="dialog"><button>Close</button></form>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
