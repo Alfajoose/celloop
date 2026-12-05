@@ -1,88 +1,161 @@
+// Desktop-style menu bar and context menus with submenus.
+
 export interface MenuItem {
   label: string;
   shortcut?: string;
   action?: () => void;
   enabled?: () => boolean;
   checked?: () => boolean;
+  submenu?: MenuEntry[] | (() => MenuEntry[]);
 }
 
 export type MenuEntry = MenuItem | 'separator';
 
 export interface Menu {
   label: string;
-  items: MenuEntry[];
+  items: MenuEntry[] | (() => MenuEntry[]);
 }
 
-/** A desktop-style menu bar: click to open, hover to switch, Esc to close. */
-export class MenuBar {
-  private open: number | null = null;
-  private readonly buttons: HTMLButtonElement[] = [];
+const resolve = (items: MenuEntry[] | (() => MenuEntry[])): MenuEntry[] => (typeof items === 'function' ? items() : items);
 
-  constructor(
-    bar: HTMLElement,
-    private readonly popup: HTMLElement,
-    private readonly menus: Menu[],
-  ) {
-    menus.forEach((menu, i) => {
-      const b = document.createElement('button');
-      b.className = 'menubar-item';
-      b.textContent = menu.label;
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (this.open === i) this.close();
-        else this.show(i);
-      });
-      b.addEventListener('mouseenter', () => {
-        if (this.open !== null && this.open !== i) this.show(i);
-      });
-      this.buttons.push(b);
-      bar.append(b);
-    });
-    document.addEventListener('pointerdown', (e) => {
-      if (this.open !== null && !popup.contains(e.target as Node) && !bar.contains(e.target as Node)) this.close();
-    });
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this.open !== null) {
-        e.stopPropagation();
-        this.close();
-      }
-    }, true);
+/** A stack of popup panels (menu + open submenus). */
+class PopupStack {
+  private panels: HTMLElement[] = [];
+  onClose: () => void = () => {};
+
+  constructor() {
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (this.panels.length && !this.panels.some((p) => p.contains(e.target as Node))) this.close();
+      },
+      true,
+    );
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key === 'Escape' && this.panels.length) {
+          e.stopPropagation();
+          e.preventDefault();
+          this.close();
+        }
+      },
+      true,
+    );
     window.addEventListener('blur', () => this.close());
   }
 
-  private show(index: number): void {
-    this.open = index;
-    this.buttons.forEach((b, i) => b.classList.toggle('open', i === index));
-    const menu = this.menus[index];
-    this.popup.replaceChildren();
-    for (const entry of menu.items) {
+  get open(): boolean {
+    return this.panels.length > 0;
+  }
+
+  show(items: MenuEntry[], x: number, y: number, depth = 0): void {
+    this.panels.splice(depth).forEach((p) => p.remove());
+    const panel = document.createElement('div');
+    panel.className = 'menu-popup';
+    panel.setAttribute('role', 'menu');
+    for (const entry of items) {
       if (entry === 'separator') {
-        this.popup.append(Object.assign(document.createElement('div'), { className: 'menu-sep' }));
+        panel.append(Object.assign(document.createElement('div'), { className: 'menu-sep' }));
         continue;
       }
       const item = document.createElement('button');
       item.className = 'menu-item';
-      const enabled = entry.enabled ? entry.enabled() : !!entry.action;
+      item.setAttribute('role', 'menuitem');
+      const enabled = entry.submenu ? true : entry.enabled ? entry.enabled() : !!entry.action;
       item.disabled = !enabled;
-      const check = entry.checked ? (entry.checked() ? '✓' : '') : '';
-      item.innerHTML = `<span class="menu-check">${check}</span><span class="menu-label"></span><span class="menu-shortcut"></span>`;
-      (item.querySelector('.menu-label') as HTMLElement).textContent = entry.label;
-      (item.querySelector('.menu-shortcut') as HTMLElement).textContent = entry.shortcut ?? '';
-      item.addEventListener('click', () => {
-        this.close();
-        entry.action?.();
-      });
-      this.popup.append(item);
+      const check = document.createElement('span');
+      check.className = 'menu-check';
+      check.textContent = entry.checked?.() ? '✓' : '';
+      const label = document.createElement('span');
+      label.className = 'menu-label';
+      label.textContent = entry.label;
+      const sc = document.createElement('span');
+      sc.className = 'menu-shortcut';
+      sc.textContent = entry.submenu ? '▸' : (entry.shortcut ?? '');
+      item.append(check, label, sc);
+      if (entry.submenu) {
+        const open = () => {
+          const r = item.getBoundingClientRect();
+          this.show(resolve(entry.submenu as MenuEntry[]), r.right - 2, r.top - 4, depth + 1);
+        };
+        item.addEventListener('mouseenter', open);
+        item.addEventListener('click', open);
+      } else {
+        item.addEventListener('mouseenter', () => this.panels.splice(depth + 1).forEach((p) => p.remove()));
+        item.addEventListener('click', () => {
+          this.close();
+          entry.action?.();
+        });
+      }
+      panel.append(item);
     }
-    const r = this.buttons[index].getBoundingClientRect();
-    this.popup.style.left = `${r.left}px`;
-    this.popup.style.top = `${r.bottom}px`;
-    this.popup.hidden = false;
+    document.body.append(panel);
+    // Keep on screen.
+    const r = panel.getBoundingClientRect();
+    const left = x + r.width > window.innerWidth ? Math.max(0, (depth ? x - r.width - (this.panels[depth - 1]?.offsetWidth ?? 0) + 4 : window.innerWidth - r.width - 4)) : x;
+    const top = y + r.height > window.innerHeight ? Math.max(0, window.innerHeight - r.height - 4) : y;
+    panel.style.left = `${left}px`;
+    panel.style.top = `${top}px`;
+    this.panels.push(panel);
   }
 
   close(): void {
-    this.open = null;
-    this.popup.hidden = true;
-    this.buttons.forEach((b) => b.classList.remove('open'));
+    if (!this.panels.length) return;
+    this.panels.forEach((p) => p.remove());
+    this.panels = [];
+    this.onClose();
+  }
+}
+
+let stackInstance: PopupStack | null = null;
+/** Created on first use so importing this module needs no DOM. */
+const popups = (): PopupStack => (stackInstance ??= new PopupStack());
+
+export function showContextMenu(items: MenuEntry[], x: number, y: number): void {
+  popups().close();
+  popups().show(items, x, y);
+}
+
+/** Menu bar: click to open, hover to switch while open, Esc to close. */
+export class MenuBar {
+  private openIndex: number | null = null;
+  private readonly buttons: HTMLButtonElement[] = [];
+
+  constructor(
+    bar: HTMLElement,
+    private readonly menus: Menu[],
+  ) {
+    popups().onClose = () => {
+      this.openIndex = null;
+      this.buttons.forEach((b) => b.classList.remove('open'));
+    };
+    menus.forEach((menu, i) => {
+      const b = document.createElement('button');
+      b.className = 'menubar-item';
+      b.textContent = menu.label;
+      b.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        if (this.openIndex === i) popups().close();
+        else this.show(i);
+      });
+      b.addEventListener('mouseenter', () => {
+        if (this.openIndex !== null && this.openIndex !== i) this.show(i);
+      });
+      this.buttons.push(b);
+      bar.append(b);
+    });
+  }
+
+  private show(index: number): void {
+    popups().close();
+    this.openIndex = index;
+    this.buttons.forEach((b, i) => b.classList.toggle('open', i === index));
+    const r = this.buttons[index].getBoundingClientRect();
+    popups().show(resolve(this.menus[index].items), r.left, r.bottom);
+    popups().onClose = () => {
+      this.openIndex = null;
+      this.buttons.forEach((b) => b.classList.remove('open'));
+    };
   }
 }

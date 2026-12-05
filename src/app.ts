@@ -1,111 +1,389 @@
+import {
+  elementMatrix,
+  layerLocked,
+  layerMatrix,
+  layerVisible,
+  resolveLayer,
+  setMatrix,
+  setPivot,
+  symbolFrame,
+  instanceElapsed,
+  type Resolved,
+} from './evaluate';
+import { apply, invert, mul, translate, unionRects, type Mat, type Point, type Rect } from './geometry';
 import { History } from './history';
-import { boundsOf } from './geometry';
 import {
   clamp,
+  clone,
   createDoc,
+  createLayer,
+  createTimeline,
+  defaultFx,
+  etf,
+  findSymbol,
   insertKeyframe,
-  isIdentity,
+  isShape,
   keyframeAt,
-  resolve,
+  reId,
+  symbolDependsOn,
+  uid,
+  uniqueName,
+  walkElements,
   type Doc,
+  type Element,
+  type Fill,
+  type InstanceEl,
   type Keyframe,
   type Layer,
+  type LibraryItem,
+  type ShapeEl,
+  type StrokeStyle,
+  type SymbolItem,
+  type SymbolType,
+  type TextEl,
+  type Timeline,
 } from './model';
-import { writeAutosave } from './storage';
+import { elementBounds, textMetrics } from './render';
+import { shapeOutline } from './shapes';
+import { writeRecovery } from './storage';
 
 export type ToolId =
   | 'select'
+  | 'subselect'
+  | 'lasso'
   | 'transform'
-  | 'brush'
-  | 'eraser'
-  | 'rect'
-  | 'ellipse'
+  | 'pen'
+  | 'pencil'
   | 'line'
-  | 'fill'
+  | 'brush'
+  | 'rect'
+  | 'oval'
+  | 'star'
+  | 'bucket'
+  | 'ink'
   | 'eyedropper'
+  | 'eraser'
+  | 'text'
+  | 'bone'
+  | 'warp'
   | 'hand'
-  | 'zoom';
+  | 'zoom'
+  | 'rotateview'
+  | 'camera';
 
-/** 'doc' = document changed, 'frame' = playhead moved, 'ui' = editor state changed. */
-export type ChangeKind = 'doc' | 'frame' | 'ui';
+/** 'doc' = content changed, 'frame' = playhead moved, 'ui' = editor state, 'output' = log. */
+export type ChangeKind = 'doc' | 'frame' | 'ui' | 'output';
 
-/** Editor state plus the open document. Views subscribe with `on`. */
-export class App {
-  doc: Doc;
-  frame = 0;
+export interface EditLevel {
+  kind: 'scene' | 'symbol';
+  id: string;
+  frame: number;
   layerId: string;
+  /** For edit-in-place: symbol space -> parent level space. Null = edit symbol on its own. */
+  inPlace: Mat | null;
+}
+
+export interface SelItem {
+  layerId: string;
+  id: string;
+}
+
+export class Session {
+  readonly id = uid('doc');
+  readonly history = new History();
+  path: string | null = null;
+  dirty = false;
+  levels: EditLevel[];
+  selection: SelItem[] = [];
+  /** Ruler guides in stage space. */
+  guides = { x: [] as number[], y: [] as number[] };
+  /** Selected frame range in the timeline (layers by id, inclusive frames). */
+  frameSel: { layers: string[]; start: number; end: number } | null = null;
+
+  constructor(public doc: Doc) {
+    const scene = doc.scenes[0];
+    this.levels = [{ kind: 'scene', id: scene.id, frame: 0, layerId: topLayer(scene.timeline).id, inPlace: null }];
+  }
+}
+
+function topLayer(tl: Timeline): Layer {
+  for (let i = tl.layers.length - 1; i >= 0; i--) if (tl.layers[i].type === 'normal') return tl.layers[i];
+  return tl.layers[tl.layers.length - 1];
+}
+
+export interface ToolOptions {
+  strokeColor: string;
+  fillColor: Fill;
+  fillOn: boolean;
+  strokeWidth: number;
+  dash: StrokeStyle;
+  brushType: 'classic' | 'fluid' | 'paint';
+  brushSize: number;
+  smoothing: number;
+  pressure: boolean;
+  objectDrawing: boolean;
+  eraserMode: 'normal' | 'objects';
+  eraserSize: number;
+  rectRadius: number;
+  ovalStart: number;
+  ovalEnd: number;
+  ovalInner: number;
+  starSides: number;
+  starStyle: 'star' | 'polygon';
+  starDepth: number;
+  gap: 'none' | 'small' | 'medium' | 'large';
+  font: string;
+  fontSize: number;
+  bold: boolean;
+  italic: boolean;
+  align: 'left' | 'center' | 'right';
+  textColor: string;
+}
+
+interface Clipboard {
+  docId: string;
+  elements: Element[];
+  library: LibraryItem[];
+}
+
+let clipboard: Clipboard | null = null;
+
+/** Editor state: open documents, the edit level, tools and playback. Views subscribe with `on`. */
+export class App {
+  sessions: Session[] = [];
+  active = 0;
   tool: ToolId = 'brush';
-  /** Id of the selected shape on the active layer. */
-  selection: string | null = null;
-
-  strokeColor = '#1f1d2b';
-  fillColor = '#ff7a59';
-  fillOn = false;
-  strokeWidth = 4;
-
-  /** Stage zoom: a factor, or 'fit' to fit the stage in the window. */
+  opts: ToolOptions = {
+    strokeColor: '#1f1d2b',
+    fillColor: '#ff7a59',
+    fillOn: true,
+    strokeWidth: 3,
+    dash: 'solid',
+    brushType: 'fluid',
+    brushSize: 8,
+    smoothing: 50,
+    pressure: true,
+    objectDrawing: false,
+    eraserMode: 'normal',
+    eraserSize: 16,
+    rectRadius: 0,
+    ovalStart: 0,
+    ovalEnd: 360,
+    ovalInner: 0,
+    starSides: 5,
+    starStyle: 'star',
+    starDepth: 0.5,
+    gap: 'small',
+    font: 'Arial',
+    fontSize: 32,
+    bold: false,
+    italic: false,
+    align: 'left',
+    textColor: '#1f1d2b',
+  };
+  /** Stage zoom: a factor, or 'fit'. */
   zoom: number | 'fit' = 'fit';
-
+  viewRotation = 0;
   onion = false;
+  onionBefore = 2;
+  onionAfter = 2;
   loop = true;
   playing = false;
-  /** Unsaved changes since the last save/open. */
-  dirty = false;
+  showGrid = false;
+  showRulers = false;
+  snap = false;
+  snapToGuides = true;
+  snapToObjects = true;
+  showGuides = true;
+  gridSize = 20;
+  /** Show the stage through the camera layer. */
+  cameraView = false;
+  muted = false;
+  /** Timeline frame cell width in pixels. */
+  frameWidth = 14;
+  output: string[] = [];
 
-  readonly history = new History();
   notify: (message: string) => void = () => {};
-
   private listeners: ((kind: ChangeKind) => void)[] = [];
-  private gestureSnapshot: string | null = null;
+  private gesture: { snapshot: string; label: string } | null = null;
+  private editDepth = 0;
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private playHandle = 0;
+  /** Called by audio to start/stop sound with playback. */
+  playbackHooks: { start: (frame: number) => void; stop: () => void; scrub: (frame: number) => void } = {
+    start: () => {},
+    stop: () => {},
+    scrub: () => {},
+  };
 
-  constructor(doc?: Doc) {
-    this.doc = doc ?? createDoc();
-    this.layerId = this.doc.layers[this.doc.layers.length - 1].id;
+  constructor(docs: Doc[]) {
+    for (const d of docs.length ? docs : [createDoc()]) this.sessions.push(new Session(d));
+  }
+
+  // --- Accessors ---------------------------------------------------------------
+
+  get s(): Session {
+    return this.sessions[this.active];
+  }
+
+  get doc(): Doc {
+    return this.s.doc;
+  }
+
+  get level(): EditLevel {
+    return this.s.levels[this.s.levels.length - 1];
+  }
+
+  get scene() {
+    const sceneLevel = this.s.levels[0];
+    return this.doc.scenes.find((sc) => sc.id === sceneLevel.id) ?? this.doc.scenes[0];
+  }
+
+  /** The symbol being edited, if any. */
+  get symbol(): SymbolItem | undefined {
+    return this.level.kind === 'symbol' ? findSymbol(this.doc, this.level.id) : undefined;
+  }
+
+  get timeline(): Timeline {
+    return this.symbol?.timeline ?? this.scene.timeline;
+  }
+
+  get frame(): number {
+    return this.level.frame;
+  }
+
+  set frame(f: number) {
+    this.level.frame = f;
+  }
+
+  get layerId(): string {
+    return this.level.layerId;
+  }
+
+  set layerId(id: string) {
+    this.level.layerId = id;
   }
 
   get layer(): Layer {
-    return this.doc.layers.find((l) => l.id === this.layerId) ?? this.doc.layers[0];
+    const tl = this.timeline;
+    return tl.layers.find((l) => l.id === this.layerId) ?? topLayer(tl);
   }
+
+  get selection(): SelItem[] {
+    return this.s.selection;
+  }
+
+  set selection(sel: SelItem[]) {
+    this.s.selection = sel;
+  }
+
+  get history(): History {
+    return this.s.history;
+  }
+
+  get dirty(): boolean {
+    return this.s.dirty;
+  }
+
+  resolved(layer: Layer = this.layer): Resolved {
+    return resolveLayer(layer, this.frame);
+  }
+
+  /** Current timeline space -> scene (stage) space. */
+  levelMatrix(): Mat {
+    let m: Mat = [1, 0, 0, 1, 0, 0];
+    for (const lv of this.s.levels.slice(1)) {
+      // In place: nested inside the parent. On its own: registration point at stage centre.
+      m = lv.inPlace ? mul(m, lv.inPlace) : translate(this.doc.width / 2, this.doc.height / 2);
+    }
+    return m;
+  }
+
+  /** Layer space -> stage space for a layer of the current timeline. */
+  layerToStage(layer: Layer): Mat {
+    return mul(this.levelMatrix(), layerMatrix(this.timeline, layer, this.frame));
+  }
+
+  findLayer(id: string): Layer | undefined {
+    return this.timeline.layers.find((l) => l.id === id);
+  }
+
+  /** Selected elements as they appear now, with their layer. */
+  selectedElements(): { layer: Layer; el: Element }[] {
+    const out: { layer: Layer; el: Element }[] = [];
+    for (const item of this.selection) {
+      const layer = this.findLayer(item.layerId);
+      if (!layer) continue;
+      const el = this.resolved(layer).elements.find((e) => e.id === item.id);
+      if (el) out.push({ layer, el });
+    }
+    return out;
+  }
+
+  isSelected(id: string): boolean {
+    return this.selection.some((s) => s.id === id);
+  }
+
+  // --- Events -----------------------------------------------------------------------
 
   on(fn: (kind: ChangeKind) => void): void {
     this.listeners.push(fn);
   }
 
   emit(kind: ChangeKind): void {
-    if (kind === 'doc') this.dirty = true;
+    if (kind === 'doc') this.s.dirty = true;
     for (const fn of this.listeners) fn(kind);
     if (kind === 'doc') {
       clearTimeout(this.saveTimer);
-      this.saveTimer = setTimeout(() => writeAutosave(this.doc), 400);
+      this.saveTimer = setTimeout(() => writeRecovery(this.sessions.map((s) => ({ doc: s.doc, path: s.path, dirty: s.dirty }))), 800);
     }
   }
 
-  // --- Undoable edits ------------------------------------------------------
+  log(message: string): void {
+    this.output.push(message);
+    if (this.output.length > 500) this.output.shift();
+    this.emit('output');
+  }
+
+  // --- Undoable edits -------------------------------------------------------------
 
   /** Run a discrete edit as one undo step. */
-  edit(fn: () => void): void {
+  edit(label: string, fn: () => void): void {
+    if (this.gesture || this.editDepth > 0) {
+      fn();
+      return;
+    }
     const before = JSON.stringify(this.doc);
-    fn();
+    this.editDepth++;
+    try {
+      fn();
+    } finally {
+      this.editDepth--;
+    }
     if (JSON.stringify(this.doc) !== before) {
-      this.history.push(before);
+      this.history.push(before, label);
+      this.pruneSelection();
       this.emit('doc');
     }
   }
 
-  /** Start a pointer gesture; everything until endGesture is one undo step. */
-  beginGesture(): void {
-    this.gestureSnapshot = JSON.stringify(this.doc);
+  beginGesture(label: string): void {
+    this.gesture = { snapshot: JSON.stringify(this.doc), label };
   }
 
   endGesture(): void {
-    const before = this.gestureSnapshot;
-    this.gestureSnapshot = null;
-    if (before !== null && JSON.stringify(this.doc) !== before) {
-      this.history.push(before);
+    const g = this.gesture;
+    this.gesture = null;
+    if (g && JSON.stringify(this.doc) !== g.snapshot) {
+      this.history.push(g.snapshot, g.label);
       this.emit('doc');
     }
+  }
+
+  cancelGesture(): void {
+    const g = this.gesture;
+    this.gesture = null;
+    if (g) this.restore(g.snapshot);
   }
 
   undo(): void {
@@ -118,86 +396,607 @@ export class App {
     if (s) this.restore(s);
   }
 
+  /** Jump to a point in history: n = number of done steps to keep. */
+  historyTo(n: number): void {
+    while (this.history.done.length > n && this.history.canUndo) this.undo();
+    while (this.history.done.length < n && this.history.canRedo) this.redo();
+  }
+
   private restore(snapshot: string): void {
-    this.doc = JSON.parse(snapshot) as Doc;
-    this.afterDocSwap();
-  }
-
-  /** Replace the whole document (new / open). Clears undo history. */
-  load(doc: Doc): void {
-    this.stop();
-    this.doc = doc;
-    this.history.clear();
-    this.frame = 0;
-    this.layerId = doc.layers[doc.layers.length - 1].id;
-    this.afterDocSwap();
-    this.markSaved();
-  }
-
-  markSaved(): void {
-    this.dirty = false;
-    this.emit('ui');
-  }
-
-  private afterDocSwap(): void {
-    if (!this.doc.layers.some((l) => l.id === this.layerId)) {
-      this.layerId = this.doc.layers[this.doc.layers.length - 1].id;
-    }
-    this.frame = clamp(this.frame, 0, this.doc.frameCount - 1);
-    this.selection = null;
+    this.s.doc = JSON.parse(snapshot) as Doc;
+    this.validateLevels();
+    this.pruneSelection();
     this.emit('doc');
   }
 
-  // --- Editing helpers -----------------------------------------------------
+  private validateLevels(): void {
+    const s = this.s;
+    const keep: EditLevel[] = [];
+    for (const lv of s.levels) {
+      if (lv.kind === 'scene' && !this.doc.scenes.some((sc) => sc.id === lv.id)) break;
+      if (lv.kind === 'symbol' && !findSymbol(this.doc, lv.id)) break;
+      keep.push(lv);
+    }
+    if (keep.length === 0) {
+      const sc = this.doc.scenes[0];
+      keep.push({ kind: 'scene', id: sc.id, frame: 0, layerId: topLayer(sc.timeline).id, inPlace: null });
+    }
+    s.levels = keep;
+    const tl = this.timeline;
+    if (!tl.layers.some((l) => l.id === this.layerId)) this.layerId = topLayer(tl).id;
+    this.frame = clamp(this.frame, 0, tl.frameCount - 1);
+  }
+
+  private pruneSelection(): void {
+    this.selection = this.selection.filter((it) => {
+      const layer = this.findLayer(it.layerId);
+      return layer && this.resolved(layer).elements.some((e) => e.id === it.id);
+    });
+  }
+
+  // --- Documents ------------------------------------------------------------------
+
+  openDocument(doc: Doc, path: string | null = null): void {
+    this.stop();
+    const s = new Session(doc);
+    s.path = path;
+    // Replace a pristine untitled tab instead of piling up empties.
+    const cur = this.s;
+    if (cur && !cur.dirty && !cur.path && cur.history.done.length === 0 && this.sessions.length === 1 && cur.doc.name === 'Untitled') {
+      this.sessions[this.active] = s;
+    } else {
+      this.sessions.push(s);
+      this.active = this.sessions.length - 1;
+    }
+    this.emit('ui');
+    this.emit('frame');
+  }
+
+  switchTo(index: number): void {
+    if (index === this.active || !this.sessions[index]) return;
+    this.stop();
+    this.active = index;
+    this.emit('ui');
+    this.emit('frame');
+  }
+
+  closeDocument(index: number): void {
+    this.stop();
+    this.sessions.splice(index, 1);
+    if (this.sessions.length === 0) this.sessions.push(new Session(createDoc()));
+    this.active = clamp(this.active >= index ? this.active - 1 : this.active, 0, this.sessions.length - 1);
+    this.emit('ui');
+    this.emit('frame');
+  }
+
+  markSaved(path?: string | null): void {
+    if (path !== undefined) this.s.path = path;
+    this.s.dirty = false;
+    this.emit('ui');
+  }
+
+  // --- Edit levels (scenes & symbols) ---------------------------------------------
+
+  switchScene(id: string): void {
+    const sc = this.doc.scenes.find((x) => x.id === id);
+    if (!sc) return;
+    this.stop();
+    this.s.levels = [{ kind: 'scene', id, frame: 0, layerId: topLayer(sc.timeline).id, inPlace: null }];
+    this.selection = [];
+    this.emit('ui');
+    this.emit('frame');
+  }
+
+  /** Edit a symbol: in place (inside its instance) or on its own. */
+  enterSymbol(symbolId: string, inPlace: Mat | null, frame = 0): void {
+    const sym = findSymbol(this.doc, symbolId);
+    if (!sym) return;
+    this.stop();
+    this.s.levels.push({ kind: 'symbol', id: symbolId, frame: clamp(frame, 0, sym.timeline.frameCount - 1), layerId: topLayer(sym.timeline).id, inPlace });
+    this.selection = [];
+    this.emit('ui');
+    this.emit('frame');
+  }
+
+  /** Return to an edit level (0 = scene). */
+  exitTo(index: number): void {
+    if (index >= this.s.levels.length - 1) return;
+    this.s.levels = this.s.levels.slice(0, index + 1);
+    this.selection = [];
+    this.emit('ui');
+    this.emit('frame');
+  }
+
+  /** Breadcrumbs for the edit bar: Scene 1 > Presenter > Head > Mouth. */
+  crumbs(): string[] {
+    return this.s.levels.map((lv) =>
+      lv.kind === 'scene' ? (this.doc.scenes.find((s) => s.id === lv.id)?.name ?? 'Scene') : (findSymbol(this.doc, lv.id)?.name ?? 'Symbol'),
+    );
+  }
+
+  /** Edit the instance under the selection in place (double-click). */
+  editInstanceInPlace(layer: Layer, inst: InstanceEl): void {
+    const sym = findSymbol(this.doc, inst.symbolId);
+    if (!sym) return;
+    const m = mul(layerMatrix(this.timeline, layer, this.frame), elementMatrix(inst.tf));
+    const frame = symbolFrame(inst, sym, instanceElapsed(layer, this.frame, inst.id));
+    this.enterSymbol(inst.symbolId, m, frame);
+  }
+
+  // --- Editing helpers ---------------------------------------------------------------
 
   /**
-   * The keyframe that edits at the current frame should go into. Inside a
-   * tween a new keyframe is created (like Animate); otherwise edits apply to
-   * the keyframe whose span contains the frame. Call within edit/gesture.
+   * The keyframe edits at the current frame go into (for a layer). Inside a
+   * tween a new keyframe is created; otherwise edits apply to the keyframe
+   * whose exposure contains the frame. Call within edit/gesture.
    */
-  editTarget(): Keyframe | null {
-    const layer = this.layer;
-    if (layer.locked) {
-      this.notify(`“${layer.name}” is locked`);
+  editTarget(layer: Layer = this.layer, quiet = false): Keyframe | null {
+    const tl = this.timeline;
+    if (layerLocked(tl, layer)) {
+      if (!quiet) this.notify(`“${layer.name}” is locked`);
       return null;
     }
-    if (!layer.visible) {
-      this.notify(`“${layer.name}” is hidden`);
+    if (!layerVisible(tl, layer)) {
+      if (!quiet) this.notify(`“${layer.name}” is hidden`);
+      return null;
+    }
+    if (layer.type === 'folder' || layer.type === 'audio') {
+      if (!quiet) this.notify(`Can't draw on a ${layer.type} layer`);
       return null;
     }
     const exact = keyframeAt(layer, this.frame);
     if (exact) return exact;
-    const r = resolve(layer, this.frame);
-    return r.tweening ? insertKeyframe(layer, this.frame) : r.key;
+    const r = this.resolved(layer);
+    return r.tweening ? insertKeyframe(layer, this.frame, false, r, tl) : r.key;
   }
 
-  /** Before transforming a keyframe for the first time, pivot on its content. */
-  ensurePivot(kf: Keyframe): void {
-    if (!isIdentity(kf.transform)) return;
-    const b = boundsOf(kf.shapes);
-    kf.transform.px = b ? b.x + b.w / 2 : this.doc.width / 2;
-    kf.transform.py = b ? b.y + b.h / 2 : this.doc.height / 2;
+  /** Editable copy of a selected element (inside edit/gesture). */
+  editableElement(item: SelItem): Element | undefined {
+    const layer = this.findLayer(item.layerId);
+    if (!layer) return undefined;
+    return this.editTarget(layer, true)?.elements.find((e) => e.id === item.id);
   }
 
-  // --- Navigation & playback -----------------------------------------------
+  /** Apply a change to every selected element (one undo step). */
+  editSelection(label: string, fn: (el: Element, layer: Layer) => void): void {
+    this.edit(label, () => {
+      for (const item of this.selection) {
+        const layer = this.findLayer(item.layerId);
+        const el = this.editableElement(item);
+        if (layer && el) fn(el, layer);
+      }
+    });
+  }
+
+  /**
+   * Add a newly drawn shape to a keyframe. In Merge Drawing mode a filled raw
+   * shape cuts into the raw shapes beneath it on the same layer.
+   */
+  commitShape(kf: Keyframe, el: ShapeEl): void {
+    if (!this.opts.objectDrawing) {
+      const filled = !!el.style.fill && el.kind !== 'line' && el.kind !== 'path';
+      const top = shapeOutline(el).pts.map((p) => (el.tf ? apply(elementMatrix(el.tf), p.x, p.y) : p));
+      if (filled && top.length > 2) {
+        for (const below of kf.elements) {
+          if (!isShape(below) || below.object) continue;
+          const inv = below.tf ? invert(elementMatrix(below.tf)) : null;
+          const local = top.map((p) => (inv ? apply(inv, p.x, p.y) : p));
+          const bb = elementBounds(below, this.doc);
+          const nb = elementBounds(el, this.doc);
+          if (!bb || !nb || bb.x > nb.x + nb.w || nb.x > bb.x + bb.w || bb.y > nb.y + nb.h || nb.y > bb.y + bb.h) continue;
+          below.cuts = [...(below.cuts ?? []), { pts: local.flatMap((p) => [p.x, p.y]) }];
+        }
+      }
+    } else el.object = true;
+    kf.elements.push(el);
+  }
+
+  // --- Selection operations -------------------------------------------------------
+
+  selectAll(): void {
+    const sel: SelItem[] = [];
+    for (const layer of this.timeline.layers) {
+      if (layerLocked(this.timeline, layer) || !layerVisible(this.timeline, layer)) continue;
+      for (const e of this.resolved(layer).elements) if (e.kind !== 'erase') sel.push({ layerId: layer.id, id: e.id });
+    }
+    this.selection = sel;
+    this.emit('ui');
+  }
+
+  deselect(): void {
+    if (!this.selection.length) return;
+    this.selection = [];
+    this.emit('ui');
+  }
+
+  deleteSelection(): void {
+    if (!this.selection.length) return;
+    const sel = this.selection;
+    this.edit('Delete', () => {
+      for (const item of sel) {
+        const layer = this.findLayer(item.layerId);
+        const kf = layer && this.editTarget(layer, true);
+        if (kf) kf.elements = kf.elements.filter((e) => e.id !== item.id);
+      }
+    });
+    this.selection = [];
+    this.emit('ui');
+  }
+
+  /** Bounds of the selection in current-timeline space. */
+  selectionBounds(): Rect | null {
+    return unionRects(
+      this.selectedElements().map(({ layer, el }) => {
+        const b = elementBounds(el, this.doc, el.kind === 'instance' ? instanceElapsed(layer, this.frame, el.id) : 0);
+        if (!b) return null;
+        const m = layerMatrix(this.timeline, layer, this.frame);
+        const pts = [apply(m, b.x, b.y), apply(m, b.x + b.w, b.y + b.h), apply(m, b.x + b.w, b.y), apply(m, b.x, b.y + b.h)];
+        return unionRects(pts.map((p) => ({ x: p.x, y: p.y, w: 0, h: 0 })));
+      }),
+    );
+  }
+
+  copy(cut = false): void {
+    const items = this.selectedElements();
+    if (!items.length) return;
+    const elements = items.map(({ el }) => clone(el));
+    const symIds = new Set<string>();
+    const collect = (els: Element[]) => {
+      for (const e of walkElements(els)) {
+        if (e.kind === 'instance' && !symIds.has(e.symbolId)) {
+          symIds.add(e.symbolId);
+          const s = findSymbol(this.doc, e.symbolId);
+          if (s) for (const l of s.timeline.layers) for (const k of l.keyframes) collect(k.elements);
+        }
+        if (e.kind === 'bitmap') symIds.add(e.assetId);
+      }
+    };
+    collect(elements);
+    for (const l of this.timeline.layers) for (const k of l.keyframes) if (k.sound) symIds.add(k.sound.assetId);
+    clipboard = { docId: this.s.id, elements, library: this.doc.library.filter((i) => symIds.has(i.id)).map((i) => clone(i)) };
+    if (cut) {
+      this.deleteSelection();
+      this.notify('Cut');
+    }
+  }
+
+  get canPaste(): boolean {
+    return !!clipboard;
+  }
+
+  paste(inPlace: boolean): void {
+    const cb = clipboard;
+    if (!cb) return;
+    const layer = this.layer;
+    const ids: string[] = [];
+    this.edit(inPlace ? 'Paste in Place' : 'Paste', () => {
+      const kf = this.editTarget(layer);
+      if (!kf) return;
+      if (cb.docId !== this.s.id) {
+        for (const item of cb.library) if (!this.doc.library.some((i) => i.id === item.id)) this.doc.library.push(clone(item));
+      }
+      const els = cb.elements.map((e) => reId(e));
+      if (!inPlace) {
+        // Paste in the centre of the stage.
+        const b = unionRects(els.map((e) => elementBounds(e, this.doc)));
+        const target = this.level.kind === 'scene' ? { x: this.doc.width / 2, y: this.doc.height / 2 } : { x: 0, y: 0 };
+        if (b) for (const e of els) this.moveElement(e, target.x - (b.x + b.w / 2), target.y - (b.y + b.h / 2));
+      }
+      for (const e of els) {
+        kf.elements.push(e);
+        ids.push(e.id);
+      }
+    });
+    this.selection = ids.map((id) => ({ layerId: layer.id, id }));
+    this.emit('ui');
+  }
+
+  duplicate(): void {
+    this.copy();
+    const cb = clipboard;
+    if (!cb) return;
+    this.paste(true);
+    this.editSelection('Duplicate', (el) => this.moveElement(el, 10, 10));
+  }
+
+  moveElement(el: Element, dx: number, dy: number): void {
+    el.tf ??= etf();
+    el.tf.x += dx;
+    el.tf.y += dy;
+  }
+
+  // --- Arrange, group, transform --------------------------------------------------
+
+  arrange(mode: 'front' | 'forward' | 'backward' | 'back'): void {
+    this.edit('Arrange', () => {
+      for (const layer of this.timeline.layers) {
+        const ids = new Set(this.selection.filter((s) => s.layerId === layer.id).map((s) => s.id));
+        if (!ids.size) continue;
+        const kf = this.editTarget(layer, true);
+        if (!kf) continue;
+        const sel = kf.elements.filter((e) => ids.has(e.id));
+        const rest = kf.elements.filter((e) => !ids.has(e.id));
+        if (mode === 'front') kf.elements = [...rest, ...sel];
+        else if (mode === 'back') kf.elements = [...sel, ...rest];
+        else {
+          const els = kf.elements;
+          const order = mode === 'forward' ? [...els.keys()].reverse() : [...els.keys()];
+          for (const i of order) {
+            const j = mode === 'forward' ? i + 1 : i - 1;
+            if (j < 0 || j >= els.length || !ids.has(els[i].id) || ids.has(els[j].id)) continue;
+            [els[i], els[j]] = [els[j], els[i]];
+          }
+        }
+      }
+    });
+  }
+
+  /** Apply a matrix (in each element's parent space) around the selection centre. */
+  transformSelection(label: string, m: Mat): void {
+    const b = this.selectionBounds();
+    if (!b) return;
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    const around = mul(mul(translate(cx, cy), m), translate(-cx, -cy));
+    this.editSelection(label, (el, layer) => {
+      const lm = layerMatrix(this.timeline, layer, this.frame);
+      const local = mul(mul(invert(lm), around), lm);
+      this.applyMatrix(el, local);
+    });
+  }
+
+  /** Pre-multiply an element's transform by m (keeps its pivot). */
+  applyMatrix(el: Element, m: Mat): void {
+    const tf = (el.tf ??= etf());
+    if (tf.px === 0 && tf.py === 0) {
+      const b = elementBounds({ ...el, tf: undefined } as Element, this.doc);
+      if (b) setPivot(tf, b.x + b.w / 2, b.y + b.h / 2);
+    }
+    setMatrix(tf, mul(m, elementMatrix(tf)));
+  }
+
+  group(): void {
+    const items = this.selectedElements();
+    if (items.length < 1) return;
+    const layer = items[0].layer;
+    if (items.some((i) => i.layer !== layer)) return this.notify('Group works on one layer at a time');
+    const id = uid('g');
+    this.edit('Group', () => {
+      const kf = this.editTarget(layer);
+      if (!kf) return;
+      const ids = new Set(items.map((i) => i.el.id));
+      const children = kf.elements.filter((e) => ids.has(e.id));
+      const at = kf.elements.findIndex((e) => ids.has(e.id));
+      kf.elements = kf.elements.filter((e) => !ids.has(e.id));
+      kf.elements.splice(at, 0, { id, kind: 'group', children, object: true });
+    });
+    this.selection = [{ layerId: layer.id, id }];
+    this.emit('ui');
+  }
+
+  ungroup(): void {
+    this.breakApart(true);
+  }
+
+  /** Break apart instances/groups/text into their parts (Ctrl+B); groups only when `groupsOnly`. */
+  breakApart(groupsOnly = false): void {
+    const items = this.selectedElements();
+    if (!items.length) return;
+    const newSel: SelItem[] = [];
+    this.edit(groupsOnly ? 'Ungroup' : 'Break Apart', () => {
+      for (const { layer, el } of items) {
+        const kf = this.editTarget(layer, true);
+        if (!kf) continue;
+        const idx = kf.elements.findIndex((e) => e.id === el.id);
+        if (idx < 0) continue;
+        const cur = kf.elements[idx];
+        let parts: Element[] | null = null;
+        const outer = elementMatrix(cur.tf);
+        const place = (e: Element, m: Mat) => {
+          const c = clone(e);
+          c.id = uid('e');
+          c.tf = etf();
+          setMatrix(c.tf, mul(m, elementMatrix(e.tf)));
+          return c;
+        };
+        if (cur.kind === 'group') parts = cur.children.map((c) => place(c, outer));
+        else if (groupsOnly) continue;
+        else if (cur.kind === 'instance') {
+          const sym = findSymbol(this.doc, cur.symbolId);
+          if (!sym) continue;
+          const f = symbolFrame(cur, sym, instanceElapsed(layer, this.frame, cur.id));
+          parts = [];
+          for (const l of sym.timeline.layers) {
+            if (l.type !== 'normal' && l.type !== 'mask') continue;
+            const r = resolveLayer(l, f);
+            const lm = mul(outer, layerMatrix(sym.timeline, l, f));
+            for (const e of r.elements) if (e.kind !== 'erase') parts.push(place(e, lm));
+          }
+        } else if (cur.kind === 'text' && cur.text.length > 1) parts = this.splitText(cur);
+        if (!parts) continue;
+        kf.elements.splice(idx, 1, ...parts);
+        newSel.push(...parts.map((p) => ({ layerId: layer.id, id: p.id })));
+      }
+    });
+    if (newSel.length) {
+      this.selection = newSel;
+      this.emit('ui');
+    }
+  }
+
+  private splitText(t: TextEl): TextEl[] {
+    const out: TextEl[] = [];
+    const lines = t.text.split('\n');
+    const full = textMetrics(t);
+    lines.forEach((line, li) => {
+      let x = full.x;
+      for (const ch of line) {
+        const piece: TextEl = { ...clone(t), id: uid('e'), text: ch, align: 'left' };
+        const w = textMetrics({ ...piece, x: 0, y: 0 }).w;
+        piece.x = x;
+        piece.y = t.y + li * t.size * t.lineHeight;
+        x += w;
+        if (ch.trim()) out.push(piece);
+      }
+    });
+    return out;
+  }
+
+  // --- Symbols --------------------------------------------------------------------
+
+  /** Convert the selection on the active layer into a symbol instance (F8). */
+  convertToSymbol(name: string, type: SymbolType, registration: 'center' | 'topleft'): SymbolItem | null {
+    const items = this.selectedElements();
+    if (!items.length) {
+      this.notify('Select some artwork first');
+      return null;
+    }
+    const layer = items[0].layer;
+    if (items.some((i) => i.layer !== layer)) {
+      this.notify('Select artwork on one layer to convert it');
+      return null;
+    }
+    const b = unionRects(items.map(({ el }) => elementBounds(el, this.doc)));
+    if (!b) return null;
+    const reg: Point = registration === 'center' ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : { x: b.x, y: b.y };
+    const sym: SymbolItem = {
+      id: uid('sym'),
+      kind: 'symbol',
+      name: uniqueName(this.doc, name || 'Symbol'),
+      type,
+      folder: '',
+      timeline: createTimeline(type === 'button' ? 4 : 1),
+    };
+    const instId = uid('i');
+    this.edit('Convert to Symbol', () => {
+      const kf = this.editTarget(layer);
+      if (!kf) return;
+      const ids = new Set(items.map((i) => i.el.id));
+      const at = kf.elements.findIndex((e) => ids.has(e.id));
+      const moved = kf.elements.filter((e) => ids.has(e.id));
+      kf.elements = kf.elements.filter((e) => !ids.has(e.id));
+      for (const e of moved) this.moveElement(e, -reg.x, -reg.y);
+      sym.timeline.layers[0].keyframes[0].elements = moved;
+      if (type === 'button') {
+        // Up, Over, Down, Hit all start with the same art.
+        const l = sym.timeline.layers[0];
+        for (const f of [1, 2, 3]) insertKeyframe(l, f, false, null, sym.timeline);
+        l.keyframes[0].label = 'Up';
+        l.keyframes[1].label = 'Over';
+        l.keyframes[2].label = 'Down';
+        l.keyframes[3].label = 'Hit';
+      }
+      this.doc.library.push(sym);
+      const tf = etf(reg.x, reg.y);
+      // Transformation point at the centre of the artwork.
+      tf.px = b.x + b.w / 2 - reg.x;
+      tf.py = b.y + b.h / 2 - reg.y;
+      tf.x = reg.x;
+      tf.y = reg.y;
+      const inst: InstanceEl = { id: instId, kind: 'instance', symbolId: sym.id, loop: 'loop', firstFrame: 0, fx: defaultFx(), tf };
+      kf.elements.splice(Math.max(0, at), 0, inst);
+    });
+    this.selection = [{ layerId: layer.id, id: instId }];
+    this.emit('ui');
+    return sym;
+  }
+
+  /** Create an empty symbol and start editing it (Ctrl+F8). */
+  newSymbol(name: string, type: SymbolType): void {
+    const sym: SymbolItem = {
+      id: uid('sym'),
+      kind: 'symbol',
+      name: uniqueName(this.doc, name || 'Symbol'),
+      type,
+      folder: '',
+      timeline: createTimeline(type === 'button' ? 4 : 1),
+    };
+    this.edit('New Symbol', () => this.doc.library.push(sym));
+    this.enterSymbol(sym.id, null);
+  }
+
+  /** Place a library symbol/bitmap on the stage at a point (current timeline space). */
+  placeItem(itemId: string, at: Point): void {
+    const item = this.doc.library.find((i) => i.id === itemId);
+    if (!item || item.kind === 'sound') return;
+    if (item.kind === 'symbol' && this.symbol && symbolDependsOn(this.doc, item.id, this.symbol.id)) {
+      this.notify("A symbol can't contain itself");
+      return;
+    }
+    const layer = this.layer;
+    const id = uid('i');
+    this.edit(`Place ${item.name}`, () => {
+      const kf = this.editTarget(layer);
+      if (!kf) return;
+      const inv = invert(layerMatrix(this.timeline, layer, this.frame));
+      const p = apply(inv, at.x, at.y);
+      if (item.kind === 'symbol') {
+        const b = elementBounds({ id: 'tmp', kind: 'instance', symbolId: item.id, loop: 'loop', firstFrame: 0, fx: defaultFx() }, this.doc);
+        const tf = etf(p.x, p.y);
+        if (b) {
+          tf.px = b.x + b.w / 2;
+          tf.py = b.y + b.h / 2;
+        }
+        kf.elements.push({ id, kind: 'instance', symbolId: item.id, loop: 'loop', firstFrame: 0, fx: defaultFx(), tf });
+      } else {
+        const tf = etf(p.x - item.width / 2, p.y - item.height / 2);
+        tf.px = item.width / 2;
+        tf.py = item.height / 2;
+        kf.elements.push({ id, kind: 'bitmap', assetId: item.id, w: item.width, h: item.height, tf, object: true });
+      }
+    });
+    this.selection = [{ layerId: layer.id, id }];
+    this.emit('ui');
+  }
+
+  // --- Layers -----------------------------------------------------------------
+
+  addLayer(type: Layer['type'] = 'normal', name?: string): Layer {
+    const tl = this.timeline;
+    const count = tl.layers.filter((l) => l.type === type).length + 1;
+    const defaults: Record<Layer['type'], string> = {
+      normal: `Layer_${tl.layers.length + 1}`,
+      folder: `Folder ${count}`,
+      mask: `Mask ${count}`,
+      guide: `Guide ${count}`,
+      audio: `Audio ${count}`,
+      camera: 'Camera',
+    };
+    const layer = createLayer(name ?? defaults[type], type);
+    this.edit(`New ${type === 'normal' ? 'Layer' : type[0].toUpperCase() + type.slice(1)}`, () => {
+      if (type === 'camera') {
+        tl.layers.push(layer);
+        return;
+      }
+      const cur = this.layer;
+      const idx = tl.layers.indexOf(cur);
+      layer.folderId = cur.type === 'folder' ? cur.id : cur.folderId;
+      tl.layers.splice(idx + 1, 0, layer);
+    });
+    this.layerId = layer.id;
+    this.emit('ui');
+    return layer;
+  }
+
+  // --- Navigation & playback -----------------------------------------------------
 
   setFrame(f: number): void {
-    const next = clamp(Math.round(f), 0, this.doc.frameCount - 1);
+    const next = clamp(Math.round(f), 0, this.timeline.frameCount - 1);
     if (next === this.frame) return;
     this.frame = next;
+    this.pruneSelection();
+    if (!this.playing) this.playbackHooks.scrub(next);
     this.emit('frame');
   }
 
   setLayer(id: string): void {
     if (id === this.layerId) return;
     this.layerId = id;
-    this.selection = null;
     this.emit('ui');
   }
 
   setTool(tool: ToolId): void {
     this.tool = tool;
-    if (tool !== 'select') this.selection = null;
     this.emit('ui');
   }
 
@@ -208,31 +1007,34 @@ export class App {
 
   play(): void {
     if (this.playing) return;
-    if (this.frame >= this.doc.frameCount - 1) this.frame = 0;
+    if (this.frame >= this.timeline.frameCount - 1) this.frame = 0;
     this.playing = true;
-    this.selection = null;
-    let last = performance.now();
-    let acc = 0;
+    const startFrame = this.frame;
+    const t0 = performance.now();
+    this.playbackHooks.start(startFrame);
     const step = (now: number) => {
       if (!this.playing) return;
-      acc += now - last;
-      last = now;
-      const dur = 1000 / this.doc.fps;
-      let moved = false;
-      while (acc >= dur) {
-        acc -= dur;
-        let next = this.frame + 1;
-        if (next >= this.doc.frameCount) {
-          if (!this.loop) {
-            this.stop();
-            return;
-          }
-          next = 0;
+      const len = this.timeline.frameCount;
+      const elapsed = Math.floor(((now - t0) / 1000) * this.doc.fps);
+      let next = startFrame + elapsed;
+      if (next >= len) {
+        if (!this.loop) {
+          this.frame = len - 1;
+          this.stop();
+          this.emit('frame');
+          return;
         }
-        this.frame = next;
-        moved = true;
+        // Restart in sync with the sound.
+        this.stop();
+        this.frame = 0;
+        this.play();
+        return;
       }
-      if (moved) this.emit('frame');
+      next = clamp(next, 0, len - 1);
+      if (next !== this.frame) {
+        this.frame = next;
+        this.emit('frame');
+      }
       this.playHandle = requestAnimationFrame(step);
     };
     this.playHandle = requestAnimationFrame(step);
@@ -243,6 +1045,7 @@ export class App {
     if (!this.playing) return;
     this.playing = false;
     cancelAnimationFrame(this.playHandle);
+    this.playbackHooks.stop();
     this.emit('ui');
   }
 }

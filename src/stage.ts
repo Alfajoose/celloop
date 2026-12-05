@@ -1,504 +1,816 @@
-import type { App } from './app';
-import {
-  apply,
-  boundsOf,
-  invert,
-  mul,
-  rectCorners,
-  scale,
-  shapeBounds,
-  transformMatrix,
-  translate,
-  translateShape,
-  type Mat,
-  type Point,
-} from './geometry';
-import { resolve, uid, type Keyframe, type Shape, type Style, type Transform } from './model';
-import { drawFrame, drawOnion, drawShape, hitTest } from './render';
+// The stage view: pasteboard, zoom/pan/rotate, onion skin, in-place symbol
+// editing, camera, rulers & guides, grid, snapping and tool overlays.
 
-type Drag =
-  | { kind: 'draw'; inv: Mat; origin: Point }
-  | { kind: 'move'; shape: Shape; inv: Mat; last: Point }
-  | { kind: 'translate' | 'rotate' | 'scale'; t: Transform; start: Point; orig: Transform }
-  | { kind: 'erase'; kf: Keyframe; inv: Mat; tolerance: number }
-  | { kind: 'pan'; startX: number; startY: number; ox: number; oy: number };
+import type { App, ToolId } from './app';
+import { cameraMatrix, elementMatrix, layerLocked, layerMatrix, layerVisible, resolveLayer } from './evaluate';
+import { apply, invert, mul, rotate, scale, translate, type Mat, type Point, type Rect } from './geometry';
+import { findSymbol, uid, type Layer, type TextEl } from './model';
+import { elementBounds, elementCorners, hitElement, renderTimeline, shapePath, textMetrics } from './render';
+import { onMediaReady } from './media';
+import { cameraLayer, createTools, drawBones, zoomCamera, type Hit, type Ptr, type StageApi, type Tool } from './tools';
+import { isShape } from './model';
 
-const SELECT_COLOR = '#2d8ceb';
-const PASTEBOARD = '#2a2a2a';
-const ZOOM_MIN = 0.05;
-const ZOOM_MAX = 16;
+const RULER = 18;
+const ONION_BEFORE = '#3d7bff';
+const ONION_AFTER = '#2fbf5b';
 
-/** The drawing surface: a pasteboard with the stage on it. Renders frames and runs tools. */
-export class Stage {
-  private readonly ctx: CanvasRenderingContext2D;
-  private readonly scratch = document.createElement('canvas');
-  private dpr = 1;
-  private cssW = 1;
-  private cssH = 1;
-  /** Current zoom factor and pan offset (CSS px of the stage's top-left corner). */
-  private z = 1;
-  private ox = 0;
-  private oy = 0;
-  private draft: Shape | null = null;
-  private draftMatrix: Mat = [1, 0, 0, 1, 0, 0];
-  private draftTarget: Keyframe | null = null;
-  private drag: Drag | null = null;
-  private spaceHeld = false;
-  private renderQueued = false;
-  private laidOutFor = '';
-
-  /** Called whenever the effective zoom changes (for the zoom box). */
-  onZoom: (zoom: number) => void = () => {};
+export class Stage implements StageApi {
+  readonly ctx: CanvasRenderingContext2D;
+  zoom = 1;
+  fitMode = true;
+  pan: Point = { x: 0, y: 0 };
+  pivot: Point | null = null;
+  cursor: Point | null = null;
+  cursorStage: Point | null = null;
+  readonly tools: Record<ToolId, Tool>;
+  private raf = 0;
+  private spaceDown = false;
+  private down: { tool: Tool; pointerId: number } | null = null;
+  private guideDrag: { axis: 'x' | 'y'; index: number } | null = null;
+  private textEditor: HTMLTextAreaElement | null = null;
+  onViewChange: () => void = () => {};
 
   constructor(
-    private readonly app: App,
-    private readonly canvas: HTMLCanvasElement,
-    private readonly wrap: HTMLElement,
+    readonly app: App,
+    readonly canvas: HTMLCanvasElement,
+    readonly wrap: HTMLElement,
   ) {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas 2D is not supported');
     this.ctx = ctx;
-
-    new ResizeObserver(() => this.layout()).observe(wrap);
-    canvas.addEventListener('pointerdown', (e) => this.onDown(e));
-    canvas.addEventListener('pointermove', (e) => this.onMove(e));
-    canvas.addEventListener('pointerup', (e) => this.onUp(e));
-    canvas.addEventListener('pointercancel', (e) => this.onUp(e));
-    canvas.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+    this.tools = createTools(this);
+    new ResizeObserver(() => this.resize()).observe(wrap);
+    onMediaReady(() => this.invalidate());
+    app.on((kind) => {
+      if (kind !== 'output') this.invalidate();
+      if (kind === 'ui') {
+        this.wrap.dataset.tool = app.tool;
+        if (this.textEditor && app.tool !== 'text' && app.tool !== 'select') this.textEditor.blur();
+      }
+    });
+    this.bindPointer();
+    this.bindDrop();
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Space' && !(e.target as HTMLElement).closest('input, select, textarea')) {
-        if (!this.spaceHeld) {
-          this.spaceHeld = true;
-          this.wrap.classList.add('panning');
-        }
-        e.preventDefault();
+      if (e.code === 'Space' && !isTyping(e)) {
+        this.spaceDown = true;
+        wrap.classList.add('panning');
       }
     });
     window.addEventListener('keyup', (e) => {
       if (e.code === 'Space') {
-        this.spaceHeld = false;
-        this.wrap.classList.remove('panning');
+        this.spaceDown = false;
+        wrap.classList.remove('panning');
       }
     });
-    app.on((kind) => {
-      if (kind === 'doc') this.layoutIfResized();
-      if (kind === 'ui' && app.zoom === 'fit') this.fit();
-      this.requestRender();
-    });
-    this.layout();
+    this.resize();
   }
 
-  // --- View ------------------------------------------------------------------
+  // --- View --------------------------------------------------------------------------
 
-  private layoutIfResized(): void {
-    if (this.laidOutFor !== `${this.app.doc.width}x${this.app.doc.height}`) {
-      this.laidOutFor = `${this.app.doc.width}x${this.app.doc.height}`;
-      this.fit();
-    }
+  get tool(): Tool {
+    return this.tools[this.app.tool];
   }
 
-  layout(): void {
-    this.dpr = window.devicePixelRatio || 1;
-    this.cssW = Math.max(1, this.wrap.clientWidth);
-    this.cssH = Math.max(1, this.wrap.clientHeight);
-    this.canvas.style.width = `${this.cssW}px`;
-    this.canvas.style.height = `${this.cssH}px`;
-    this.canvas.width = this.scratch.width = Math.round(this.cssW * this.dpr);
-    this.canvas.height = this.scratch.height = Math.round(this.cssH * this.dpr);
-    this.laidOutFor = `${this.app.doc.width}x${this.app.doc.height}`;
-    if (this.app.zoom === 'fit') this.fit();
-    else this.setZoom(this.app.zoom);
+  private size(): { w: number; h: number } {
+    return { w: this.wrap.clientWidth, h: this.wrap.clientHeight };
   }
 
-  /** Fit the whole stage in the window. */
+  /** Stage space -> screen (CSS px). */
+  view(): Mat {
+    const { w, h } = this.size();
+    const d = this.app.doc;
+    return mul(
+      mul(mul(translate(w / 2 + this.pan.x, h / 2 + this.pan.y), rotate(this.app.viewRotation)), scale(this.zoom)),
+      translate(-d.width / 2, -d.height / 2),
+    );
+  }
+
+  /** Camera transform applied to scene content in the editor (when viewing through the camera). */
+  private cam(): Mat | null {
+    if (!this.app.cameraView || this.app.s.levels.length > 1) return null;
+    return cameraMatrix(this.app.doc, this.app.scene.timeline, this.app.s.levels[0].frame);
+  }
+
+  levelM(): Mat {
+    const cam = this.cam();
+    const lm = this.app.levelMatrix();
+    return cam ? mul(cam, lm) : lm;
+  }
+
+  unitsPerPx(): number {
+    const m = mul(this.view(), this.levelM());
+    return 1 / (Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1);
+  }
+
+  fitZoom(): number {
+    const { w, h } = this.size();
+    const d = this.app.doc;
+    return Math.max(0.05, Math.min((w - 60) / d.width, (h - 60) / d.height));
+  }
+
   fit(): void {
-    const { width, height } = this.app.doc;
-    const pad = 60;
-    this.z = Math.max(ZOOM_MIN, Math.min((this.cssW - pad) / width, (this.cssH - pad) / height));
-    this.ox = (this.cssW - width * this.z) / 2;
-    this.oy = (this.cssH - height * this.z) / 2;
-    this.onZoom(this.z);
-    this.requestRender();
+    this.fitMode = true;
+    this.pan = { x: 0, y: 0 };
+    this.zoom = this.fitZoom();
+    this.viewChanged();
   }
 
-  /** Zoom to `z`, keeping the point under (cx, cy) — default: window centre — fixed. */
-  setZoom(z: number, cx = this.cssW / 2, cy = this.cssH / 2): void {
-    const next = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
-    const sx = (cx - this.ox) / this.z;
-    const sy = (cy - this.oy) / this.z;
-    this.z = next;
-    this.ox = cx - sx * next;
-    this.oy = cy - sy * next;
-    this.app.zoom = next;
-    this.onZoom(next);
-    this.requestRender();
+  setZoom(z: number): void {
+    this.fitMode = false;
+    this.zoom = Math.min(32, Math.max(0.05, z));
+    this.viewChanged();
   }
 
-  zoomBy(factor: number, cx?: number, cy?: number): void {
-    this.setZoom(this.z * factor, cx, cy);
+  zoomAt(screen: Point, factor: number): void {
+    const before = apply(invert(this.view()), screen.x, screen.y);
+    this.fitMode = false;
+    this.zoom = Math.min(32, Math.max(0.05, this.zoom * factor));
+    const after = apply(this.view(), before.x, before.y);
+    this.pan.x += screen.x - after.x;
+    this.pan.y += screen.y - after.y;
+    this.viewChanged();
   }
 
-  /** Stage units -> CSS px. */
-  private get view(): Mat {
-    return mul(translate(this.ox, this.oy), scale(this.z));
+  zoomToRect(r: Rect): void {
+    const { w, h } = this.size();
+    if (r.w < 1 || r.h < 1) return;
+    this.fitMode = false;
+    this.zoom = Math.min(32, Math.max(0.05, Math.min(w / r.w, h / r.h) * 0.9));
+    const c = apply(this.view(), r.x + r.w / 2, r.y + r.h / 2);
+    this.pan.x += w / 2 - c.x;
+    this.pan.y += h / 2 - c.y;
+    this.viewChanged();
   }
 
-  /** Stage units -> device px. */
-  private get base(): Mat {
-    return mul(scale(this.dpr), this.view);
+  panBy(dx: number, dy: number): void {
+    this.pan.x += dx;
+    this.pan.y += dy;
+    this.fitMode = false;
+    this.viewChanged();
   }
 
-  requestRender(): void {
-    if (this.renderQueued) return;
-    this.renderQueued = true;
-    requestAnimationFrame(() => {
-      this.renderQueued = false;
+  rotateView(deg: number): void {
+    this.app.viewRotation = ((this.app.viewRotation + deg + 540) % 360) - 180;
+    if (Math.abs(this.app.viewRotation) < 0.01) this.app.viewRotation = 0;
+    this.viewChanged();
+  }
+
+  centerStage(): void {
+    this.pan = { x: 0, y: 0 };
+    this.viewChanged();
+  }
+
+  private viewChanged(): void {
+    this.invalidate();
+    this.onViewChange();
+  }
+
+  resize(): void {
+    const dpr = window.devicePixelRatio || 1;
+    const { w, h } = this.size();
+    this.canvas.width = Math.max(1, Math.round(w * dpr));
+    this.canvas.height = Math.max(1, Math.round(h * dpr));
+    this.canvas.style.width = `${w}px`;
+    this.canvas.style.height = `${h}px`;
+    if (this.fitMode) this.zoom = this.fitZoom();
+    this.render();
+    this.onViewChange();
+  }
+
+  invalidate(): void {
+    if (this.raf) return;
+    this.raf = requestAnimationFrame(() => {
+      this.raf = 0;
       this.render();
     });
   }
 
-  private render(): void {
-    const { ctx, app } = this;
-    const { doc } = app;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = PASTEBOARD;
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    ctx.setTransform(...this.base);
+  // --- Rendering ---------------------------------------------------------------------
 
-    // Stage
+  render(): void {
+    const { ctx, app } = this;
+    const doc = app.doc;
+    const dpr = window.devicePixelRatio || 1;
+    const { w, h } = this.size();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#4a4a4a';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    const base = mul([dpr, 0, 0, dpr, 0, 0], this.view());
+    const levels = app.s.levels;
+    const inSymbolAlone = levels.length > 1 && !levels.slice(1).every((l) => l.inPlace);
+    const cam = this.cam();
+
+    // Stage rectangle
+    ctx.setTransform(...base);
     ctx.save();
-    ctx.shadowColor = '#0008';
-    ctx.shadowBlur = 12;
+    ctx.shadowColor = 'rgba(0,0,0,0.45)';
+    ctx.shadowBlur = 18 * this.zoom;
     ctx.fillStyle = doc.background;
+    ctx.globalAlpha = inSymbolAlone ? 0.25 : 1;
     ctx.fillRect(0, 0, doc.width, doc.height);
     ctx.restore();
 
-    if (app.onion && !app.playing) drawOnion(ctx, this.scratch, doc, app.frame, this.base);
-    drawFrame(ctx, doc, app.frame, false);
-
-    if (this.draft) {
+    const opts = { doc, editor: true };
+    if (levels.length > 1 && !inSymbolAlone) {
+      // Editing in place: the rest of the scene is dimmed behind.
       ctx.save();
-      ctx.transform(...this.draftMatrix);
-      drawShape(ctx, this.draft);
+      ctx.globalAlpha = 0.3;
+      if (cam) ctx.transform(...cam);
+      renderTimeline(ctx, app.scene.timeline, levels[0].frame, { opts, depth: 0, path: '' });
       ctx.restore();
     }
 
-    // While playing, show only what will be exported: dim the pasteboard.
-    if (app.playing) {
+    const tl = app.timeline;
+    const lm = this.levelM();
+    ctx.setTransform(...mul(base, lm));
+    if (app.onion && !app.playing) this.drawOnion(ctx, mul(base, lm));
+    renderTimeline(ctx, tl, app.frame, { opts, depth: 0, path: '' });
+
+    // Overlays in screen space
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineWidth = 1;
+    if (inSymbolAlone) this.drawCross(apply(this.view(), ...xy(apply(app.levelMatrix(), 0, 0))));
+    if (app.showGrid) this.drawGrid();
+    if (!app.cameraView && levels.length === 1) this.drawCameraFrame();
+    if (cam) {
+      // Outside the camera frame is dimmed.
       ctx.save();
-      ctx.fillStyle = PASTEBOARD;
+      ctx.setTransform(...base);
+      ctx.fillStyle = 'rgba(30,30,30,0.6)';
       ctx.beginPath();
       ctx.rect(-1e5, -1e5, 2e5, 2e5);
       ctx.rect(0, 0, doc.width, doc.height);
       ctx.fill('evenodd');
       ctx.restore();
-    } else {
-      this.drawOverlay();
     }
+    this.drawSelection();
+    drawBones(this, ctx);
+    if (app.showGuides) this.drawGuides();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.tool.overlay?.(ctx);
+    if (app.showRulers) this.drawRulers(w, h);
   }
 
-  private outline(points: Point[], color: string, dashed: boolean): void {
-    const { ctx } = this;
-    ctx.save();
-    ctx.beginPath();
-    points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-    ctx.closePath();
-    ctx.lineWidth = 1.5 / this.z;
-    ctx.strokeStyle = color;
-    if (dashed) ctx.setLineDash([5 / this.z, 4 / this.z]);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  private drawOverlay(): void {
-    const { app, ctx } = this;
-    const layer = app.layer;
-    if (!layer.visible) return;
-    const r = resolve(layer, app.frame);
-    const m = transformMatrix(r.transform);
-
-    if (app.tool === 'select' && app.selection) {
-      const s = r.shapes.find((x) => x.id === app.selection);
-      if (s) this.outline(rectCorners(shapeBounds(s), m), SELECT_COLOR, true);
-    }
-    if (app.tool === 'transform') {
-      const b = boundsOf(r.shapes);
-      if (!b) return;
-      const corners = rectCorners(b, m);
-      this.outline(corners, SELECT_COLOR, false);
-      const k = 4 / this.z;
+  private drawOnion(ctx: CanvasRenderingContext2D, m: Mat): void {
+    const app = this.app;
+    const tl = app.timeline;
+    const frames: { f: number; color: string; a: number }[] = [];
+    for (let i = app.onionBefore; i >= 1; i--) if (app.frame - i >= 0) frames.push({ f: app.frame - i, color: ONION_BEFORE, a: 0.5 - (i - 1) * (0.35 / Math.max(1, app.onionBefore)) });
+    for (let i = app.onionAfter; i >= 1; i--) if (app.frame + i < tl.frameCount) frames.push({ f: app.frame + i, color: ONION_AFTER, a: 0.5 - (i - 1) * (0.35 / Math.max(1, app.onionAfter)) });
+    const off = document.createElement('canvas');
+    off.width = this.canvas.width;
+    off.height = this.canvas.height;
+    const o = off.getContext('2d') as CanvasRenderingContext2D;
+    const skip = new Set(tl.layers.filter((l) => layerLocked(tl, l)).map((l) => l.id));
+    for (const { f, color, a } of frames) {
+      o.setTransform(1, 0, 0, 1, 0, 0);
+      o.globalCompositeOperation = 'source-over';
+      o.clearRect(0, 0, off.width, off.height);
+      o.setTransform(...m);
+      renderTimeline(o, tl, f, { opts: { doc: app.doc, editor: true, skipLayers: skip }, depth: 0, path: '' });
+      o.setTransform(1, 0, 0, 1, 0, 0);
+      o.globalCompositeOperation = 'source-atop';
+      o.globalAlpha = 0.65;
+      o.fillStyle = color;
+      o.fillRect(0, 0, off.width, off.height);
+      o.globalAlpha = 1;
       ctx.save();
-      ctx.lineWidth = 1 / this.z;
-      ctx.strokeStyle = SELECT_COLOR;
-      ctx.fillStyle = '#fff';
-      for (const c of corners) {
-        ctx.fillRect(c.x - k, c.y - k, k * 2, k * 2);
-        ctx.strokeRect(c.x - k, c.y - k, k * 2, k * 2);
-      }
-      const t = r.transform;
-      const hasPivot = t.px !== 0 || t.py !== 0;
-      const pivot = hasPivot ? { x: t.px + t.x, y: t.py + t.y } : apply(m, b.x + b.w / 2, b.y + b.h / 2);
-      ctx.beginPath();
-      ctx.arc(pivot.x, pivot.y, k * 1.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = Math.max(0.08, a);
+      ctx.drawImage(off, 0, 0);
       ctx.restore();
     }
   }
 
-  // --- Pointer handling ------------------------------------------------------
-
-  private toCss(e: PointerEvent | WheelEvent): Point {
-    const rect = this.canvas.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  private drawCross(p: Point): void {
+    const ctx = this.ctx;
+    ctx.strokeStyle = '#111';
+    ctx.beginPath();
+    ctx.moveTo(p.x - 8, p.y);
+    ctx.lineTo(p.x + 8, p.y);
+    ctx.moveTo(p.x, p.y - 8);
+    ctx.lineTo(p.x, p.y + 8);
+    ctx.stroke();
   }
 
-  private toStage(e: PointerEvent): Point {
-    const c = this.toCss(e);
-    return apply(invert(this.view), c.x, c.y);
+  private drawGrid(): void {
+    const { ctx, app } = this;
+    const d = app.doc;
+    const v = mul(this.view(), this.cam() ?? [1, 0, 0, 1, 0, 0]);
+    const step = app.gridSize;
+    if (step * this.zoom < 4) return;
+    ctx.strokeStyle = 'rgba(80, 120, 200, 0.25)';
+    ctx.beginPath();
+    for (let x = 0; x <= d.width; x += step) {
+      const a = apply(v, x, 0);
+      const b = apply(v, x, d.height);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    for (let y = 0; y <= d.height; y += step) {
+      const a = apply(v, 0, y);
+      const b = apply(v, d.width, y);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.stroke();
   }
 
-  private style(withFill: boolean): Style {
-    const { app } = this;
-    return { stroke: app.strokeColor, strokeWidth: app.strokeWidth, fill: withFill && app.fillOn ? app.fillColor : null };
+  private drawCameraFrame(): void {
+    const cam = cameraLayer(this.app);
+    if (!cam || !cam.visible) return;
+    const m = cameraMatrix(this.app.doc, this.app.scene.timeline, this.app.frame);
+    if (!m) return;
+    const place = mul(this.view(), invert(m));
+    const d = this.app.doc;
+    const pts = [apply(place, 0, 0), apply(place, d.width, 0), apply(place, d.width, d.height), apply(place, 0, d.height)];
+    const ctx = this.ctx;
+    ctx.strokeStyle = '#ff7a59';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 4]);
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.lineWidth = 1;
+    ctx.fillStyle = '#ff7a59';
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText('Camera', pts[0].x + 4, pts[0].y - 5);
   }
 
-  /** Hit-test the active layer as it appears now. */
-  private hitActive(p: Point, slop = 5): Shape | null {
-    const layer = this.app.layer;
-    if (!layer.visible) return null;
-    const r = resolve(layer, this.app.frame);
-    const local = apply(invert(transformMatrix(r.transform)), p.x, p.y);
-    return hitTest(r.shapes, local.x, local.y, slop / (this.z * r.transform.scale));
+  private drawSelection(): void {
+    const { ctx, app } = this;
+    if (app.tool === 'transform' || app.tool === 'subselect') return;
+    const base = mul(this.view(), this.levelM());
+    for (const { layer, el } of app.selectedElements()) {
+      const m = mul(base, layerMatrix(app.timeline, layer, app.frame));
+      if (isShape(el) && !el.object) {
+        // Raw shapes: dotted outline of the artwork.
+        ctx.save();
+        const dpr = window.devicePixelRatio || 1;
+        const em = mul(m, elementMatrix(el.tf));
+        ctx.setTransform(...mul([dpr, 0, 0, dpr, 0, 0], em));
+        ctx.lineWidth = 2.5 / (Math.sqrt(Math.abs(em[0] * em[3] - em[1] * em[2])) || 1);
+        ctx.strokeStyle = 'rgba(45,140,235,0.9)';
+        ctx.setLineDash([ctx.lineWidth * 1.2, ctx.lineWidth * 1.2]);
+        ctx.stroke(shapePath(el));
+        ctx.restore();
+        continue;
+      }
+      const corners = elementCorners(el, app.doc);
+      if (!corners) continue;
+      const pts = corners.map((p) => apply(m, p.x, p.y));
+      ctx.strokeStyle = el.kind === 'instance' ? '#2d8ceb' : '#3cc3ff';
+      ctx.beginPath();
+      pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.stroke();
+      if (el.tf && (el.tf.px || el.tf.py)) {
+        const pv = apply(m, el.tf.x + el.tf.px, el.tf.y + el.tf.py);
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(pv.x, pv.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
   }
 
-  /** Hit-test every visible layer, top-most first. */
-  private hitAny(p: Point): Shape | null {
-    const layers = this.app.doc.layers;
-    for (let i = layers.length - 1; i >= 0; i--) {
-      if (!layers[i].visible) continue;
-      const r = resolve(layers[i], this.app.frame);
-      const local = apply(invert(transformMatrix(r.transform)), p.x, p.y);
-      const hit = hitTest(r.shapes, local.x, local.y, 4 / (this.z * r.transform.scale));
-      if (hit) return hit;
+  private drawGuides(): void {
+    const { ctx } = this;
+    const g = this.app.s.guides;
+    const v = this.view();
+    const { w, h } = this.size();
+    ctx.strokeStyle = '#2bd4c5';
+    ctx.beginPath();
+    const inv = invert(v);
+    const span = [apply(inv, 0, 0), apply(inv, w, 0), apply(inv, w, h), apply(inv, 0, h)];
+    const minX = Math.min(...span.map((p) => p.x)) - 10;
+    const maxX = Math.max(...span.map((p) => p.x)) + 10;
+    const minY = Math.min(...span.map((p) => p.y)) - 10;
+    const maxY = Math.max(...span.map((p) => p.y)) + 10;
+    for (const x of g.x) {
+      const a = apply(v, x, minY);
+      const b = apply(v, x, maxY);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    for (const y of g.y) {
+      const a = apply(v, minX, y);
+      const b = apply(v, maxX, y);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.stroke();
+  }
+
+  private drawRulers(w: number, h: number): void {
+    const { ctx } = this;
+    const v = this.view();
+    ctx.fillStyle = '#262626';
+    ctx.fillRect(0, 0, w, RULER);
+    ctx.fillRect(0, 0, RULER, h);
+    ctx.strokeStyle = '#555';
+    ctx.fillStyle = '#9a9a9a';
+    ctx.font = '9px system-ui, sans-serif';
+    const k = this.zoom;
+    const steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+    const step = steps.find((s) => s * k >= 50) ?? 1000;
+    const inv = invert(v);
+    const x0 = apply(inv, 0, 0).x;
+    const x1 = apply(inv, w, 0).x;
+    ctx.beginPath();
+    for (let x = Math.floor(Math.min(x0, x1) / step) * step; x <= Math.max(x0, x1); x += step / 5) {
+      const sx = apply(v, x, 0).x - apply(v, 0, 0).x + apply(v, 0, 0).x;
+      const major = Math.abs(x / step - Math.round(x / step)) < 1e-6;
+      ctx.moveTo(sx + 0.5, RULER);
+      ctx.lineTo(sx + 0.5, major ? 4 : 13);
+      if (major) ctx.fillText(String(Math.round(x)), sx + 2, 10);
+    }
+    const y0 = apply(inv, 0, 0).y;
+    const y1 = apply(inv, 0, h).y;
+    for (let y = Math.floor(Math.min(y0, y1) / step) * step; y <= Math.max(y0, y1); y += step / 5) {
+      const sy = apply(v, 0, y).y;
+      const major = Math.abs(y / step - Math.round(y / step)) < 1e-6;
+      ctx.moveTo(RULER, sy + 0.5);
+      ctx.lineTo(major ? 4 : 13, sy + 0.5);
+      if (major) {
+        ctx.save();
+        ctx.translate(10, sy + 2);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText(String(Math.round(y)), 0, 0);
+        ctx.restore();
+      }
+    }
+    ctx.stroke();
+    if (this.cursor) {
+      ctx.strokeStyle = '#ff7a59';
+      ctx.beginPath();
+      ctx.moveTo(this.cursor.x + 0.5, 0);
+      ctx.lineTo(this.cursor.x + 0.5, RULER);
+      ctx.moveTo(0, this.cursor.y + 0.5);
+      ctx.lineTo(RULER, this.cursor.y + 0.5);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#1d1d1d';
+    ctx.fillRect(0, 0, RULER, RULER);
+  }
+
+  // --- Hit testing & snapping ------------------------------------------------------------
+
+  hitTest(t: Point, layers?: Layer[]): Hit | null {
+    const app = this.app;
+    const tl = app.timeline;
+    const list = layers ?? tl.layers;
+    const tol = 4 * this.unitsPerPx();
+    for (let i = list.length - 1; i >= 0; i--) {
+      const layer = list[i];
+      if (layer.type === 'folder' || layer.type === 'audio' || layer.type === 'camera') continue;
+      if (layerLocked(tl, layer) || !layerVisible(tl, layer)) continue;
+      const r = resolveLayer(layer, app.frame);
+      const q = apply(invert(layerMatrix(tl, layer, app.frame)), t.x, t.y);
+      for (let k = r.elements.length - 1; k >= 0; k--) {
+        const el = r.elements[k];
+        if (el.kind === 'erase') continue;
+        if (hitElement(el, q.x, q.y, tol, app.doc, r.elapsed)) return { layer, el };
+      }
     }
     return null;
   }
 
-  private onWheel(e: WheelEvent): void {
-    e.preventDefault();
-    const c = this.toCss(e);
-    if (e.ctrlKey || e.metaKey) {
-      this.zoomBy(Math.exp(-e.deltaY * 0.0015), c.x, c.y);
-    } else {
-      this.ox -= e.shiftKey ? e.deltaY : e.deltaX;
-      this.oy -= e.shiftKey ? 0 : e.deltaY;
-      if (this.app.zoom === 'fit') this.app.zoom = this.z;
-      this.requestRender();
+  private snapTargets(exclude?: Set<string>): { xs: number[]; ys: number[] } {
+    const app = this.app;
+    const xs: number[] = [];
+    const ys: number[] = [];
+    const toT = invert(app.levelMatrix());
+    if (app.snapToGuides && app.showGuides) {
+      for (const gx of app.s.guides.x) xs.push(apply(toT, gx, 0).x);
+      for (const gy of app.s.guides.y) ys.push(apply(toT, 0, gy).y);
     }
+    if (app.snapToObjects) {
+      const tl = app.timeline;
+      for (const layer of tl.layers) {
+        if (!layerVisible(tl, layer) || layer.type === 'folder' || layer.type === 'audio' || layer.type === 'camera') continue;
+        const lm = layerMatrix(tl, layer, app.frame);
+        for (const el of resolveLayer(layer, app.frame).elements) {
+          if (exclude?.has(el.id) || el.kind === 'erase') continue;
+          const b = elementBounds(el, app.doc);
+          if (!b) continue;
+          const a = apply(lm, b.x, b.y);
+          const c = apply(lm, b.x + b.w, b.y + b.h);
+          xs.push(a.x, (a.x + c.x) / 2, c.x);
+          ys.push(a.y, (a.y + c.y) / 2, c.y);
+        }
+      }
+      if (app.s.levels.length === 1) {
+        xs.push(0, app.doc.width / 2, app.doc.width);
+        ys.push(0, app.doc.height / 2, app.doc.height);
+      }
+    }
+    return { xs, ys };
   }
 
-  private onDown(e: PointerEvent): void {
-    const { app } = this;
-    if (e.button === 1 || (e.button === 0 && (this.spaceHeld || app.tool === 'hand'))) {
-      this.canvas.setPointerCapture(e.pointerId);
-      this.drag = { kind: 'pan', startX: e.clientX, startY: e.clientY, ox: this.ox, oy: this.oy };
-      this.wrap.classList.add('grabbing');
-      return;
+  snapPoint(t: Point, exclude?: Set<string>): Point {
+    const app = this.app;
+    const tol = 8 * this.unitsPerPx();
+    let { x, y } = t;
+    let bx = tol;
+    let by = tol;
+    if (app.snap) {
+      const g = app.gridSize;
+      const gx = Math.round(x / g) * g;
+      const gy = Math.round(y / g) * g;
+      if (Math.abs(gx - x) < bx) {
+        bx = Math.abs(gx - x);
+        x = gx;
+      }
+      if (Math.abs(gy - y) < by) {
+        by = Math.abs(gy - y);
+        y = gy;
+      }
     }
-    if (e.button !== 0) return;
-    app.stop();
-    const p = this.toStage(e);
-    this.canvas.setPointerCapture(e.pointerId);
+    const { xs, ys } = this.snapTargets(exclude);
+    for (const sx of xs) if (Math.abs(sx - t.x) < bx) {
+      bx = Math.abs(sx - t.x);
+      x = sx;
+    }
+    for (const sy of ys) if (Math.abs(sy - t.y) < by) {
+      by = Math.abs(sy - t.y);
+      y = sy;
+    }
+    return { x, y };
+  }
 
-    switch (app.tool) {
-      case 'zoom': {
-        const c = this.toCss(e);
-        this.zoomBy(e.altKey ? 0.5 : 2, c.x, c.y);
-        return;
+  /** Offset that snaps a moving rectangle's edges/centre. */
+  snapRect(r: Rect, exclude: Set<string>): Point {
+    const app = this.app;
+    const tol = 8 * this.unitsPerPx();
+    const { xs, ys } = this.snapTargets(exclude);
+    if (app.snap) {
+      const g = app.gridSize;
+      xs.push(Math.round(r.x / g) * g);
+      ys.push(Math.round(r.y / g) * g);
+    }
+    let dx = 0;
+    let dy = 0;
+    let bx = tol;
+    let by = tol;
+    for (const px of [r.x, r.x + r.w / 2, r.x + r.w]) for (const sx of xs) if (Math.abs(sx - px) < bx) {
+      bx = Math.abs(sx - px);
+      dx = sx - px;
+    }
+    for (const py of [r.y, r.y + r.h / 2, r.y + r.h]) for (const sy of ys) if (Math.abs(sy - py) < by) {
+      by = Math.abs(sy - py);
+      dy = sy - py;
+    }
+    return { x: dx, y: dy };
+  }
+
+  readPixel(screen: Point): string | null {
+    const dpr = window.devicePixelRatio || 1;
+    const d = this.ctx.getImageData(Math.round(screen.x * dpr), Math.round(screen.y * dpr), 1, 1).data;
+    return `#${[d[0], d[1], d[2]].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+  }
+
+  // --- Text editing ------------------------------------------------------------------
+
+  editText(layer: Layer, el: TextEl | null, at: Point): void {
+    this.textEditor?.blur();
+    const app = this.app;
+    const o = app.opts;
+    const lm = layerMatrix(app.timeline, layer, app.frame);
+    const pos = el ? apply(lm, ...xy(apply(elementMatrix(el.tf), textMetrics(el).x, el.y))) : at;
+    const screen = apply(mul(this.view(), this.levelM()), pos.x, pos.y);
+    const k = 1 / this.unitsPerPx();
+    const ta = document.createElement('textarea');
+    ta.className = 'text-editor';
+    ta.value = el?.text ?? '';
+    const size = (el?.size ?? o.fontSize) * k;
+    Object.assign(ta.style, {
+      left: `${screen.x}px`,
+      top: `${screen.y}px`,
+      font: `${el?.italic ?? o.italic ? 'italic ' : ''}${el?.bold ?? o.bold ? 'bold ' : ''}${size}px ${JSON.stringify(el?.font ?? o.font)}, sans-serif`,
+      color: el?.color ?? o.textColor,
+      lineHeight: String(el?.lineHeight ?? 1.2),
+      textAlign: el?.align ?? o.align,
+    });
+    this.wrap.append(ta);
+    this.textEditor = ta;
+    const fit = () => {
+      ta.style.width = '0px';
+      ta.style.height = '0px';
+      ta.style.width = `${Math.max(40, ta.scrollWidth + 8)}px`;
+      ta.style.height = `${ta.scrollHeight + 2}px`;
+    };
+    fit();
+    ta.addEventListener('input', fit);
+    let cancelled = false;
+    ta.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Escape') {
+        cancelled = !el && !ta.value;
+        ta.blur();
       }
-      case 'eyedropper': {
-        const hit = this.hitAny(p);
-        if (!hit) return;
-        app.strokeColor = hit.style.stroke;
-        app.strokeWidth = Math.round(hit.style.strokeWidth);
-        if (hit.style.fill) {
-          app.fillColor = hit.style.fill;
-          app.fillOn = true;
-        }
-        app.emit('ui');
-        return;
-      }
-      case 'select': {
-        const hit = this.hitActive(p);
-        app.selection = hit?.id ?? null;
-        app.emit('ui');
-        if (!hit) return;
-        app.beginGesture();
-        const kf = app.editTarget();
-        const shape = kf?.shapes.find((s) => s.id === hit.id);
-        if (!kf || !shape) return app.endGesture();
-        const inv = invert(transformMatrix(kf.transform));
-        this.drag = { kind: 'move', shape, inv, last: apply(inv, p.x, p.y) };
-        return;
-      }
-      case 'transform': {
-        app.beginGesture();
-        const kf = app.editTarget();
-        if (!kf) return app.endGesture();
-        app.ensurePivot(kf);
-        const kind = e.shiftKey ? 'rotate' : e.altKey ? 'scale' : 'translate';
-        this.drag = { kind, t: kf.transform, start: p, orig: { ...kf.transform } };
-        return;
-      }
-      case 'fill': {
-        const hit = this.hitActive(p);
-        if (!hit) return;
-        app.edit(() => {
-          const shape = app.editTarget()?.shapes.find((s) => s.id === hit.id);
-          if (shape && shape.kind !== 'line') shape.style.fill = app.fillColor;
+    });
+    ta.addEventListener('blur', () => {
+      if (this.textEditor === ta) this.textEditor = null;
+      ta.remove();
+      if (cancelled) return;
+      const text = ta.value.replace(/\s+$/, '');
+      if (el) {
+        app.edit('Edit Text', () => {
+          const kf = app.editTarget(layer);
+          const t = kf?.elements.find((e) => e.id === el.id);
+          if (!kf || !t || t.kind !== 'text') return;
+          if (!text) kf.elements = kf.elements.filter((e) => e.id !== el.id);
+          else t.text = text;
         });
+      } else if (text) {
+        const id = uid('e');
+        app.edit('Text', () => {
+          const kf = app.editTarget(layer);
+          if (!kf) return;
+          const q = apply(invert(lm), at.x, at.y);
+          kf.elements.push({ id, kind: 'text', x: q.x, y: q.y, text, font: o.font, size: o.fontSize, color: o.textColor, bold: o.bold, italic: o.italic, align: o.align, lineHeight: 1.2, object: true });
+        });
+        app.selection = [{ layerId: layer.id, id }];
+        app.emit('ui');
+      }
+    });
+    requestAnimationFrame(() => ta.focus());
+  }
+
+  get editingText(): boolean {
+    return !!this.textEditor;
+  }
+
+  // --- Input -----------------------------------------------------------------------
+
+  private ptr(e: PointerEvent | MouseEvent): Ptr {
+    const r = this.canvas.getBoundingClientRect();
+    const screen = { x: e.clientX - r.left, y: e.clientY - r.top };
+    const s = apply(invert(this.view()), screen.x, screen.y);
+    const cam = this.cam();
+    const sc = cam ? apply(invert(cam), s.x, s.y) : s;
+    const t = apply(invert(this.app.levelMatrix()), sc.x, sc.y);
+    return {
+      s: sc,
+      t,
+      screen,
+      pressure: 'pressure' in e ? e.pressure : 0.5,
+      pointerType: 'pointerType' in e ? e.pointerType : 'mouse',
+      shift: e.shiftKey,
+      alt: e.altKey,
+      ctrl: e.ctrlKey || e.metaKey,
+      button: e.button,
+      time: e.timeStamp,
+    };
+  }
+
+  private bindPointer(): void {
+    const c = this.canvas;
+    c.addEventListener('pointerdown', (e) => {
+      if (this.textEditor) {
+        this.textEditor.blur();
+        if (this.app.tool === 'text') return;
+      }
+      const p = this.ptr(e);
+      c.setPointerCapture(e.pointerId);
+      // Rulers: drag out a guide.
+      if (this.app.showRulers && (p.screen.y < RULER || p.screen.x < RULER)) {
+        const axis = p.screen.y < RULER ? 'y' : 'x';
+        this.app.s.guides[axis].push(axis === 'x' ? p.s.x : p.s.y);
+        this.app.showGuides = true;
+        this.guideDrag = { axis, index: this.app.s.guides[axis].length - 1 };
         return;
       }
-      case 'eraser': {
-        app.beginGesture();
-        const kf = app.editTarget();
-        if (!kf) return app.endGesture();
-        const inv = invert(transformMatrix(kf.transform));
-        this.drag = { kind: 'erase', kf, inv, tolerance: Math.max(4, app.strokeWidth) / this.z };
-        this.erase(p);
+      // Grab an existing guide with the selection tool.
+      if (this.app.showGuides && (this.app.tool === 'select' || this.app.tool === 'transform')) {
+        const g = this.guideAt(p);
+        if (g && !this.hitTest(p.t)) {
+          this.guideDrag = g;
+          return;
+        }
+      }
+      const temp = this.spaceDown || e.button === 1 ? this.tools.hand : this.tool;
+      if (e.button === 2) return;
+      this.down = { tool: temp, pointerId: e.pointerId };
+      temp.down?.(p);
+      this.invalidate();
+    });
+    c.addEventListener('pointermove', (e) => {
+      const p = this.ptr(e);
+      this.cursor = p.screen;
+      this.cursorStage = p.t;
+      if (this.guideDrag) {
+        const g = this.guideDrag;
+        this.app.s.guides[g.axis][g.index] = g.axis === 'x' ? Math.round(p.s.x) : Math.round(p.s.y);
+        this.invalidate();
         return;
       }
-      case 'brush':
-      case 'line':
-      case 'rect':
-      case 'ellipse': {
-        app.beginGesture();
-        const kf = app.editTarget();
-        if (!kf) return app.endGesture();
-        const m = transformMatrix(kf.transform);
-        const inv = invert(m);
-        const o = apply(inv, p.x, p.y);
-        this.draftMatrix = m;
-        this.draftTarget = kf;
-        this.draft =
-          app.tool === 'brush'
-            ? { id: uid('s'), kind: 'path', pts: [o.x, o.y], closed: false, style: this.style(false) }
-            : { id: uid('s'), kind: app.tool, x: o.x, y: o.y, w: 0, h: 0, style: this.style(app.tool !== 'line') };
-        this.drag = { kind: 'draw', inv, origin: o };
-        this.requestRender();
+      if (this.down) {
+        const events = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+        if (events.length > 1) for (const ce of events) this.down.tool.drag?.(this.ptr(ce));
+        else this.down.tool.drag?.(p);
+      } else this.tool.hover?.(p);
+      if (this.app.showRulers || this.app.tool === 'eraser' || this.app.tool === 'pen') this.invalidate();
+      this.onPointer(p);
+    });
+    const end = (e: PointerEvent) => {
+      if (this.guideDrag) {
+        const g = this.guideDrag;
+        const p = this.ptr(e);
+        // Dropped back on the ruler: remove it.
+        if (p.screen.x < RULER || p.screen.y < RULER) this.app.s.guides[g.axis].splice(g.index, 1);
+        this.guideDrag = null;
+        this.invalidate();
+        return;
       }
-    }
-  }
-
-  private onMove(e: PointerEvent): void {
-    const drag = this.drag;
-    if (!drag) return;
-    if (drag.kind === 'pan') {
-      this.ox = drag.ox + e.clientX - drag.startX;
-      this.oy = drag.oy + e.clientY - drag.startY;
-      if (this.app.zoom === 'fit') this.app.zoom = this.z;
-      this.requestRender();
-      return;
-    }
-    const p = this.toStage(e);
-    switch (drag.kind) {
-      case 'draw': {
-        const d = this.draft;
-        if (!d) return;
-        const l = apply(drag.inv, p.x, p.y);
-        if (d.kind === 'path') {
-          const n = d.pts.length;
-          const dist = Math.hypot(l.x - d.pts[n - 2], l.y - d.pts[n - 1]);
-          if (dist * this.z >= 2) d.pts.push(l.x, l.y);
-        } else {
-          let w = l.x - drag.origin.x;
-          let h = l.y - drag.origin.y;
-          if (e.shiftKey) {
-            if (d.kind === 'line') {
-              // Snap to 45° steps.
-              const a = Math.round(Math.atan2(h, w) / (Math.PI / 4)) * (Math.PI / 4);
-              const len = Math.hypot(w, h);
-              w = Math.cos(a) * len;
-              h = Math.sin(a) * len;
-            } else {
-              const k = Math.max(Math.abs(w), Math.abs(h));
-              w = Math.sign(w || 1) * k;
-              h = Math.sign(h || 1) * k;
-            }
-          }
-          d.w = w;
-          d.h = h;
+      if (!this.down) return;
+      const tool = this.down.tool;
+      this.down = null;
+      tool.up?.(this.ptr(e));
+      this.invalidate();
+    };
+    c.addEventListener('pointerup', end);
+    c.addEventListener('pointercancel', end);
+    c.addEventListener('pointerleave', () => {
+      this.cursor = null;
+      this.invalidate();
+    });
+    c.addEventListener('dblclick', (e) => this.tool.dbl?.(this.ptr(e)));
+    c.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.onContext(this.ptr(e), e);
+    });
+    c.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const p = this.ptr(e);
+        if (this.app.tool === 'camera' && !e.ctrlKey) {
+          zoomCamera(this.app, e.deltaY < 0 ? 1.1 : 1 / 1.1);
+          return;
         }
-        break;
-      }
-      case 'move': {
-        const l = apply(drag.inv, p.x, p.y);
-        translateShape(drag.shape, l.x - drag.last.x, l.y - drag.last.y);
-        drag.last = l;
-        this.app.emit('doc');
-        break;
-      }
-      case 'translate': {
-        drag.t.x = drag.orig.x + p.x - drag.start.x;
-        drag.t.y = drag.orig.y + p.y - drag.start.y;
-        this.app.emit('doc');
-        break;
-      }
-      case 'rotate':
-      case 'scale': {
-        const cx = drag.orig.px + drag.orig.x;
-        const cy = drag.orig.py + drag.orig.y;
-        if (drag.kind === 'rotate') {
-          const a0 = Math.atan2(drag.start.y - cy, drag.start.x - cx);
-          const a1 = Math.atan2(p.y - cy, p.x - cx);
-          let deg = drag.orig.rotation + ((a1 - a0) * 180) / Math.PI;
-          if (e.ctrlKey || e.metaKey) deg = Math.round(deg / 15) * 15;
-          drag.t.rotation = Math.round(deg * 10) / 10;
-        } else {
-          const d0 = Math.hypot(drag.start.x - cx, drag.start.y - cy) || 1;
-          const d1 = Math.hypot(p.x - cx, p.y - cy);
-          drag.t.scale = Math.max(0.01, Math.round(drag.orig.scale * (d1 / d0) * 100) / 100);
-        }
-        this.app.emit('doc');
-        break;
-      }
-      case 'erase':
-        this.erase(p);
-        break;
-    }
-    this.requestRender();
+        if (e.ctrlKey || e.metaKey) this.zoomAt(p.screen, Math.exp(-e.deltaY * 0.0025));
+        else if (e.altKey) this.rotateView(e.deltaY * 0.05);
+        else this.panBy(-(e.shiftKey ? e.deltaY : e.deltaX), -(e.shiftKey ? 0 : e.deltaY));
+      },
+      { passive: false },
+    );
   }
 
-  private erase(p: Point): void {
-    const drag = this.drag;
-    if (drag?.kind !== 'erase') return;
-    const l = apply(drag.inv, p.x, p.y);
-    const hit = hitTest(drag.kf.shapes, l.x, l.y, drag.tolerance);
-    if (hit) {
-      drag.kf.shapes = drag.kf.shapes.filter((s) => s !== hit);
-      this.app.emit('doc');
-    }
+  /** Hook for the Info panel. */
+  onPointer: (p: Ptr) => void = () => {};
+  /** Hook for the stage context menu. */
+  onContext: (p: Ptr, e: MouseEvent) => void = () => {};
+
+  private guideAt(p: Ptr): { axis: 'x' | 'y'; index: number } | null {
+    const g = this.app.s.guides;
+    const tol = 4 / this.zoom;
+    const ix = g.x.findIndex((x) => Math.abs(x - p.s.x) < tol);
+    if (ix >= 0) return { axis: 'x', index: ix };
+    const iy = g.y.findIndex((y) => Math.abs(y - p.s.y) < tol);
+    if (iy >= 0) return { axis: 'y', index: iy };
+    return null;
   }
 
-  private onUp(e: PointerEvent): void {
-    if (this.canvas.hasPointerCapture(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
-    const drag = this.drag;
-    this.drag = null;
-    if (!drag) return;
-    if (drag.kind === 'pan') {
-      this.wrap.classList.remove('grabbing');
-      return;
-    }
-    if (drag.kind === 'draw') {
-      const d = this.draft;
-      const kf = this.draftTarget;
-      this.draft = null;
-      this.draftTarget = null;
-      const tiny = d && d.kind !== 'path' && Math.abs(d.w) < 1 && Math.abs(d.h) < 1;
-      if (d && kf && !tiny) kf.shapes.push(d);
-    }
-    this.app.endGesture();
-    this.requestRender();
+  private bindDrop(): void {
+    this.wrap.addEventListener('dragover', (e) => {
+      if (e.dataTransfer?.types.includes('application/x-celloop-item')) {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+      }
+    });
+    this.wrap.addEventListener('drop', (e) => {
+      const id = e.dataTransfer?.getData('application/x-celloop-item');
+      if (!id) return;
+      e.preventDefault();
+      const p = this.ptr(e);
+      this.app.placeItem(id, p.t);
+    });
   }
+
+  /** The instance whose symbol is being edited in place (for the dimmed context). */
+  get editingSymbolName(): string | null {
+    const lv = this.app.level;
+    return lv.kind === 'symbol' ? (findSymbol(this.app.doc, lv.id)?.name ?? null) : null;
+  }
+}
+
+function xy(p: Point): [number, number] {
+  return [p.x, p.y];
+}
+
+export function isTyping(e: Event): boolean {
+  const t = e.target as HTMLElement | null;
+  if (!t) return false;
+  const tag = t.tagName;
+  if (tag === 'TEXTAREA' || t.isContentEditable) return true;
+  if (tag === 'INPUT') {
+    const type = (t as HTMLInputElement).type;
+    return !['checkbox', 'radio', 'range', 'color', 'button'].includes(type);
+  }
+  return tag === 'SELECT';
 }

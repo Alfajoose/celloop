@@ -1,45 +1,228 @@
-// CelLoop document model.
+// CelLoop document model (format version 2).
 //
-// A document is a stack of layers. Each layer is a sorted list of keyframes;
-// a keyframe "spans" every frame until the next keyframe (or the end of the
-// document). A keyframe can carry a tween, which interpolates towards the
-// next keyframe: the whole-keyframe transform, plus any shape whose id also
-// exists in the next keyframe (F6 copies shapes with their ids, so moving a
-// shape on a copied keyframe tweens it).
+// A document has scenes and a library. Every timeline (a scene's, or a
+// symbol's) is a stack of layers; a layer is a sorted list of keyframes, and a
+// keyframe holds *elements* and is "exposed" until the next keyframe (or the
+// end of the timeline). Elements are vector shapes, text, bitmaps, groups or
+// instances of library symbols, each with an optional transform. Nesting
+// instances builds hierarchies (body > head > mouth).
 //
 // Frames are 0-based internally and shown 1-based in the UI.
 
-export type Ease = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut';
+// ---------------------------------------------------------------------------
+// Styles
+
+export interface GradientStop {
+  offset: number;
+  color: string;
+}
+
+export interface Gradient {
+  type: 'linear' | 'radial';
+  stops: GradientStop[];
+  /** Angle in degrees for linear gradients. */
+  angle: number;
+}
+
+export type Fill = string | Gradient | null;
+
+export type StrokeStyle = 'solid' | 'dashed' | 'dotted' | 'rough';
 
 export interface Style {
   stroke: string;
   strokeWidth: number;
-  fill: string | null;
+  fill: Fill;
+  dash?: StrokeStyle;
 }
 
-export interface PathShape {
+// ---------------------------------------------------------------------------
+// Elements
+
+/** Element transform: local -> parent. Pivot (px, py) is in local space. */
+export interface ETransform {
+  x: number;
+  y: number;
+  r: number;
+  sx: number;
+  sy: number;
+  kx: number;
+  ky: number;
+  px: number;
+  py: number;
+}
+
+interface Base {
   id: string;
-  kind: 'path';
-  /** Flat list of points: [x0, y0, x1, y1, ...] in keyframe-local space. */
+  tf?: ETransform;
+  /** Drawn in Object Drawing mode (kept separate; never merged/cut). */
+  object?: boolean;
+  /** Regions cut out of this raw shape by shapes merged on top of it. */
+  cuts?: Cut[];
+}
+
+export interface Cut {
   pts: number[];
+}
+
+export interface PathEl extends Base {
+  kind: 'path';
+  /** Flat points [x0, y0, x1, y1, ...]. */
+  pts: number[];
+  /** Per-point widths (pressure/velocity brushes). Rendered as a filled outline. */
+  widths?: number[];
   closed: boolean;
   style: Style;
 }
 
-export interface BoxShape {
-  id: string;
-  kind: 'rect' | 'ellipse' | 'line';
+export interface BezierNode {
   x: number;
   y: number;
-  /** May be negative (a line or box drawn up/left). */
+  /** Incoming and outgoing handles (absolute, local space). */
+  ix: number;
+  iy: number;
+  ox: number;
+  oy: number;
+}
+
+export interface BezierEl extends Base {
+  kind: 'bezier';
+  nodes: BezierNode[];
+  closed: boolean;
+  style: Style;
+}
+
+export interface RectEl extends Base {
+  kind: 'rect';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  radius: number;
+  style: Style;
+}
+
+export interface OvalEl extends Base {
+  kind: 'oval';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Start/end angles in degrees (0..360) and inner radius ratio (0..0.99) for primitives. */
+  start: number;
+  end: number;
+  inner: number;
+  style: Style;
+}
+
+export interface LineEl extends Base {
+  kind: 'line';
+  x: number;
+  y: number;
   w: number;
   h: number;
   style: Style;
 }
 
-export type Shape = PathShape | BoxShape;
+export interface StarEl extends Base {
+  kind: 'star';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  sides: number;
+  star: boolean;
+  /** Inner radius ratio for stars. */
+  depth: number;
+  style: Style;
+}
 
-/** Whole-keyframe transform. (px, py) is the pivot in keyframe-local space. */
+export interface TextEl extends Base {
+  kind: 'text';
+  x: number;
+  y: number;
+  text: string;
+  font: string;
+  size: number;
+  color: string;
+  bold: boolean;
+  italic: boolean;
+  align: 'left' | 'center' | 'right';
+  lineHeight: number;
+}
+
+export type LoopMode = 'loop' | 'once' | 'single' | 'reverse';
+
+export interface ColorFx {
+  alpha: number;
+  brightness: number;
+  tint: string | null;
+  tintAmount: number;
+}
+
+export interface InstanceEl extends Base {
+  kind: 'instance';
+  symbolId: string;
+  loop: LoopMode;
+  firstFrame: number;
+  fx: ColorFx;
+  instanceName?: string;
+  /** Action script run when a button instance is clicked. */
+  onClick?: string;
+}
+
+export interface BitmapEl extends Base {
+  kind: 'bitmap';
+  assetId: string;
+  w: number;
+  h: number;
+  /** Optional warp mesh: (cols+1)*(rows+1) points, flat. */
+  mesh?: { cols: number; rows: number; pts: number[] };
+}
+
+export interface GroupEl extends Base {
+  kind: 'group';
+  children: Element[];
+}
+
+/** Eraser marks: cut through the layer's earlier artwork. */
+export interface EraseEl extends Base {
+  kind: 'erase';
+  pts: number[];
+  size: number;
+}
+
+export type ShapeEl = PathEl | BezierEl | RectEl | OvalEl | LineEl | StarEl;
+export type Element = ShapeEl | TextEl | InstanceEl | BitmapEl | GroupEl | EraseEl;
+export type ElementKind = Element['kind'];
+
+export const isShape = (e: Element): e is ShapeEl =>
+  e.kind === 'path' || e.kind === 'bezier' || e.kind === 'rect' || e.kind === 'oval' || e.kind === 'line' || e.kind === 'star';
+
+// ---------------------------------------------------------------------------
+// Timelines
+
+export type Ease = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'custom';
+
+export interface Tween {
+  type: 'classic' | 'shape' | 'motion';
+  ease: Ease;
+  /** cubic-bezier control points for custom easing (Motion Editor). */
+  curve: [number, number, number, number];
+  /** Extra full rotations (+cw / -ccw) during the tween. */
+  spins: number;
+  /** Motion tweens: quadratic path control point (parent space), null = straight. */
+  path: { x: number; y: number } | null;
+  /** Motion tweens: rotate elements to follow the path. */
+  orient: boolean;
+}
+
+export interface FrameSound {
+  assetId: string;
+  sync: 'event' | 'stream';
+  loops: number;
+}
+
+/** Keyframe-level transform (camera position, layer motion). */
 export interface Transform {
   x: number;
   y: number;
@@ -50,32 +233,104 @@ export interface Transform {
   py: number;
 }
 
+export interface Bone {
+  id: string;
+  parentId: string | null;
+  /** Element moved by this bone (its pivot is the joint). */
+  elementId: string;
+}
+
 export interface Keyframe {
   frame: number;
-  shapes: Shape[];
+  elements: Element[];
   transform: Transform;
-  tween: Ease | null;
+  tween: Tween | null;
+  label?: string;
+  sound?: FrameSound;
+  script?: string;
+  bones?: Bone[];
 }
+
+export type LayerType = 'normal' | 'folder' | 'mask' | 'guide' | 'audio' | 'camera';
 
 export interface Layer {
   id: string;
   name: string;
+  type: LayerType;
   visible: boolean;
   locked: boolean;
+  outline: boolean;
+  color: string;
+  /** Containing folder layer. */
+  folderId: string | null;
+  /** Mask layer this layer is masked by. */
+  maskId: string | null;
+  /** Parent layer (parenting) and the parent's matrix when linked. */
+  parentId: string | null;
+  parentRest?: number[];
+  collapsed?: boolean;
   keyframes: Keyframe[];
 }
 
+export interface Timeline {
+  layers: Layer[];
+  frameCount: number;
+}
+
+export interface Scene {
+  id: string;
+  name: string;
+  timeline: Timeline;
+}
+
+export type SymbolType = 'graphic' | 'movieclip' | 'button';
+
+export interface SymbolItem {
+  id: string;
+  kind: 'symbol';
+  name: string;
+  type: SymbolType;
+  folder: string;
+  timeline: Timeline;
+}
+
+export interface BitmapItem {
+  id: string;
+  kind: 'bitmap';
+  name: string;
+  folder: string;
+  src: string;
+  width: number;
+  height: number;
+}
+
+export interface SoundItem {
+  id: string;
+  kind: 'sound';
+  name: string;
+  folder: string;
+  src: string;
+  duration: number;
+  /** Downsampled peak amplitudes (0..1), ~100 per second, for waveforms and lip-sync. */
+  peaks: number[];
+}
+
+export type LibraryItem = SymbolItem | BitmapItem | SoundItem;
+
 export interface Doc {
-  version: 1;
+  version: 2;
   name: string;
   width: number;
   height: number;
   fps: number;
   background: string;
-  frameCount: number;
-  /** Bottom-most layer first. */
-  layers: Layer[];
+  scenes: Scene[];
+  library: LibraryItem[];
+  swatches: string[];
 }
+
+// ---------------------------------------------------------------------------
+// Factories
 
 let counter = 0;
 export function uid(prefix = 'id'): string {
@@ -84,35 +339,65 @@ export function uid(prefix = 'id'): string {
 }
 
 export const identity = (): Transform => ({ x: 0, y: 0, rotation: 0, scale: 1, alpha: 1, px: 0, py: 0 });
-
 export const isIdentity = (t: Transform): boolean =>
   t.x === 0 && t.y === 0 && t.rotation === 0 && t.scale === 1 && t.alpha === 1;
 
-export const createKeyframe = (frame: number): Keyframe => ({
-  frame,
-  shapes: [],
-  transform: identity(),
-  tween: null,
+export const etf = (x = 0, y = 0): ETransform => ({ x, y, r: 0, sx: 1, sy: 1, kx: 0, ky: 0, px: 0, py: 0 });
+export const defaultFx = (): ColorFx => ({ alpha: 1, brightness: 0, tint: null, tintAmount: 0 });
+
+export const defaultTween = (type: Tween['type'] = 'classic', ease: Ease = 'linear'): Tween => ({
+  type,
+  ease,
+  curve: [0.42, 0, 0.58, 1],
+  spins: 0,
+  path: null,
+  orient: false,
 });
 
-export const createLayer = (name: string): Layer => ({
-  id: uid('layer'),
-  name,
-  visible: true,
-  locked: false,
-  keyframes: [createKeyframe(0)],
+export const createKeyframe = (frame: number): Keyframe => ({ frame, elements: [], transform: identity(), tween: null });
+
+const LAYER_COLORS = ['#4fc3f7', '#ff8a65', '#aed581', '#ba68c8', '#ffd54f', '#4db6ac', '#f06292', '#9575cd'];
+let colorIndex = 0;
+
+export function createLayer(name: string, type: LayerType = 'normal'): Layer {
+  colorIndex = (colorIndex + 1) % LAYER_COLORS.length;
+  return {
+    id: uid('layer'),
+    name,
+    type,
+    visible: true,
+    locked: false,
+    outline: false,
+    color: LAYER_COLORS[colorIndex],
+    folderId: null,
+    maskId: null,
+    parentId: null,
+    keyframes: [createKeyframe(0)],
+  };
+}
+
+export const createTimeline = (frameCount = 1, layerName = 'Layer_1'): Timeline => ({
+  layers: [createLayer(layerName)],
+  frameCount,
 });
+
+export const DEFAULT_SWATCHES = [
+  '#000000', '#333333', '#666666', '#999999', '#cccccc', '#ffffff',
+  '#ff0000', '#ff7a59', '#ffcc00', '#00cc66', '#00ccff', '#0066ff',
+  '#6633ff', '#cc33cc', '#ff3399', '#8b5a2b', '#f5deb3', '#2b1d1d',
+];
 
 export function createDoc(name = 'Untitled'): Doc {
   return {
-    version: 1,
+    version: 2,
     name,
     width: 960,
     height: 540,
     fps: 24,
     background: '#ffffff',
-    frameCount: 48,
-    layers: [createLayer('Layer 1')],
+    scenes: [{ id: uid('scene'), name: 'Scene 1', timeline: createTimeline(48) }],
+    library: [],
+    swatches: [...DEFAULT_SWATCHES],
   };
 }
 
@@ -122,86 +407,59 @@ export function clone<T>(value: T): T {
 
 export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
-// ---------------------------------------------------------------------------
-// Interpolation
-
-export function ease(kind: Ease, t: number): number {
-  switch (kind) {
-    case 'linear':
-      return t;
-    case 'easeIn':
-      return t * t;
-    case 'easeOut':
-      return 1 - (1 - t) * (1 - t);
-    case 'easeInOut':
-      return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-  }
-}
-
-const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-
-function parseHex(c: string): [number, number, number] | null {
-  const m = /^#([0-9a-f]{6})$/i.exec(c);
-  if (!m) return null;
-  const n = parseInt(m[1], 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-export function lerpColor(a: string, b: string, t: number): string {
-  const pa = parseHex(a);
-  const pb = parseHex(b);
-  if (!pa || !pb) return t < 0.5 ? a : b;
-  return (
-    '#' +
-    [0, 1, 2]
-      .map((i) => Math.round(lerp(pa[i], pb[i], t)).toString(16).padStart(2, '0'))
-      .join('')
-  );
-}
-
-export function lerpStyle(a: Style, b: Style, t: number): Style {
-  return {
-    stroke: lerpColor(a.stroke, b.stroke, t),
-    strokeWidth: lerp(a.strokeWidth, b.strokeWidth, t),
-    fill: a.fill && b.fill ? lerpColor(a.fill, b.fill, t) : t < 0.5 ? a.fill : b.fill,
+/** Deep-copy elements with fresh ids (for paste/duplicate). */
+export function reId<T extends Element>(el: T): T {
+  const c = clone(el);
+  const walk = (e: Element) => {
+    e.id = uid('e');
+    if (e.kind === 'group') e.children.forEach(walk);
   };
-}
-
-export function lerpTransform(a: Transform, b: Transform, t: number): Transform {
-  return {
-    x: lerp(a.x, b.x, t),
-    y: lerp(a.y, b.y, t),
-    rotation: lerp(a.rotation, b.rotation, t),
-    scale: lerp(a.scale, b.scale, t),
-    alpha: lerp(a.alpha, b.alpha, t),
-    px: lerp(a.px, b.px, t),
-    py: lerp(a.py, b.py, t),
-  };
-}
-
-/** Interpolate two shapes; returns `a` unchanged when they are not compatible. */
-export function lerpShape(a: Shape, b: Shape, t: number): Shape {
-  if (a.kind === 'path' && b.kind === 'path') {
-    if (a.pts.length !== b.pts.length || a.closed !== b.closed) return a;
-    return { ...a, pts: a.pts.map((v, i) => lerp(v, b.pts[i], t)), style: lerpStyle(a.style, b.style, t) };
-  }
-  if (a.kind !== 'path' && b.kind !== 'path' && a.kind === b.kind) {
-    return {
-      ...a,
-      x: lerp(a.x, b.x, t),
-      y: lerp(a.y, b.y, t),
-      w: lerp(a.w, b.w, t),
-      h: lerp(a.h, b.h, t),
-      style: lerpStyle(a.style, b.style, t),
-    };
-  }
-  return a;
+  walk(c);
+  return c;
 }
 
 // ---------------------------------------------------------------------------
-// Queries
+// Library
 
-/** Index of the keyframe whose span contains `frame`. */
+export function findItem(doc: Doc, id: string): LibraryItem | undefined {
+  return doc.library.find((i) => i.id === id);
+}
+
+export function findSymbol(doc: Doc, id: string): SymbolItem | undefined {
+  const s = findItem(doc, id);
+  return s?.kind === 'symbol' ? s : undefined;
+}
+
+export function uniqueName(doc: Doc, base: string): string {
+  const names = new Set(doc.library.map((i) => i.name));
+  if (!names.has(base)) return base;
+  for (let i = 2; ; i++) if (!names.has(`${base} ${i}`)) return `${base} ${i}`;
+}
+
+/** Symbol ids reachable from a symbol (to prevent recursive nesting). */
+export function symbolDependsOn(doc: Doc, symbolId: string, target: string, seen = new Set<string>()): boolean {
+  if (symbolId === target) return true;
+  if (seen.has(symbolId)) return false;
+  seen.add(symbolId);
+  const s = findSymbol(doc, symbolId);
+  if (!s) return false;
+  for (const l of s.timeline.layers)
+    for (const k of l.keyframes)
+      for (const e of walkElements(k.elements))
+        if (e.kind === 'instance' && symbolDependsOn(doc, e.symbolId, target, seen)) return true;
+  return false;
+}
+
+export function* walkElements(els: Element[]): Generator<Element> {
+  for (const e of els) {
+    yield e;
+    if (e.kind === 'group') yield* walkElements(e.children);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Timeline queries
+
 export function keyframeIndexAt(layer: Layer, frame: number): number {
   let idx = 0;
   for (let i = 0; i < layer.keyframes.length; i++) {
@@ -215,53 +473,42 @@ export function keyframeAt(layer: Layer, frame: number): Keyframe | undefined {
   return layer.keyframes.find((k) => k.frame === frame);
 }
 
-export interface Resolved {
-  shapes: Shape[];
-  transform: Transform;
-  /** The keyframe whose span contains the frame. */
-  key: Keyframe;
-  /** True when the frame is an in-between of an active tween. */
-  tweening: boolean;
-}
-
-/** What a layer looks like at `frame`. */
-export function resolve(layer: Layer, frame: number): Resolved {
-  const i = keyframeIndexAt(layer, frame);
-  const a = layer.keyframes[i];
-  const b = layer.keyframes[i + 1];
-  if (!a.tween || !b || frame <= a.frame) {
-    return { shapes: a.shapes, transform: a.transform, key: a, tweening: false };
-  }
-  const p = ease(a.tween, (frame - a.frame) / (b.frame - a.frame));
-  const byId = new Map(b.shapes.map((s) => [s.id, s]));
-  return {
-    shapes: a.shapes.map((s) => {
-      const match = byId.get(s.id);
-      return match ? lerpShape(s, match, p) : s;
-    }),
-    transform: lerpTransform(a.transform, b.transform, p),
-    key: a,
-    tweening: true,
-  };
+/** Frame labels of a timeline, in order. */
+export function labels(tl: Timeline): { name: string; frame: number }[] {
+  const out: { name: string; frame: number }[] = [];
+  for (const l of tl.layers) for (const k of l.keyframes) if (k.label) out.push({ name: k.label, frame: k.frame });
+  return out.sort((a, b) => a.frame - b.frame);
 }
 
 // ---------------------------------------------------------------------------
 // Timeline edits (mutate in place)
 
 /**
- * Insert a keyframe at `frame`. A normal keyframe copies what is visible there
- * (keeping shape ids so tweens line up); a blank keyframe starts empty.
- * Returns the existing keyframe if there already is one.
+ * Insert a keyframe at `frame`. A normal keyframe carries the visible content
+ * forward (shape ids are kept so tweens line up); a blank keyframe starts empty.
+ * `resolved` is what is visible there (from evaluate.resolveLayer).
  */
-export function insertKeyframe(layer: Layer, frame: number, blank = false): Keyframe {
+export function insertKeyframe(
+  layer: Layer,
+  frame: number,
+  blank: boolean,
+  resolved: { elements: Element[]; transform: Transform } | null,
+  tl: Timeline,
+): Keyframe {
   const existing = keyframeAt(layer, frame);
   if (existing) return existing;
-  const r = resolve(layer, frame);
+  const key = layer.keyframes[keyframeIndexAt(layer, frame)];
   const kf: Keyframe = blank
     ? createKeyframe(frame)
-    : { frame, shapes: clone(r.shapes), transform: { ...r.transform }, tween: r.key.tween };
+    : {
+        frame,
+        elements: clone(resolved?.elements ?? key.elements),
+        transform: { ...(resolved?.transform ?? key.transform) },
+        tween: key.tween ? clone(key.tween) : null,
+      };
   layer.keyframes.push(kf);
   layer.keyframes.sort((x, y) => x.frame - y.frame);
+  if (frame >= tl.frameCount) tl.frameCount = frame + 1;
   return kf;
 }
 
@@ -269,21 +516,29 @@ export function insertKeyframe(layer: Layer, frame: number, blank = false): Keyf
 export function removeKeyframe(layer: Layer, frame: number): boolean {
   const kf = keyframeAt(layer, frame);
   if (!kf) return false;
-  if (frame === 0) {
-    kf.shapes = [];
+  if (layer.keyframes.indexOf(kf) === 0) {
+    kf.elements = [];
     kf.transform = identity();
     kf.tween = null;
+    delete kf.sound;
+    delete kf.label;
+    delete kf.script;
   } else {
     layer.keyframes.splice(layer.keyframes.indexOf(kf), 1);
   }
   return true;
 }
 
-/** Insert one frame after `frame` in a layer, pushing later keyframes right. */
-export function insertFrame(doc: Doc, layer: Layer, frame: number): void {
-  for (const k of layer.keyframes) if (k.frame > frame) k.frame += 1;
-  const last = layer.keyframes[layer.keyframes.length - 1];
-  doc.frameCount = Math.max(doc.frameCount, last.frame + 1, frame >= doc.frameCount - 1 ? doc.frameCount + 1 : 0);
+/** Insert `count` frames after `frame` in a layer, pushing later keyframes right. */
+export function insertFrames(tl: Timeline, layer: Layer, frame: number, count = 1): void {
+  for (const k of layer.keyframes) if (k.frame > frame) k.frame += count;
+  // Extending an exposure lengthens the timeline so nothing gets pushed off the end.
+  tl.frameCount = Math.max(tl.frameCount + count, contentLength(tl));
+}
+
+/** Remove `count` frames from the end of a timeline if no keyframe lives there. */
+export function trimTimeline(tl: Timeline, count = 1): void {
+  tl.frameCount = Math.max(contentLength(tl), tl.frameCount - count, 1);
 }
 
 /** Remove the frame at `frame` from a layer, pulling later keyframes left. */
@@ -295,57 +550,239 @@ export function removeFrame(layer: Layer, frame: number): void {
   for (const k of layer.keyframes) if (k.frame > frame) k.frame -= 1;
 }
 
-/** Set (or clear) the tween on the keyframe whose span contains `frame`. */
-export function setTween(layer: Layer, frame: number, kind: Ease | null): void {
-  layer.keyframes[keyframeIndexAt(layer, frame)].tween = kind;
+/** Move a keyframe to another frame (if free). The first keyframe cannot move. */
+export function moveKeyframe(layer: Layer, from: number, to: number, copy = false): Keyframe | null {
+  const kf = keyframeAt(layer, from);
+  if (!kf || to < 0 || keyframeAt(layer, to)) return null;
+  if (!copy && layer.keyframes.indexOf(kf) === 0) return null;
+  const target = copy ? clone(kf) : kf;
+  target.frame = to;
+  if (copy) layer.keyframes.push(target);
+  layer.keyframes.sort((a, b) => a.frame - b.frame);
+  if (layer.keyframes[0].frame !== 0) layer.keyframes.unshift(createKeyframe(0));
+  return target;
+}
+
+export function setTween(layer: Layer, frame: number, tween: Tween | null): void {
+  layer.keyframes[keyframeIndexAt(layer, frame)].tween = tween;
+}
+
+/** Last frame used by any layer of a timeline (+1). */
+export function contentLength(tl: Timeline): number {
+  let n = 1;
+  for (const l of tl.layers) n = Math.max(n, l.keyframes[l.keyframes.length - 1].frame + 1);
+  return n;
 }
 
 // ---------------------------------------------------------------------------
-// Loading
+// Loading & migration
 
-const EASES: Ease[] = ['linear', 'easeIn', 'easeOut', 'easeInOut'];
+const EASES: Ease[] = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'custom'];
+const LAYER_TYPES: LayerType[] = ['normal', 'folder', 'mask', 'guide', 'audio', 'camera'];
 
-/** Validate and repair a parsed project file. Throws on anything unusable. */
-export function normalizeDoc(raw: unknown): Doc {
-  if (!raw || typeof raw !== 'object') throw new Error('Not a CelLoop project');
-  const d = raw as Partial<Doc>;
-  if (!Array.isArray(d.layers) || d.layers.length === 0) throw new Error('Project has no layers');
-  const num = (v: unknown, fallback: number, lo: number, hi: number) =>
-    typeof v === 'number' && Number.isFinite(v) ? clamp(Math.round(v), lo, hi) : fallback;
+type Raw = Record<string, unknown>;
+const isObj = (v: unknown): v is Raw => !!v && typeof v === 'object';
+const num = (v: unknown, fallback: number, lo = -Infinity, hi = Infinity) =>
+  typeof v === 'number' && Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
+const str = (v: unknown, fallback: string) => (typeof v === 'string' ? v : fallback);
 
-  const doc: Doc = {
-    version: 1,
-    name: typeof d.name === 'string' ? d.name : 'Untitled',
-    width: num(d.width, 960, 16, 8192),
-    height: num(d.height, 540, 16, 8192),
-    fps: num(d.fps, 24, 1, 120),
-    background: typeof d.background === 'string' ? d.background : '#ffffff',
-    frameCount: num(d.frameCount, 48, 1, 10000),
-    layers: [],
+function normStyle(s: unknown): Style {
+  const r = isObj(s) ? s : {};
+  const fill = r.fill;
+  return {
+    stroke: str(r.stroke, '#000000'),
+    strokeWidth: num(r.strokeWidth, 1, 0, 500),
+    fill: typeof fill === 'string' || (isObj(fill) && Array.isArray(fill.stops)) ? (fill as Fill) : null,
+    dash: (['solid', 'dashed', 'dotted', 'rough'] as const).includes(r.dash as StrokeStyle) ? (r.dash as StrokeStyle) : undefined,
   };
+}
 
-  for (const l of d.layers) {
-    if (!l || !Array.isArray(l.keyframes)) throw new Error('Invalid layer');
-    const keyframes = l.keyframes
-      .filter((k) => k && typeof k.frame === 'number' && Array.isArray(k.shapes))
-      .map((k) => ({
-        frame: Math.max(0, Math.round(k.frame)),
-        shapes: k.shapes,
-        transform: { ...identity(), ...(k.transform ?? {}) },
-        tween: k.tween && EASES.includes(k.tween) ? k.tween : null,
-      }))
+function normElement(raw: unknown): Element | null {
+  if (!isObj(raw) || typeof raw.kind !== 'string') return null;
+  const e = { ...raw } as Raw;
+  e.id = str(e.id, uid('e'));
+  if (e.kind === 'ellipse') {
+    // v1 shape
+    e.kind = 'oval';
+  }
+  if ('style' in e || ['path', 'bezier', 'rect', 'oval', 'line', 'star'].includes(e.kind as string)) e.style = normStyle(e.style);
+  switch (e.kind) {
+    case 'path':
+      if (!Array.isArray(e.pts)) return null;
+      e.closed = e.closed === true;
+      break;
+    case 'bezier':
+      if (!Array.isArray(e.nodes)) return null;
+      e.closed = e.closed === true;
+      break;
+    case 'rect':
+      e.radius = num(e.radius, 0, 0);
+      break;
+    case 'oval':
+      e.start = num(e.start, 0, 0, 360);
+      e.end = num(e.end, 360, 0, 360);
+      e.inner = num(e.inner, 0, 0, 0.99);
+      break;
+    case 'line':
+      break;
+    case 'star':
+      e.sides = num(e.sides, 5, 3, 64);
+      e.star = e.star !== false;
+      e.depth = num(e.depth, 0.5, 0.05, 1);
+      break;
+    case 'text':
+      e.text = str(e.text, '');
+      e.font = str(e.font, 'Arial');
+      e.size = num(e.size, 24, 1, 1000);
+      e.color = str(e.color, '#000000');
+      e.align = ['left', 'center', 'right'].includes(e.align as string) ? e.align : 'left';
+      e.lineHeight = num(e.lineHeight, 1.2, 0.5, 5);
+      e.bold = e.bold === true;
+      e.italic = e.italic === true;
+      break;
+    case 'instance':
+      if (typeof e.symbolId !== 'string') return null;
+      e.loop = ['loop', 'once', 'single', 'reverse'].includes(e.loop as string) ? e.loop : 'loop';
+      e.firstFrame = num(e.firstFrame, 0, 0);
+      e.fx = { ...defaultFx(), ...(isObj(e.fx) ? e.fx : {}) };
+      break;
+    case 'bitmap':
+      if (typeof e.assetId !== 'string') return null;
+      break;
+    case 'group':
+      e.children = Array.isArray(e.children) ? (e.children.map(normElement).filter(Boolean) as Element[]) : [];
+      break;
+    case 'erase':
+      if (!Array.isArray(e.pts)) return null;
+      e.size = num(e.size, 10, 1);
+      break;
+    default:
+      return null;
+  }
+  if (e.tf !== undefined) e.tf = { ...etf(), ...(isObj(e.tf) ? e.tf : {}) };
+  return e as unknown as Element;
+}
+
+function normTween(t: unknown): Tween | null {
+  if (!t) return null;
+  // v1: tween was just an ease name.
+  if (typeof t === 'string') return EASES.includes(t as Ease) ? defaultTween('classic', t as Ease) : null;
+  if (!isObj(t)) return null;
+  const base = defaultTween();
+  return {
+    type: ['classic', 'shape', 'motion'].includes(t.type as string) ? (t.type as Tween['type']) : 'classic',
+    ease: EASES.includes(t.ease as Ease) ? (t.ease as Ease) : 'linear',
+    curve: Array.isArray(t.curve) && t.curve.length === 4 ? (t.curve.map(Number) as Tween['curve']) : base.curve,
+    spins: num(t.spins, 0, -20, 20),
+    path: isObj(t.path) ? { x: num(t.path.x, 0), y: num(t.path.y, 0) } : null,
+    orient: t.orient === true,
+  };
+}
+
+function normTimeline(raw: unknown, fallbackLength: number): Timeline {
+  const r = isObj(raw) ? raw : {};
+  const layers = Array.isArray(r.layers) ? r.layers : [];
+  const tl: Timeline = { layers: [], frameCount: num(r.frameCount, fallbackLength, 1, 100000) };
+  for (const lr of layers) {
+    if (!isObj(lr) || !Array.isArray(lr.keyframes)) continue;
+    const keyframes = (lr.keyframes as unknown[])
+      .filter(isObj)
+      .filter((k) => typeof k.frame === 'number')
+      .map((k) => {
+        const els = Array.isArray(k.elements) ? k.elements : Array.isArray(k.shapes) ? k.shapes : [];
+        const kf: Keyframe = {
+          frame: Math.max(0, Math.round(k.frame as number)),
+          elements: (els as unknown[]).map(normElement).filter(Boolean) as Element[],
+          transform: { ...identity(), ...(isObj(k.transform) ? k.transform : {}) },
+          tween: normTween(k.tween),
+        };
+        if (typeof k.label === 'string' && k.label) kf.label = k.label;
+        if (typeof k.script === 'string' && k.script) kf.script = k.script;
+        if (isObj(k.sound) && typeof k.sound.assetId === 'string')
+          kf.sound = { assetId: k.sound.assetId, sync: k.sound.sync === 'stream' ? 'stream' : 'event', loops: num(k.sound.loops, 1, 1, 999) };
+        if (Array.isArray(k.bones)) kf.bones = k.bones as Bone[];
+        return kf;
+      })
       .sort((a, b) => a.frame - b.frame)
       .filter((k, i, arr) => i === 0 || k.frame !== arr[i - 1].frame);
     if (keyframes.length === 0 || keyframes[0].frame !== 0) keyframes.unshift(createKeyframe(0));
-    doc.layers.push({
-      id: typeof l.id === 'string' ? l.id : uid('layer'),
-      name: typeof l.name === 'string' ? l.name : 'Layer',
-      visible: l.visible !== false,
-      locked: l.locked === true,
+    const layer = createLayer(str(lr.name, 'Layer'), LAYER_TYPES.includes(lr.type as LayerType) ? (lr.type as LayerType) : 'normal');
+    Object.assign(layer, {
+      id: str(lr.id, layer.id),
+      visible: lr.visible !== false,
+      locked: lr.locked === true,
+      outline: lr.outline === true,
+      color: str(lr.color, layer.color),
+      folderId: typeof lr.folderId === 'string' ? lr.folderId : null,
+      maskId: typeof lr.maskId === 'string' ? lr.maskId : null,
+      parentId: typeof lr.parentId === 'string' ? lr.parentId : null,
+      collapsed: lr.collapsed === true,
       keyframes,
     });
+    if (Array.isArray(lr.parentRest) && lr.parentRest.length === 6) layer.parentRest = lr.parentRest.map(Number);
+    tl.layers.push(layer);
   }
-  const lastKey = Math.max(...doc.layers.map((l) => l.keyframes[l.keyframes.length - 1].frame));
-  doc.frameCount = Math.max(doc.frameCount, lastKey + 1);
+  if (tl.layers.length === 0) tl.layers.push(createLayer('Layer_1'));
+  tl.frameCount = Math.max(tl.frameCount, contentLength(tl));
+  return tl;
+}
+
+/** Validate, repair and upgrade a parsed project (v1 or v2). Throws on anything unusable. */
+export function normalizeDoc(raw: unknown): Doc {
+  if (!isObj(raw)) throw new Error('Not a CelLoop project');
+  const doc: Doc = {
+    version: 2,
+    name: str(raw.name, 'Untitled'),
+    width: Math.round(num(raw.width, 960, 16, 8192)),
+    height: Math.round(num(raw.height, 540, 16, 8192)),
+    fps: Math.round(num(raw.fps, 24, 1, 120)),
+    background: str(raw.background, '#ffffff'),
+    scenes: [],
+    library: [],
+    swatches: Array.isArray(raw.swatches) ? raw.swatches.filter((s): s is string => typeof s === 'string') : [...DEFAULT_SWATCHES],
+  };
+  if (Array.isArray(raw.scenes)) {
+    for (const s of raw.scenes) {
+      if (!isObj(s)) continue;
+      doc.scenes.push({ id: str(s.id, uid('scene')), name: str(s.name, 'Scene'), timeline: normTimeline(s.timeline, 1) });
+    }
+  } else if (Array.isArray(raw.layers)) {
+    // v1: one implicit scene
+    doc.scenes.push({
+      id: uid('scene'),
+      name: 'Scene 1',
+      timeline: normTimeline({ layers: raw.layers, frameCount: raw.frameCount }, 48),
+    });
+  }
+  if (doc.scenes.length === 0) throw new Error('Project has no scenes');
+
+  if (Array.isArray(raw.library)) {
+    for (const it of raw.library) {
+      if (!isObj(it) || typeof it.id !== 'string') continue;
+      const folder = str(it.folder, '');
+      if (it.kind === 'symbol') {
+        doc.library.push({
+          id: it.id,
+          kind: 'symbol',
+          name: str(it.name, 'Symbol'),
+          type: ['graphic', 'movieclip', 'button'].includes(it.type as string) ? (it.type as SymbolType) : 'graphic',
+          folder,
+          timeline: normTimeline(it.timeline, 1),
+        });
+      } else if (it.kind === 'bitmap' && typeof it.src === 'string') {
+        doc.library.push({ id: it.id, kind: 'bitmap', name: str(it.name, 'Bitmap'), folder, src: it.src, width: num(it.width, 1, 1), height: num(it.height, 1, 1) });
+      } else if (it.kind === 'sound' && typeof it.src === 'string') {
+        doc.library.push({
+          id: it.id,
+          kind: 'sound',
+          name: str(it.name, 'Sound'),
+          folder,
+          src: it.src,
+          duration: num(it.duration, 0, 0),
+          peaks: Array.isArray(it.peaks) ? it.peaks.map(Number) : [],
+        });
+      }
+    }
+  }
   return doc;
 }

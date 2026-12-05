@@ -1,0 +1,272 @@
+// End-to-end acceptance shot, driven through the real UI in Chromium:
+// draw with a (simulated) pen tablet, convert the head to a symbol, add mouth
+// poses and a blink, extend a pause, move the camera, undo, save and reopen,
+// jump to a middle frame and compare it with the exported frame.
+//
+//   npm run build && node scripts/acceptance.cjs [outDir]
+//
+// Starts `vite preview` itself. Exits non-zero on the first failed check.
+const { chromium } = require('playwright');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const OUT = path.resolve(process.argv[2] || 'acceptance-out');
+const PORT = 4179;
+fs.mkdirSync(OUT, { recursive: true });
+
+let step = 0;
+function check(cond, msg) {
+  step++;
+  if (!cond) throw new Error(`Check ${step} failed: ${msg}`);
+  console.log(`  ✓ ${msg}`);
+}
+
+async function main() {
+  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
+  for (let i = 0; i < 60; i++) {
+    try {
+      await fetch(`http://localhost:${PORT}/`);
+      break;
+    } catch {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  const browser = await chromium.launch();
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1600, height: 900 }, acceptDownloads: true });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await page.goto(`http://localhost:${PORT}/`);
+    await page.waitForFunction(() => !!globalThis.celloop_editor);
+    const ed = (fn, arg) => page.evaluate(fn, arg);
+    const cdp = await ctx.newCDPSession(page);
+
+    // Start from a fresh document.
+    await ed(() => {
+      const { app, openDoc } = globalThis.celloop_editor;
+      const d = JSON.parse(JSON.stringify(app.doc));
+      d.name = 'Acceptance';
+      d.scenes[0].timeline = { frameCount: 48, layers: [{ ...d.scenes[0].timeline.layers[0], keyframes: [{ frame: 0, elements: [], transform: { x: 0, y: 0, rotation: 0, scale: 1, alpha: 1, px: 0, py: 0 }, tween: null }] }] };
+      d.library = [];
+      openDoc(d);
+    });
+    await page.waitForTimeout(300);
+
+    console.log('1. Draw with the tablet');
+    await page.keyboard.press('b');
+    const box = await page.locator('#stage').boundingBox();
+    const stageToScreen = (x, y) => ed(([x, y]) => {
+      const { stage } = globalThis.celloop_editor;
+      const m = stage.view();
+      return { x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] };
+    }, [x, y]);
+    const pen = async (type, x, y, force) => {
+      const s = await stageToScreen(x, y);
+      await cdp.send('Input.dispatchMouseEvent', { type, x: box.x + s.x, y: box.y + s.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType: 'pen', force });
+    };
+    // A circle for the head, pressing harder on the way round.
+    const cx = 480, cy = 250, r = 90;
+    await pen('mousePressed', cx + r, cy, 0.2);
+    for (let i = 1; i <= 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      await pen('mouseMoved', cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0.2 + 0.8 * Math.sin((i / 48) * Math.PI));
+    }
+    await pen('mouseReleased', cx + r, cy, 0);
+    const stroke = await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      const els = app.layer.keyframes[0].elements;
+      const p = els.find((e) => e.kind === 'path');
+      return p ? { n: els.length, widths: p.widths ?? [] } : null;
+    });
+    check(stroke && stroke.n >= 1, 'brush stroke recorded');
+    check(stroke.widths.length > 4 && Math.max(...stroke.widths) > Math.min(...stroke.widths) * 1.5, 'pen pressure varies the stroke width');
+
+    console.log('2. Convert the head to a symbol');
+    await page.keyboard.press('v');
+    await ed(() => globalThis.celloop_editor.app.selectAll());
+    await page.keyboard.press('F8');
+    await page.locator('dialog.form-dialog input').first().fill('Head');
+    await page.locator('dialog.form-dialog select').first().selectOption('graphic');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(200);
+    const head = await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      const sym = app.doc.library.find((i) => i.name === 'Head');
+      const inst = app.layer.keyframes[0].elements.find((e) => e.kind === 'instance');
+      return { sym: !!sym, inst: inst?.symbolId === sym?.id };
+    });
+    check(head.sym && head.inst, 'Head symbol in the library with an instance on stage');
+
+    console.log('3. Add mouth poses and a blink inside the head');
+    await page.keyboard.press('Control+e'); // edit symbol
+    await page.waitForTimeout(200);
+    check((await ed(() => globalThis.celloop_editor.app.crumbs().join(' > '))) === 'Scene 1 > Head', 'edit bar shows Scene 1 > Head');
+    await ed(() => globalThis.celloop_editor.dock.show('assets'));
+    await page.waitForTimeout(150);
+    await page.locator('.asset-card', { hasText: 'Mouth poses' }).dblclick();
+    await page.locator('.asset-card', { hasText: 'Blinking eyes' }).dblclick();
+    await page.waitForTimeout(150);
+    // Eyes up, mouth down.
+    await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      const mouthId = app.doc.library.find((i) => i.name === 'Mouth').id;
+      app.edit('Arrange face', () => {
+        for (const l of app.timeline.layers)
+          for (const e of l.keyframes[0].elements) if (e.kind === 'instance') app.moveElement(e, 0, e.symbolId === mouthId ? 40 : -25);
+      });
+    });
+    // Frame Picker: choose the "O" mouth.
+    await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      const mouth = app.doc.library.find((i) => i.name === 'Mouth');
+      const inst = app.layer.keyframes[0].elements.find((e) => e.kind === 'instance' && e.symbolId === mouth.id);
+      app.selection = [{ layerId: app.layer.id, id: inst.id }];
+      app.emit('ui');
+    });
+    await ed(() => globalThis.celloop_editor.dock.show('framepicker'));
+    await page.waitForTimeout(150);
+    await page.locator('.picker-card', { hasText: /^O$/ }).click();
+    const mouth = await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      const els = app.timeline.layers.flatMap((l) => l.keyframes[0].elements);
+      const m = els.find((e) => e.kind === 'instance' && e.loop === 'single');
+      return { first: m?.firstFrame, count: els.filter((e) => e.kind === 'instance').length };
+    });
+    check(mouth.first === 3 && mouth.count >= 2, 'mouth set to the "O" pose, eyes placed');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    check((await ed(() => globalThis.celloop_editor.app.s.levels.length)) === 1, 'back on the main timeline');
+
+    console.log('4. Extend a pause');
+    const before = await ed(() => globalThis.celloop_editor.app.timeline.frameCount);
+    await ed(() => globalThis.celloop_editor.app.setFrame(10));
+    for (let i = 0; i < 12; i++) await page.keyboard.press('F5');
+    const after = await ed(() => globalThis.celloop_editor.app.timeline.frameCount);
+    check(after === before + 12, `pause extended by 12 frames (${before} → ${after})`);
+
+    console.log('5. Move the camera');
+    await page.locator('.tl-btn[data-cmd="timeline.newCamera"]').click();
+    await ed(() => globalThis.celloop_editor.app.setFrame(40));
+    await page.keyboard.press('F6');
+    await page.keyboard.press('c');
+    const c0 = await stageToScreen(480, 270);
+    await page.mouse.move(box.x + c0.x, box.y + c0.y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + c0.x - 120, box.y + c0.y - 40, { steps: 6 });
+    await page.mouse.up();
+    await ed(() => globalThis.celloop_editor.app.setFrame(0));
+    await ed(() => globalThis.celloop_editor.commands.run('insert.classicTween'));
+    const cam = await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      const l = app.timeline.layers.find((x) => x.type === 'camera');
+      return { keys: l.keyframes.map((k) => [k.frame, k.transform.x, k.transform.y]), tween: !!l.keyframes[0].tween };
+    });
+    check(cam.keys.length === 2 && (cam.keys[1][1] !== 0 || cam.keys[1][2] !== 0) && cam.tween, `camera moves between keys ${JSON.stringify(cam.keys)} with a tween`);
+
+    console.log('6. Undo');
+    const doneBefore = await ed(() => globalThis.celloop_editor.app.history.done.length);
+    await page.keyboard.press('Control+z');
+    const camAfterUndo = await ed(() => !!globalThis.celloop_editor.app.timeline.layers.find((x) => x.type === 'camera').keyframes[0].tween);
+    check(!camAfterUndo, 'undo removed the camera tween');
+    await page.keyboard.press('Control+y');
+    const camAfterRedo = await ed(() => !!globalThis.celloop_editor.app.timeline.layers.find((x) => x.type === 'camera').keyframes[0].tween);
+    check(camAfterRedo && (await ed(() => globalThis.celloop_editor.app.history.done.length)) === doneBefore, 'redo restored it');
+
+    console.log('7. Save and reopen');
+    // Canonical form: normalised, keys sorted, so only real differences count.
+    const canon = () => {
+      const sort = (v) => (Array.isArray(v) ? v.map(sort) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sort(v[k])])) : v);
+      const { app, normalizeDoc } = globalThis.celloop_editor;
+      return JSON.stringify(sort(normalizeDoc(JSON.parse(JSON.stringify(app.doc)))));
+    };
+    const snapshot = await ed(canon);
+    const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
+    const saved = path.join(OUT, 'acceptance.celloop');
+    await download.saveAs(saved);
+    check(fs.statSync(saved).size > 500, `saved package ${download.suggestedFilename()} (${fs.statSync(saved).size} bytes)`);
+    check((await ed(() => globalThis.celloop_editor.app.dirty)) === false, 'document marked saved');
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Control+o')]);
+    await chooser.setFiles(saved);
+    await page.waitForFunction(() => globalThis.celloop_editor.app.sessions.length === 3);
+    const reopened = await ed(canon);
+    if (reopened !== snapshot) {
+      fs.writeFileSync(path.join(OUT, 'a.json'), JSON.stringify(JSON.parse(snapshot), null, 1));
+      fs.writeFileSync(path.join(OUT, 'b.json'), JSON.stringify(JSON.parse(reopened), null, 1));
+    }
+    check(reopened === snapshot, 'reopened document is identical to what was saved');
+
+    console.log('8. Jump to a middle frame and compare with the exported frame');
+    const mid = await ed(() => Math.floor(globalThis.celloop_editor.app.timeline.frameCount / 2));
+    await ed((f) => globalThis.celloop_editor.app.setFrame(f), mid);
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(OUT, 'editor-middle-frame.png') });
+    await ed(() => globalThis.celloop_editor.dock.show('properties'));
+    const seqPromise = page.waitForEvent('download');
+    await ed(() => globalThis.celloop_editor.commands.run('file.exportSequence'));
+    await page.locator('dialog.form-dialog input[type=checkbox]').uncheck();
+    await page.keyboard.press('Enter');
+    const seq = await seqPromise;
+    const zipPath = path.join(OUT, 'sequence.zip');
+    await seq.saveAs(zipPath);
+    const cmp = await ed(async ([bytes, f]) => {
+      const { app, readZip, framePixels, movieFrames } = globalThis.celloop_editor;
+      const files = await readZip(new Uint8Array(bytes));
+      const names = [...files.keys()].sort();
+      const png = files.get(names[f]);
+      const img = await createImageBitmap(new Blob([png], { type: 'image/png' }));
+      const c = new OffscreenCanvas(img.width, img.height);
+      const x = c.getContext('2d');
+      x.drawImage(img, 0, 0);
+      const exported = x.getImageData(0, 0, img.width, img.height).data;
+      const live = (await framePixels(app.doc, movieFrames(app.doc)[f])).data;
+      let diff = 0, nonBg = 0;
+      for (let i = 0; i < live.length; i += 4) {
+        if (Math.abs(live[i] - exported[i]) > 2 || Math.abs(live[i + 1] - exported[i + 1]) > 2 || Math.abs(live[i + 2] - exported[i + 2]) > 2) diff++;
+        if (live[i] < 200) nonBg++;
+      }
+      return { count: names.length, diff, nonBg, w: img.width };
+    }, [[...fs.readFileSync(zipPath)], mid]);
+    check(cmp.count === after, `PNG sequence has ${cmp.count} frames`);
+    check(cmp.nonBg > 500, 'middle frame shows the character');
+    check(cmp.diff === 0, `exported frame ${mid + 1} matches the editor render pixel for pixel`);
+
+    console.log('9. Publish HTML5 Canvas and play it');
+    const [pub] = await Promise.all([page.waitForEvent('download'), ed(() => globalThis.celloop_editor.commands.run('file.publish'))]);
+    const htmlPath = path.join(OUT, 'acceptance.html');
+    await pub.saveAs(htmlPath);
+    const p2 = await ctx.newPage();
+    const pubErrors = [];
+    p2.on('pageerror', (e) => pubErrors.push(e.message));
+    await p2.goto(`file://${htmlPath}`);
+    await p2.waitForTimeout(800);
+    const painted = await p2.evaluate(() => {
+      const c = document.getElementById('stage');
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] < 200) n++;
+      return n;
+    });
+    check(pubErrors.length === 0 && painted > 500, 'published page plays without errors');
+
+    console.log('10. Test Movie');
+    await page.keyboard.press('Control+Enter');
+    await page.waitForTimeout(500);
+    check(await page.locator('.test-movie canvas').isVisible(), 'Test Movie window open');
+    await page.screenshot({ path: path.join(OUT, 'test-movie.png') });
+    await page.keyboard.press('Escape');
+
+    check(errors.length === 0, `no console errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
+    console.log(`\nAll ${step} checks passed. Output in ${OUT}`);
+  } finally {
+    await browser.close();
+    server.kill();
+  }
+}
+
+main().catch((err) => {
+  console.error(err.message);
+  process.exit(1);
+});

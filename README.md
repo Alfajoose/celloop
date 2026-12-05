@@ -1,31 +1,78 @@
 # CelLoop
 
-A free 2D animation studio for the desktop. Draw on a stage, build up frames on a timeline, tween between keyframes and export video. It runs on Windows (with macOS and Linux builds too), and also in a browser.
+A free 2D animation studio for the desktop. You draw with a pen tablet, build symbols with their own timelines, tween, lip-sync, move a camera, and publish to video, GIF, PNG sequences or an HTML5 Canvas page. It runs on Windows, with macOS and Linux builds too, and also in a browser.
 
-![Layout: menu bar, tool strip, stage, properties panel, timeline](docs/screenshot.png)
+![Workspace: menu bar, document tabs, tools, stage with onion skin, docked panels, timeline](docs/screenshot.png)
 
-## Features (v0.1)
+## What's in it
 
-**Drawing**
-- Tools: Selection, Free Transform, Brush, Eraser, Rectangle, Oval, Line, Paint Bucket, Eyedropper, Hand and Zoom.
-- Stroke and fill colours, plus stroke size.
-- The stage sits on a pasteboard, so you can draw off-stage. Zoom with Ctrl + mouse wheel and pan with Space-drag.
+**Workspace**
+- Stage on a pasteboard. You can zoom, pan (Space or middle button) and rotate the view (Alt + wheel, or Shift+H).
+- Document tabs, and an edit bar that shows your path (`Scene 1 › Head › Mouth`) as you go into symbols.
+- Docked panels. You can regroup them by dragging tabs, tear them off into floating windows, collapse them, or shrink them to icons. CelLoop remembers the layout.
+- Resizable timeline and dock, plus rulers, draggable guides and a grid. Snapping works to the grid, guides, objects and the stage.
+
+**Menus**
+- File, Edit, View, Insert, Modify, Text, Commands, Control, Debug, Window and Help.
+- Every menu item is a command. You can change any shortcut in **Edit › Keyboard Shortcuts**.
+
+**Tools**
+- Selection (move, or bend raw edges to reshape them), Subselection (points and handles), Lasso and Free Transform.
+- Drawing: Pen, Pencil and Line, plus Classic, Fluid and Paint brushes. The brushes are pressure-sensitive with a pen tablet such as XP-Pen or Wacom.
+- Shapes: Rectangle and Oval primitives, and PolyStar.
+- Paint Bucket with gap closing, Ink Bottle, Eyedropper, Eraser and Text.
+- Bone (IK), Asset Warp, Hand, Zoom, Rotate View and Camera.
+- Merge Drawing and Object Drawing modes (switch with J).
+
+**Panels**
+- Properties, with Tool, Object, Frame and Doc tabs.
+- Library, Assets, Color (solid and gradients), Swatches, Align, Transform and Info.
+- Frame Picker, Motion Editor (easing curves), Actions, Output, History and Scene.
 
 **Timeline**
-- Layers: add, delete, reorder, rename, show/hide and lock.
-- Frames, keyframes and blank keyframes, with F5 / F6 / F7 shortcuts like other animation tools.
-- Classic tweens (linear, ease in, ease out, ease in-out) between keyframes. A tween animates two things:
-  - the whole keyframe's position, rotation, scale and opacity;
-  - every shape that also appears in the next keyframe. Copy a keyframe with F6, move or recolour shapes on the copy, and they animate.
-- Onion skinning: earlier frames show in red, later frames in green.
-- Playback with looping, and the timeline shows the frame rate and current frame.
+- Scrubbing, keyframes and exposures (F5 / F6 / F7).
+- Motion, classic and shape tweens with easing.
+- Onion skin: earlier frames show in blue, later frames in green.
+- Layers: drag to reorder, show/hide, lock, outlines.
+- Layer types: folders, guide, mask, audio and camera layers, plus layer parenting.
+- Frame editing: copy and paste frames, reverse frames, labels, and drag a span's end to retime it.
+
+**Symbols and character work**
+- Symbol types: graphic, movie clip and button.
+- Edit symbols in place.
+- Frame Picker for mouth sets.
+- Auto Lip-Sync from a voice track.
+- Audio layers with scrubbing.
+- A ready-made talking head, blinking eyes and mouth poses in Assets.
+
+**Test and publish**
+- **Test Movie** (Ctrl+Enter) runs frame scripts, buttons, movie clips and sound. **Debug Movie** (Ctrl+Shift+Enter) adds a live clip tree and a trace output.
+- **Export:** video with sound (MP4 or WebM), PNG sequence (with an optional transparent background), animated GIF, a single PNG, or a sprite sheet.
+- **Publish HTML5 Canvas:** writes one self-contained `.html` file that includes the CelLoop player.
 
 **Files**
-- Projects save as `.celloop` files. The browser version also autosaves.
-- Export to WebM video, a PNG of the current frame, or a PNG sprite sheet.
-- Undo and redo.
+- A `.celloop` file is a zip package. You can also **Save as Uncompressed Folder** (`DOMDocument.json`, `LIBRARY/`, `media/`), which works well with version control.
+- Crash recovery: unsaved work is written to a recovery file and offered back the next time CelLoop starts.
+- In the desktop app, double-clicking a `.celloop` file opens it in CelLoop.
 
-Press **?** in the app to see every keyboard shortcut.
+Every frame comes from the same renderer, so the stage, the exports and the published page all show the same picture.
+
+## Default shortcuts
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| V / A | Selection / Subselection | F5 / Shift+F5 | Insert / remove frame |
+| Q | Free Transform | F6 / Shift+F6 | Keyframe / clear keyframe |
+| L / P | Lasso / Pen | F7 | Blank keyframe |
+| Shift+Y / N | Pencil / Line | F8 / Ctrl+F8 | Convert to / new symbol |
+| B / Y | Brush / Paint Brush | Enter | Play / stop |
+| R / O | Rectangle / Oval | , / . | Previous / next frame |
+| K / S / I | Bucket / Ink / Eyedropper | Ctrl+Enter | Test Movie |
+| E / T | Eraser / Text | Ctrl+G / Ctrl+Shift+G | Group / ungroup |
+| M / W | Bone / Asset Warp | Ctrl+B | Break apart |
+| H / Z / C | Hand / Zoom / Camera | Ctrl+Shift+V | Paste in place |
+| Space | Temporary hand | Ctrl+L / Ctrl+F3 | Library / Properties |
+| [ / ] | Brush size | Ctrl+S / Ctrl+Z | Save / undo |
 
 ## Getting started
 
@@ -34,7 +81,16 @@ npm install
 npm run desktop     # build and launch the desktop app
 npm run dev         # or run it in a browser at http://localhost:5173
 npm test            # unit tests
+npm run acceptance  # end-to-end acceptance shot in Chromium (needs Playwright)
 ```
+
+The acceptance run drives the real UI from start to finish:
+1. Draws a head with simulated pen pressure and converts it to a symbol.
+2. Adds mouth poses (picking "O") and blinking eyes.
+3. Extends a pause and moves the camera with a tween.
+4. Undoes and redoes, then saves and reopens.
+5. Jumps to a middle frame and checks that the exported PNG matches the editor render pixel for pixel.
+6. Plays the published HTML5 page and opens Test Movie.
 
 ## Building installers
 
@@ -44,36 +100,31 @@ npm run dist:mac    # macOS .dmg (run on macOS)
 npm run dist:linux  # Linux AppImage
 ```
 
-The simplest way to get a Windows installer is GitHub Actions. Open **Actions → Desktop builds → Run workflow** and download the `CelLoop-Windows` artifact when it finishes. Pushing a tag such as `v0.1.0` also publishes a GitHub Release with the installers attached.
+The simplest way to get a Windows installer is GitHub Actions:
+1. Open **Actions → Desktop builds → Run workflow**.
+2. When it finishes, download the `CelLoop-Windows` artifact.
 
-The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
+Pushing a tag such as `v0.2.0` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
 
 ## Project layout
 
 | Path | What it does |
 |---|---|
-| `src/model.ts` | Document model: layers, keyframes, tweens and timeline edits. Pure logic, unit-tested. |
-| `src/geometry.ts` | Matrices, bounds and shape transforms. |
-| `src/render.ts` | Canvas rendering, onion skin and hit testing. |
-| `src/stage.ts` | Stage view (zoom/pan) and the drawing tools. |
-| `src/timeline.ts` | Timeline panel and frame/keyframe actions. |
-| `src/props.ts` | Properties panel (Tool / Object / Frame / Doc tabs). |
-| `src/menubar.ts`, `src/main.ts` | Menu bar, tool strip, shortcuts and app wiring. |
-| `src/app.ts`, `src/history.ts` | Editor state, playback and undo/redo. |
-| `src/export.ts`, `src/storage.ts` | Export and save/open (native dialogs on desktop). |
-| `electron/` | Desktop shell: window, native file dialogs and the safe preload bridge. |
+| `src/model.ts`, `src/evaluate.ts` | Document model (scenes, library, layers, keyframes, tweens) and deterministic frame evaluation. |
+| `src/render.ts`, `src/shapes.ts`, `src/geometry.ts` | Renderer shared by the stage, exports and player; shape building; matrices. |
+| `src/app.ts`, `src/history.ts` | Editor state, edit levels, selection, undo/redo, playback. |
+| `src/stage.ts`, `src/tools.ts`, `src/paint.ts` | Stage view, all drawing tools, bucket fill with gap closing. |
+| `src/timeline.ts`, `src/frames.ts` | Timeline panel and frame commands. |
+| `src/dock.ts`, `src/panels.ts`, `src/panels2.ts` | Docking workspace and panels. |
+| `src/commands.ts`, `src/menubar.ts`, `src/main.ts`, `src/shell.ts` | Commands and shortcuts, menus, app wiring, Test Movie. |
+| `src/runtime.ts`, `src/player/` | Movie runtime (scripts, buttons, clips, sound) and the standalone HTML5 player. |
+| `src/audio.ts`, `src/lipsync.ts`, `src/assets.ts` | Editor sound, Auto Lip-Sync, built-in assets. |
+| `src/export.ts`, `src/gif.ts`, `src/storage.ts`, `src/zip.ts` | Export and publish, GIF encoder, packages and recovery. |
+| `electron/` | Desktop shell: window, native dialogs, recovery file, file associations, safe preload bridge. |
+| `scripts/acceptance.cjs` | End-to-end acceptance shot. |
 
 ## Roadmap
 
-- [ ] GIF and MP4 export
-- [ ] Text tool, pen tool and lasso selection
-- [ ] Symbols (reusable graphics and movie clips with their own timelines)
-- [ ] Shape tweens between different shapes, plus custom easing curves
-- [ ] Dragging keyframes and selecting frame ranges on the timeline
-- [ ] Copy/paste of frames and shapes, plus multi-select
-- [ ] Audio layers with scrubbing
-- [ ] Bone tool and inverse kinematics (IK)
-- [ ] Camera layer
-- [ ] Library panel for imported images and SVGs
-- [ ] Opening `.celloop` files by double-clicking them
 - [ ] Code-signed installers and auto-update
+- [ ] SVG import and export
+- [ ] Multiple document windows
