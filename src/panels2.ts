@@ -8,6 +8,7 @@ import { icon } from './icons';
 import { computePeaks, getSound, loadImageSize, readFileAsDataUrl } from './media';
 import { showContextMenu } from './menubar';
 import { clone, findSymbol, insertKeyframe, keyframeAt, uid, uniqueName, walkElements, type Doc, type InstanceEl, type Layer, type LibraryItem, type SymbolItem, type Timeline } from './model';
+import { findItem } from './model';
 import { renderTimeline, timelineBounds } from './render';
 import { panel, type Services } from './panels';
 import { button, check, h, hint, row, section, select } from './ui';
@@ -51,7 +52,7 @@ export async function importFiles(app: App, files: File[], toStage: boolean): Pr
           const at = app.s.levels.length > 1 ? { x: 0, y: 0 } : { x: app.doc.width / 2, y: app.doc.height / 2 };
           app.placeItem(item.id, at);
         }
-      } else if (file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac|webm)$/i.test(file.name)) {
+      } else if (file.type.startsWith('audio/') || /\.(mp3|wav|ogg|oga|opus|m4a|aac|flac|aif|aiff|webm)$/i.test(file.name)) {
         const tmp: LibraryItem = { id: uid('snd'), kind: 'sound', name: uniqueName(app.doc, base), folder: '', src, duration: 0, peaks: [] };
         const buf = await getSound(tmp);
         tmp.duration = Math.round(buf.duration * 1000) / 1000;
@@ -60,7 +61,12 @@ export async function importFiles(app: App, files: File[], toStage: boolean): Pr
         if (toStage) {
           // Sounds go on an audio layer at the playhead.
           app.edit('Add Sound', () => {
-            const layer = app.layer.type === 'audio' ? app.layer : app.addLayer('audio', base);
+            // Reuse the active audio layer only if no sound there is still playing at the playhead.
+            const busy = app.layer.type === 'audio' && app.layer.keyframes.some((k) => {
+              const snd = k.sound && findItem(app.doc, k.sound.assetId);
+              return !!snd && snd.kind === 'sound' && k.frame <= app.frame && app.frame < k.frame + Math.ceil(snd.duration * app.doc.fps);
+            });
+            const layer = app.layer.type === 'audio' && !busy ? app.layer : app.addLayer('audio', base);
             const kf = keyframeAt(layer, app.frame) ?? insertKeyframe(layer, app.frame, true, null, app.timeline);
             kf.sound = { assetId: tmp.id, sync: 'stream', loops: 1 };
             app.timeline.frameCount = Math.max(app.timeline.frameCount, app.frame + Math.ceil(tmp.duration * app.doc.fps));
