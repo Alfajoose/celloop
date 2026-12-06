@@ -21,7 +21,7 @@ import { rotate, scale } from './geometry';
 import { icon } from './icons';
 import { autoLipSync } from './lipsync';
 import { MenuBar, showContextMenu, type Menu, type MenuEntry, type MenuItem } from './menubar';
-import { createDoc, findSymbol, normalizeDoc, uid, type Doc, type SymbolType } from './model';
+import { createDoc, findSymbol, normalizeDoc, uid, type Doc, type ShapeEl, type SymbolType } from './model';
 import { alignPanel, colorPanel, infoPanel, propertiesPanel, swatchesPanel, TOOL_TITLES, transformPanel, type Services } from './panels';
 import { actionsPanel, assetsPanel, framePickerPanel, importFiles, libraryPanel, motionEditorPanel, pickFiles } from './panels2';
 import { sampleDoc } from './sample';
@@ -604,6 +604,11 @@ commands.register([
       }),
     enabled: () => app.selection.length > 1,
   })),
+  { id: 'modify.shape.optimize', label: 'Optimize Curves…', category: 'Modify', shortcut: 'Ctrl+Alt+Shift+C', run: () => void optimizeCurves(), enabled: hasSel },
+  { id: 'modify.shape.smooth', label: 'Smooth', category: 'Modify', run: () => void shapeOp('Smooth', (o) => (el) => wrap(o.smoothShape(el))), enabled: hasSel },
+  { id: 'modify.shape.straighten', label: 'Straighten', category: 'Modify', run: () => void shapeOp('Straighten', (o) => (el) => wrap(o.straightenShape(el))), enabled: hasSel },
+  { id: 'modify.shape.linesToFills', label: 'Convert Lines to Fills', category: 'Modify', run: () => void shapeOp('Convert Lines to Fills', (o) => (el, id) => o.linesToFills(el, id)), enabled: hasSel },
+  { id: 'modify.shape.expand', label: 'Expand Fill…', category: 'Modify', run: () => void expandFill(), enabled: hasSel },
   { id: 'modify.ungroup', label: 'Ungroup', category: 'Modify', shortcut: 'Ctrl+Shift+G', run: () => app.ungroup(), enabled: hasSel },
   { id: 'modify.flipH', label: 'Flip Horizontal', category: 'Modify', run: () => app.transformSelection('Flip Horizontal', scale(-1, 1)), enabled: hasSel },
   { id: 'modify.flipV', label: 'Flip Vertical', category: 'Modify', run: () => app.transformSelection('Flip Vertical', scale(1, -1)), enabled: hasSel },
@@ -908,6 +913,7 @@ const menus: Menu[] = [
       { label: 'Timeline', submenu: [mi('timeline.distribute'), mi('timeline.convertToKeyframes'), mi('timeline.convertToBlank'), mi('timeline.label'), mi('timeline.reverseFrames')] },
       { label: 'Transform', submenu: [mi('tool.transform', 'Free Transform'), S, mi('modify.rotateCW'), mi('modify.rotateCCW'), mi('modify.flipH'), mi('modify.flipV'), S, mi('modify.removeTransform')] },
       { label: 'Arrange', submenu: [mi('modify.front'), mi('modify.forward'), mi('modify.backward'), mi('modify.back')] },
+      { label: 'Shape', submenu: [mi('modify.shape.smooth'), mi('modify.shape.straighten'), mi('modify.shape.optimize'), S, mi('modify.shape.linesToFills'), mi('modify.shape.expand')] },
       { label: 'Combine Objects', submenu: [mi('modify.combine.union'), mi('modify.combine.intersect'), mi('modify.combine.punch'), mi('modify.combine.crop'), S, mi('modify.combine.exclude')] },
       { label: 'Align', submenu: [{ label: 'Open Align Panel', shortcut: displayShortcut(commands.shortcut('window.align')), action: () => dock.show('align') }] },
       S,
@@ -1324,6 +1330,47 @@ async function checkForUpdates(): Promise<void> {
 window.addEventListener('beforeunload', (e) => {
   if (!desktop && app.sessions.some((s) => s.dirty)) e.preventDefault();
 });
+
+// Modify > Shape
+type ShapeOps = typeof import('./shapeOps');
+const wrap = (b: ShapeEl | null): ShapeEl[] | null => (b ? [b] : null);
+async function shapeOp(label: string, make: (o: ShapeOps) => (el: ShapeEl, newId: () => string) => ShapeEl[] | null): Promise<number> {
+  let n = 0;
+  await guard(label, async () => {
+    const o = await import('./shapeOps');
+    n = app.reshapeSelection(label, make(o));
+    if (!n) toast(`${label}: nothing to change`);
+  });
+  return n;
+}
+async function optimizeCurves(): Promise<void> {
+  const v = await showForm('Optimize Curves', [
+    { key: 'amount', label: 'Optimization strength (0–100)', type: 'number', value: Number(localStorage.getItem('celloop.optimize') ?? 50), min: 0, max: 100 },
+    { key: 'report', label: 'Show totals message', type: 'checkbox', value: true },
+  ]);
+  if (!v) return;
+  const amount = Number(v.amount);
+  localStorage.setItem('celloop.optimize', String(amount));
+  let before = 0;
+  let after = 0;
+  const n = await shapeOp('Optimize Curves', (o) => (el) => {
+    const res = o.optimizeCurves(el, amount);
+    if (!res) return null;
+    before += o.curveCount(el);
+    after += o.curveCount(res);
+    return [res];
+  });
+  if (n && v.report) toast(`Original anchors: ${before} · Optimized: ${after} · Reduction: ${before ? Math.round((1 - after / before) * 100) : 0}%`);
+}
+async function expandFill(): Promise<void> {
+  const v = await showForm('Expand Fill', [
+    { key: 'distance', label: 'Distance (px)', type: 'number', value: 4, min: 0.1, max: 500, step: 0.5 },
+    { key: 'dir', label: 'Direction', type: 'select', value: 'expand', options: [['expand', 'Expand'], ['inset', 'Inset']] },
+  ]);
+  if (!v) return;
+  const d = Number(v.distance) * (v.dir === 'inset' ? -1 : 1);
+  await shapeOp(d > 0 ? 'Expand Fill' : 'Inset Fill', (o) => (el) => wrap(o.expandFill(el, d)));
+}
 
 async function openBytes(path: string | null, data: Uint8Array): Promise<void> {
   await guard('Open', async () => {

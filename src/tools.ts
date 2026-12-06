@@ -586,10 +586,50 @@ function selectTool(st: StageApi): Tool {
 // ---------------------------------------------------------------------------
 // Subselection (A): edit nodes and handles
 
+/** Contour c of a Bézier shape: 0 is the main outline, 1.. are the extra contours (holes and islands). */
+function contourOf(el: BezierEl, c: number): BezierNode[] | undefined {
+  return c === 0 ? el.nodes : el.contours?.[c - 1];
+}
+
+/** Split segment i→i+1 of a contour at t (de Casteljau), so the curve keeps its shape. */
+export function splitSegment(nodes: BezierNode[], i: number, t: number, closed: boolean): number {
+  const j = (i + 1) % nodes.length;
+  if (!closed && j === 0) return -1;
+  const a = nodes[i];
+  const b = nodes[j];
+  const lerp = (p: Point, q: Point): Point => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+  const p0 = { x: a.x, y: a.y };
+  const p1 = { x: a.ox, y: a.oy };
+  const p2 = { x: b.ix, y: b.iy };
+  const p3 = { x: b.x, y: b.y };
+  const q0 = lerp(p0, p1);
+  const q1 = lerp(p1, p2);
+  const q2 = lerp(p2, p3);
+  const r0 = lerp(q0, q1);
+  const r1 = lerp(q1, q2);
+  const m = lerp(r0, r1);
+  a.ox = q0.x;
+  a.oy = q0.y;
+  b.ix = q2.x;
+  b.iy = q2.y;
+  nodes.splice(i + 1, 0, { x: m.x, y: m.y, ix: r0.x, iy: r0.y, ox: r1.x, oy: r1.y });
+  return i + 1;
+}
+
+function cubicAt(a: BezierNode, b: BezierNode, t: number): Point {
+  const u = 1 - t;
+  const k0 = u * u * u;
+  const k1 = 3 * u * u * t;
+  const k2 = 3 * u * t * t;
+  const k3 = t * t * t;
+  return { x: k0 * a.x + k1 * a.ox + k2 * b.ix + k3 * b.x, y: k0 * a.y + k1 * a.oy + k2 * b.iy + k3 * b.y };
+}
+
 function subselectTool(st: StageApi): Tool {
   const app = st.app;
-  let drag: { layer: Layer; id: string; node: number; part: 'node' | 'in' | 'out'; start: Point; orig: BezierEl | PathEl } | null = null;
-  let activeNode: { id: string; node: number } | null = null;
+  let drag: { layer: Layer; id: string; c: number; node: number; part: 'node' | 'in' | 'out'; start: Point; orig: BezierEl | PathEl } | null = null;
+  let activeNode: { id: string; c: number; node: number } | null = null;
+  const isActive = (c: number, node: number) => activeNode?.c === c && activeNode.node === node;
 
   const target = (): { layer: Layer; el: BezierEl | PathEl } | null => {
     const sel = app.selectedElements();
@@ -601,13 +641,36 @@ function subselectTool(st: StageApi): Tool {
 
   const nodesOnScreen = (layer: Layer, el: BezierEl | PathEl) => {
     const m = mul(layerToScreen(st, layer), elementMatrix(el.tf));
+    const out: { c: number; node: number; p: Point; i?: Point; o?: Point }[] = [];
     if (el.kind === 'path') {
-      const out: { node: number; p: Point; i?: Point; o?: Point }[] = [];
       const step = Math.max(1, Math.floor(el.pts.length / 2 / 60));
-      for (let i = 0; i < el.pts.length / 2; i += step) out.push({ node: i, p: apply(m, el.pts[i * 2], el.pts[i * 2 + 1]) });
+      for (let i = 0; i < el.pts.length / 2; i += step) out.push({ c: 0, node: i, p: apply(m, el.pts[i * 2], el.pts[i * 2 + 1]) });
       return { m, list: out };
     }
-    return { m, list: el.nodes.map((n, i) => ({ node: i, p: apply(m, n.x, n.y), i: apply(m, n.ix, n.iy), o: apply(m, n.ox, n.oy) })) };
+    [el.nodes, ...(el.contours ?? [])].forEach((ns, c) => ns.forEach((n, i) => out.push({ c, node: i, p: apply(m, n.x, n.y), i: apply(m, n.ix, n.iy), o: apply(m, n.ox, n.oy) })));
+    return { m, list: out };
+  };
+
+  /** The closest point on the outline (any contour) within 6 screen pixels. */
+  const nearSegment = (layer: Layer, el: BezierEl, screen: Point): { c: number; i: number; t: number } | null => {
+    const m = mul(layerToScreen(st, layer), elementMatrix(el.tf));
+    let best: { c: number; i: number; t: number; d: number } | null = null;
+    [el.nodes, ...(el.contours ?? [])].forEach((ns, c) => {
+      const closed = c > 0 || el.closed;
+      const segs = closed ? ns.length : ns.length - 1;
+      for (let i = 0; i < segs; i++) {
+        const a = ns[i];
+        const b = ns[(i + 1) % ns.length];
+        for (let k = 1; k < 40; k++) {
+          const t = k / 40;
+          const q = cubicAt(a, b, t);
+          const s = apply(m, q.x, q.y);
+          const d = Math.hypot(s.x - screen.x, s.y - screen.y);
+          if (d < 6 && (!best || d < best.d)) best = { c, i, t, d };
+        }
+      }
+    });
+    return best;
   };
 
   return {
@@ -620,7 +683,7 @@ function subselectTool(st: StageApi): Tool {
           for (const part of ['in', 'out', 'node'] as const) {
             const q = part === 'node' ? n.p : part === 'in' ? n.i : n.o;
             if (!q) continue;
-            if (part !== 'node' && activeNode?.node !== n.node) continue;
+            if (part !== 'node' && !isActive(n.c, n.node)) continue;
             if (Math.hypot(q.x - p.screen.x, q.y - p.screen.y) < 6) {
               app.beginGesture('Edit Points');
               const kf = app.editTarget(t.layer, true);
@@ -628,8 +691,8 @@ function subselectTool(st: StageApi): Tool {
               if (!kf || !cur || !isShape(cur)) return app.cancelGesture();
               const ed = toBezier(cur);
               replaceEl(kf, ed);
-              drag = { layer: t.layer, id: ed.id, node: n.node, part, start: apply(invert(m), p.screen.x, p.screen.y), orig: clone(ed) };
-              activeNode = { id: ed.id, node: n.node };
+              drag = { layer: t.layer, id: ed.id, c: n.c, node: n.node, part, start: apply(invert(m), p.screen.x, p.screen.y), orig: clone(ed) };
+              activeNode = { id: ed.id, c: n.c, node: n.node };
               st.invalidate();
               return;
             }
@@ -644,6 +707,27 @@ function subselectTool(st: StageApi): Tool {
       } else app.selection = [];
       app.emit('ui');
     },
+    dbl(p) {
+      // Double-click the outline to add an anchor there without changing the curve.
+      const t = target();
+      if (!t) return;
+      const asBez = t.el.kind === 'bezier' ? t.el : null;
+      if (!asBez) return;
+      const near = nearSegment(t.layer, asBez, p.screen);
+      if (!near) return;
+      app.edit('Add Point', () => {
+        const kf = app.editTarget(t.layer, true);
+        const cur = kf?.elements.find((x) => x.id === t.el.id);
+        if (!kf || !cur || !isShape(cur)) return;
+        const ed = toBezier(cur);
+        if (ed.kind !== 'bezier') return;
+        const ns = contourOf(ed, near.c);
+        if (!ns) return;
+        const at = splitSegment(ns, near.i, near.t, near.c > 0 || ed.closed);
+        replaceEl(kf, ed);
+        if (at >= 0) activeNode = { id: ed.id, c: near.c, node: at };
+      });
+    },
     drag(p) {
       if (!drag) return;
       const kf = app.editTarget(drag.layer, true);
@@ -657,8 +741,9 @@ function subselectTool(st: StageApi): Tool {
         el.pts[drag.node * 2] = drag.orig.pts[drag.node * 2] + dx;
         el.pts[drag.node * 2 + 1] = drag.orig.pts[drag.node * 2 + 1] + dy;
       } else if (el.kind === 'bezier' && drag.orig.kind === 'bezier') {
-        const o = drag.orig.nodes[drag.node];
-        const n = el.nodes[drag.node];
+        const o = contourOf(drag.orig, drag.c)?.[drag.node];
+        const n = contourOf(el, drag.c)?.[drag.node];
+        if (!o || !n) return;
         if (drag.part === 'node') Object.assign(n, { x: o.x + dx, y: o.y + dy, ix: o.ix + dx, iy: o.iy + dy, ox: o.ox + dx, oy: o.oy + dy });
         else if (drag.part === 'out') {
           n.ox = o.ox + dx;
@@ -692,8 +777,15 @@ function subselectTool(st: StageApi): Tool {
           const cur = kf?.elements.find((x) => x.id === sel.id);
           if (!kf || !cur || !isShape(cur) || !activeNode) return;
           const ed = toBezier(cur);
-          if (ed.kind === 'bezier' && ed.nodes.length > 2) ed.nodes.splice(activeNode.node, 1);
-          else if (ed.kind === 'path' && ed.pts.length > 4) ed.pts.splice(activeNode.node * 2, 2);
+          if (ed.kind === 'bezier') {
+            const ns = contourOf(ed, activeNode.c);
+            if (ns && ns.length > 2) ns.splice(activeNode.node, 1);
+            else if (ns && activeNode.c > 0) {
+              // Deleting a hole's last points removes the hole.
+              ed.contours?.splice(activeNode.c - 1, 1);
+              if (!ed.contours?.length) delete ed.contours;
+            }
+          } else if (ed.kind === 'path' && ed.pts.length > 4) ed.pts.splice(activeNode.node * 2, 2);
           replaceEl(kf, ed);
         });
         activeNode = null;
@@ -714,12 +806,12 @@ function subselectTool(st: StageApi): Tool {
       ctx.stroke(shapePath(t.el));
       ctx.restore();
       for (const n of list) {
-        if (activeNode?.node === n.node && n.i && n.o) {
+        if (isActive(n.c, n.node) && n.i && n.o) {
           strokePoly(ctx, [n.i, n.p, n.o]);
           circle(ctx, n.i, 3, ACCENT);
           circle(ctx, n.o, 3, ACCENT);
         }
-        square(ctx, n.p, 3, activeNode?.node === n.node ? ACCENT : '#fff');
+        square(ctx, n.p, 3, isActive(n.c, n.node) ? ACCENT : '#fff');
       }
     },
   };

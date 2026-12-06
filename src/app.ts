@@ -809,6 +809,36 @@ export class App {
     this.emit('ui');
   }
 
+  /** Replace each selected shape with the shapes `fn` returns (null leaves it alone). Returns how many changed. */
+  reshapeSelection(label: string, fn: (el: ShapeEl, newId: () => string) => ShapeEl[] | null): number {
+    const items = this.selectedElements().filter((i) => isShape(i.el));
+    if (!items.length) {
+      this.notify(`${label} works on shapes (break symbols, groups and text apart first)`);
+      return 0;
+    }
+    const sel: SelItem[] = [];
+    let changed = 0;
+    this.edit(label, () => {
+      for (const { layer, el } of items) {
+        const kf = this.editTarget(layer, true);
+        const idx = kf ? kf.elements.findIndex((e) => e.id === el.id) : -1;
+        if (!kf || idx < 0) continue;
+        const cur = kf.elements[idx];
+        const out = isShape(cur) ? fn(cur, () => uid('e')) : null;
+        if (!out) {
+          sel.push({ layerId: layer.id, id: el.id });
+          continue;
+        }
+        changed++;
+        kf.elements.splice(idx, 1, ...out);
+        for (const e of out) sel.push({ layerId: layer.id, id: e.id });
+      }
+    });
+    this.selection = sel;
+    this.emit('ui');
+    return changed;
+  }
+
   /** Break apart instances/groups/text into their parts (Ctrl+B); groups only when `groupsOnly`. */
   breakApart(groupsOnly = false): void {
     const items = this.selectedElements();
