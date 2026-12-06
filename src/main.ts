@@ -449,7 +449,7 @@ async function editCommand(existing?: SavedCommand): Promise<void> {
 // Commands
 
 const TOOL_KEYS: [ToolId, string | undefined][] = [
-  ['select', 'V'], ['subselect', 'A'], ['lasso', 'L'], ['transform', 'Q'], ['pen', 'P'], ['pencil', 'Shift+Y'], ['line', 'N'],
+  ['select', 'V'], ['subselect', 'A'], ['lasso', 'L'], ['transform', 'Q'], ['gradient', 'F'], ['pen', 'P'], ['pencil', 'Shift+Y'], ['line', 'N'],
   ['brush', 'B'], ['rect', 'R'], ['oval', 'O'], ['star', undefined], ['bucket', 'K'], ['ink', 'S'], ['eyedropper', 'I'],
   ['eraser', 'E'], ['text', 'T'], ['bone', 'M'], ['warp', 'W'], ['hand', 'H'], ['zoom', 'Z'], ['rotateview', 'Shift+H'], ['camera', 'C'],
 ];
@@ -1031,7 +1031,7 @@ function recentItems(): MenuEntry[] {
 // Tool bar
 
 const TOOL_GROUPS: ToolId[][] = [
-  ['select', 'subselect', 'lasso', 'transform'],
+  ['select', 'subselect', 'lasso', 'transform', 'gradient'],
   ['pen', 'pencil', 'line', 'brush'],
   ['rect', 'oval', 'star'],
   ['bucket', 'ink', 'eyedropper', 'eraser'],

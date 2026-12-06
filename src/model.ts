@@ -25,6 +25,18 @@ export interface Gradient {
   stops: GradientStop[];
   /** Angle in degrees for linear gradients. */
   angle: number;
+  /** Gradient Transform: centre in the shape's local space (default: the middle of its bounds). */
+  cx?: number;
+  cy?: number;
+  /** Gradient Transform: half the length of a linear gradient, or the radius of a radial one. */
+  r?: number;
+}
+
+/** Where a gradient sits on a shape with local bounds `b`: centre, half-length/radius and angle (radians). */
+export function gradientFrame(fill: Gradient, b: { x: number; y: number; w: number; h: number }): { cx: number; cy: number; r: number; a: number } {
+  const a = (fill.angle * Math.PI) / 180;
+  const auto = fill.type === 'radial' ? Math.max(b.w, b.h) / 2 : (Math.abs(Math.cos(a)) * b.w + Math.abs(Math.sin(a)) * b.h) / 2;
+  return { cx: fill.cx ?? b.x + b.w / 2, cy: fill.cy ?? b.y + b.h / 2, r: Math.max(1e-3, fill.r ?? (auto || 1)), a };
 }
 
 export type Fill = string | Gradient | null;
@@ -36,6 +48,12 @@ export interface Style {
   strokeWidth: number;
   fill: Fill;
   dash?: StrokeStyle;
+  /** Line ends; round when missing. */
+  cap?: 'round' | 'butt' | 'square';
+  /** Corners; round when missing. */
+  join?: 'round' | 'miter' | 'bevel';
+  /** Miter limit for mitred corners. */
+  miter?: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -153,6 +171,8 @@ export interface TextEl extends Base {
   italic: boolean;
   align: 'left' | 'center' | 'right';
   lineHeight: number;
+  /** Letter spacing (tracking) in pixels. */
+  tracking?: number;
 }
 
 export type LoopMode = 'loop' | 'once' | 'single' | 'reverse';
@@ -605,6 +625,9 @@ function normStyle(s: unknown): Style {
     strokeWidth: num(r.strokeWidth, 1, 0, 500),
     fill: typeof fill === 'string' || (isObj(fill) && Array.isArray(fill.stops)) ? (fill as Fill) : null,
     dash: (['solid', 'dashed', 'dotted', 'rough'] as const).includes(r.dash as StrokeStyle) ? (r.dash as StrokeStyle) : undefined,
+    ...((['butt', 'square'] as const).includes(r.cap as 'butt') ? { cap: r.cap as Style['cap'] } : {}),
+    ...((['miter', 'bevel'] as const).includes(r.join as 'miter') ? { join: r.join as Style['join'] } : {}),
+    ...(r.join === 'miter' ? { miter: num(r.miter, 3, 1, 60) } : {}),
   };
 }
 
@@ -651,6 +674,8 @@ function normElement(raw: unknown): Element | null {
       e.color = str(e.color, '#000000');
       e.align = ['left', 'center', 'right'].includes(e.align as string) ? e.align : 'left';
       e.lineHeight = num(e.lineHeight, 1.2, 0.5, 5);
+      if (e.tracking !== undefined) e.tracking = num(e.tracking, 0, -50, 200);
+      if (!e.tracking) delete e.tracking;
       e.bold = e.bold === true;
       e.italic = e.italic === true;
       break;

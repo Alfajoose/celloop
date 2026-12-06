@@ -7,13 +7,24 @@ import type { App } from '../app';
 import { layerMatrix, resolveLayer } from '../evaluate';
 import { mul, scale, translate } from '../geometry';
 import { t } from '../i18n';
-import { defaultTween, findItem, findSymbol, isShape, keyframeAt, type Ease, type InstanceEl, type Keyframe, type LoopMode, type StrokeStyle, type SymbolType, type Tween } from '../model';
+import { defaultTween, findItem, findSymbol, isShape, keyframeAt, type Ease, type InstanceEl, type Keyframe, type LoopMode, type StrokeStyle, type Style, type SymbolType, type Tween } from '../model';
 import { EASES, FONTS, fillHex, invertSafe, setRot, setScale, setSkew, TOOL_TITLES, type Services } from '../panels';
 import type { Stage } from '../stage';
 import { BtnRow, Button, Check, ColorInput, Grid2, Hint, Icon, NumInput, Row, Section, Segmented, Select, Slider, TextArea, TextInput } from './kit';
 
 type Tab = 'tool' | 'object' | 'frame' | 'doc';
 type Props = { app: App; stage: Stage; svc: Services; rev: number };
+
+const CAPS: [NonNullable<Style['cap']>, string][] = [
+  ['round', 'Round'],
+  ['butt', 'None'],
+  ['square', 'Square'],
+];
+const JOINS: [NonNullable<Style['join']>, string][] = [
+  ['round', 'Round'],
+  ['bevel', 'Bevel'],
+  ['miter', 'Miter'],
+];
 
 const DASHES: [StrokeStyle, string][] = [
   ['solid', 'Solid'],
@@ -103,7 +114,14 @@ function StrokeFill({ app }: { app: App }) {
         <Row label="Style">
           <Select value={o.dash} options={DASHES} onChange={(v) => set(() => (o.dash = v))} />
         </Row>
+        <Row label="Cap">
+          <Select value={o.cap} options={CAPS} onChange={(v) => set(() => (o.cap = v))} />
+        </Row>
+        <Row label="Join">
+          <Select value={o.join} options={JOINS} onChange={(v) => set(() => (o.join = v))} />
+        </Row>
       </Grid2>
+      {o.join === 'miter' && <Slider label="Miter limit" value={o.miter} min={1} max={60} onChange={(v) => set(() => (o.miter = v))} />}
     </Section>
   );
 }
@@ -261,6 +279,26 @@ function ToolProps({ app }: { app: App }) {
         </Section>
       );
       break;
+    case 'lasso':
+      body = (
+        <Section title="Lasso">
+          <Row label="Mode">
+            <Select
+              value={o.lassoMode}
+              options={[
+                ['freehand', 'Lasso'],
+                ['polygon', 'Polygon Lasso'],
+              ]}
+              onChange={(v) => set(() => (o.lassoMode = v))}
+            />
+          </Row>
+          <Hint>Polygon Lasso: click the corners, then click the first point, double-click or press Enter. Shift adds to the selection.</Hint>
+        </Section>
+      );
+      break;
+    case 'gradient':
+      body = <Hint>Click a shape with a gradient fill. Drag the centre to move the gradient and the yellow handle to rotate and resize it. Double-click to reset.</Hint>;
+      break;
     case 'ink':
       body = (
         <>
@@ -311,6 +349,9 @@ function ToolProps({ app }: { app: App }) {
           </BtnRow>
           <Row label="Align">
             <Select value={o.align} options={ALIGN} onChange={(v) => set(() => (o.align = v))} />
+          </Row>
+          <Row label="Letter spacing">
+            <NumInput value={o.tracking} min={-50} max={200} step={0.5} onChange={(v) => set(() => (o.tracking = v))} />
           </Row>
         </Section>
       );
@@ -420,7 +461,14 @@ function ObjectProps({ app, svc }: { app: App; svc: Services }) {
               <Row label="Style">
                 <Select value={e.style.dash ?? 'solid'} options={DASHES} onChange={(v) => ed('Stroke Style', (x) => isShape(x) && (x.style.dash = v))} />
               </Row>
+              <Row label="Cap">
+                <Select value={e.style.cap ?? 'round'} options={CAPS} onChange={(v) => ed('Stroke Cap', (x) => isShape(x) && (v === 'round' ? delete x.style.cap : (x.style.cap = v)))} />
+              </Row>
+              <Row label="Join">
+                <Select value={e.style.join ?? 'round'} options={JOINS} onChange={(v) => ed('Stroke Join', (x) => isShape(x) && (v === 'round' ? delete x.style.join : (x.style.join = v)))} />
+              </Row>
             </Grid2>
+            {e.style.join === 'miter' && <Slider label="Miter limit" value={e.style.miter ?? 3} min={1} max={60} onChange={(v) => ed('Miter Limit', (x) => isShape(x) && (x.style.miter = v))} />}
             <Check label="No fill" value={!e.style.fill} onChange={(v) => ed('Fill', (x) => isShape(x) && (x.style.fill = v ? null : app.opts.fillColor))} />
             <Check label="Object drawing (keep separate)" value={!!e.object} onChange={(v) => ed('Drawing Object', (x) => (x.object = v))} />
           </Section>
@@ -475,6 +523,9 @@ function ObjectProps({ app, svc }: { app: App; svc: Services }) {
           </Row>
           <Row label="Line height">
             <NumInput value={e.lineHeight} min={0.5} max={4} step={0.05} onChange={(v) => ed('Line Height', (x) => x.kind === 'text' && (x.lineHeight = v))} />
+          </Row>
+          <Row label="Letter spacing">
+            <NumInput value={e.tracking ?? 0} min={-50} max={200} step={0.5} onChange={(v) => ed('Letter Spacing', (x) => x.kind === 'text' && (v ? (x.tracking = v) : delete x.tracking))} />
           </Row>
         </Section>
       )}

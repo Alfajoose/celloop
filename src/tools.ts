@@ -7,12 +7,14 @@ import { apply, applyVec, boundsOfPoints, distToSegment, invert, mul, pointInPol
 import {
   clone,
   etf,
+  gradientFrame,
   isShape,
   uid,
   type BezierEl,
   type BezierNode,
   type Bone,
   type Element,
+  type Gradient,
   type Keyframe,
   type Layer,
   type PathEl,
@@ -21,7 +23,7 @@ import {
   type TextEl,
 } from './model';
 import { bucketFill, GAP_PX } from './paint';
-import { drawElement, elementBounds, elementCorners, hitElement, meshGrid, shapePath } from './render';
+import { drawElement, elementBounds, elementCorners, hitElement, localBounds, meshGrid, shapePath } from './render';
 import { normRect, shapeOutline } from './shapes';
 
 export interface Ptr {
@@ -92,7 +94,11 @@ const HANDLE = 4;
 
 function styleFor(app: App, filled: boolean): Style {
   const o = app.opts;
-  return { stroke: o.strokeColor, strokeWidth: o.strokeWidth, fill: filled && o.fillOn ? o.fillColor : null, dash: o.dash };
+  const s: Style = { stroke: o.strokeColor, strokeWidth: o.strokeWidth, fill: filled && o.fillOn ? o.fillColor : null, dash: o.dash };
+  if (o.cap !== 'round') s.cap = o.cap;
+  if (o.join !== 'round') s.join = o.join;
+  if (o.join === 'miter') s.miter = o.miter;
+  return s;
 }
 
 /** Timeline -> layer space for a layer of the current timeline. */
@@ -825,43 +831,97 @@ function subselectTool(st: StageApi): Tool {
 function lassoTool(st: StageApi): Tool {
   const app = st.app;
   let pts: Point[] = [];
+  let hover: Point | null = null;
+  /** Polygon mode: corners clicked so far. */
+  let poly = false;
+
+  const selectInside = (shape: Point[], add: boolean) => {
+    const sel = add ? [...app.selection] : [];
+    for (const layer of app.timeline.layers) {
+      if (layerLocked(app.timeline, layer) || !layerVisible(app.timeline, layer)) continue;
+      const lm = layerMatrix(app.timeline, layer, app.frame);
+      for (const el of resolveLayer(layer, app.frame).elements) {
+        if (el.kind === 'erase') continue;
+        const corners = elementCorners(el, app.doc);
+        const b = elementBounds(el, app.doc);
+        if (!corners || !b) continue;
+        const c = apply(lm, b.x + b.w / 2, b.y + b.h / 2);
+        const inside = pointInPolygon(c, shape) || corners.some((q) => pointInPolygon(apply(lm, q.x, q.y), shape));
+        if (inside && !sel.some((s) => s.id === el.id)) sel.push({ layerId: layer.id, id: el.id });
+      }
+    }
+    app.selection = sel;
+    app.emit('ui');
+  };
+  const finishPoly = (add: boolean) => {
+    if (pts.length > 2) selectInside(pts, add);
+    pts = [];
+    poly = false;
+    st.invalidate();
+  };
+
   return {
     cursor: 'crosshair',
     down(p) {
+      if (app.opts.lassoMode === 'polygon') {
+        if (poly && pts.length > 2) {
+          const m = mul(st.view(), st.levelM());
+          const f = apply(m, pts[0].x, pts[0].y);
+          if (Math.hypot(f.x - p.screen.x, f.y - p.screen.y) < 8) return finishPoly(p.shift);
+        }
+        if (!poly) {
+          poly = true;
+          pts = [];
+        }
+        pts.push(p.t);
+        st.invalidate();
+        return;
+      }
       pts = [p.t];
       if (!p.shift) app.selection = [];
     },
     drag(p) {
+      if (app.opts.lassoMode === 'polygon') return;
       pts.push(p.t);
       st.invalidate();
     },
-    up() {
-      if (pts.length > 2) {
-        const sel = [...app.selection];
-        for (const layer of app.timeline.layers) {
-          if (layerLocked(app.timeline, layer) || !layerVisible(app.timeline, layer)) continue;
-          const lm = layerMatrix(app.timeline, layer, app.frame);
-          for (const el of resolveLayer(layer, app.frame).elements) {
-            if (el.kind === 'erase') continue;
-            const corners = elementCorners(el, app.doc);
-            const b = elementBounds(el, app.doc);
-            if (!corners || !b) continue;
-            const c = apply(lm, b.x + b.w / 2, b.y + b.h / 2);
-            const inside = pointInPolygon(c, pts) || corners.some((q) => pointInPolygon(apply(lm, q.x, q.y), pts));
-            if (inside && !sel.some((s) => s.id === el.id)) sel.push({ layerId: layer.id, id: el.id });
-          }
-        }
-        app.selection = sel;
-      }
+    hover(p) {
+      hover = p.t;
+      if (poly) st.invalidate();
+    },
+    up(p) {
+      if (app.opts.lassoMode === 'polygon') return;
+      if (pts.length > 2) selectInside(pts, !!p?.shift || app.selection.length > 0);
       pts = [];
       app.emit('ui');
     },
+    dbl(p) {
+      if (poly) {
+        pts.pop();
+        finishPoly(p.shift);
+      }
+    },
+    key(e) {
+      if (!poly) return false;
+      if (e.key === 'Enter') finishPoly(e.shiftKey);
+      else if (e.key === 'Escape') {
+        pts = [];
+        poly = false;
+        st.invalidate();
+      } else return false;
+      return true;
+    },
+    cancel() {
+      pts = [];
+      poly = false;
+    },
     overlay(ctx) {
-      if (pts.length < 2) return;
+      const shown = poly && hover ? [...pts, hover] : pts;
+      if (shown.length < 2) return;
       const m = mul(st.view(), st.levelM());
       ctx.strokeStyle = ACCENT;
       ctx.setLineDash([4, 3]);
-      strokePoly(ctx, pts.map((q) => apply(m, q.x, q.y)), true);
+      strokePoly(ctx, shown.map((q) => apply(m, q.x, q.y)), true);
       ctx.setLineDash([]);
     },
   };
@@ -1516,6 +1576,113 @@ function eyedropperTool(st: StageApi): Tool {
 }
 
 // ---------------------------------------------------------------------------
+// Gradient Transform (F): move, rotate and size a gradient fill without moving the shape.
+
+function gradientTool(st: StageApi): Tool {
+  const app = st.app;
+  let drag: { item: { layerId: string; id: string }; part: 'center' | 'end'; m: Mat } | null = null;
+
+  const target = (): { layer: Layer; el: ShapeEl; g: Gradient; m: Mat } | null => {
+    const sel = app.selectedElements();
+    if (sel.length !== 1) return null;
+    const { layer, el } = sel[0];
+    if (!isShape(el) || !el.style.fill || typeof el.style.fill === 'string') return null;
+    return { layer, el, g: el.style.fill, m: mul(layerToScreen(st, layer), elementMatrix(el.tf)) };
+  };
+  const handles = (t: { el: ShapeEl; g: Gradient; m: Mat }) => {
+    const f = gradientFrame(t.g, localBounds(t.el));
+    return { f, c: apply(t.m, f.cx, f.cy), e: apply(t.m, f.cx + Math.cos(f.a) * f.r, f.cy + Math.sin(f.a) * f.r), s: apply(t.m, f.cx - Math.cos(f.a) * f.r, f.cy - Math.sin(f.a) * f.r) };
+  };
+
+  return {
+    cursor: 'default',
+    down(p) {
+      const t = target();
+      if (t) {
+        const h = handles(t);
+        const part = Math.hypot(p.screen.x - h.e.x, p.screen.y - h.e.y) < 9 ? 'end' : Math.hypot(p.screen.x - h.c.x, p.screen.y - h.c.y) < 9 ? 'center' : null;
+        if (part) {
+          drag = { item: app.selection[0], part, m: invert(t.m) };
+          app.beginGesture('Gradient Transform');
+          return;
+        }
+      }
+      const hit = st.hitTest(p.t);
+      if (hit && isShape(hit.el) && hit.el.style.fill && typeof hit.el.style.fill !== 'string') {
+        app.selection = [{ layerId: hit.layer.id, id: hit.el.id }];
+        app.layerId = hit.layer.id;
+      } else {
+        app.selection = [];
+        if (hit) app.notify('Gradient Transform works on shapes with a gradient fill');
+      }
+      app.emit('ui');
+    },
+    drag(p) {
+      if (!drag) return;
+      const el = app.editableElement(drag.item);
+      if (!el || !isShape(el) || !el.style.fill || typeof el.style.fill === 'string') return;
+      const g = el.style.fill;
+      const q = apply(drag.m, p.screen.x, p.screen.y);
+      const f = gradientFrame(g, localBounds(el));
+      if (drag.part === 'center') {
+        g.cx = q.x;
+        g.cy = q.y;
+      } else {
+        g.cx = f.cx;
+        g.cy = f.cy;
+        g.r = Math.max(1, Math.hypot(q.x - f.cx, q.y - f.cy));
+        g.angle = Math.round(((Math.atan2(q.y - f.cy, q.x - f.cx) * 180) / Math.PI) * 10) / 10;
+      }
+      app.emit('frame');
+    },
+    up() {
+      if (!drag) return;
+      drag = null;
+      app.endGesture();
+    },
+    abort() {
+      if (!drag) return;
+      drag = null;
+      app.cancelGesture();
+    },
+    dbl() {
+      // Double-click: back to the automatic fit.
+      const t = target();
+      if (!t) return;
+      app.editSelection('Reset Gradient', (el) => {
+        if (isShape(el) && el.style.fill && typeof el.style.fill !== 'string') {
+          delete el.style.fill.cx;
+          delete el.style.fill.cy;
+          delete el.style.fill.r;
+        }
+      });
+    },
+    overlay(ctx) {
+      const t = target();
+      if (!t) return;
+      const h = handles(t);
+      ctx.strokeStyle = ACCENT;
+      ctx.lineWidth = 1;
+      if (t.g.type === 'radial') {
+        ctx.beginPath();
+        ctx.arc(h.c.x, h.c.y, Math.hypot(h.e.x - h.c.x, h.e.y - h.c.y), 0, Math.PI * 2);
+        ctx.stroke();
+      } else {
+        // The two edges of the gradient, across its direction.
+        const nx = -(h.e.y - h.c.y);
+        const ny = h.e.x - h.c.x;
+        for (const q of [h.s, h.e]) strokePoly(ctx, [{ x: q.x - nx, y: q.y - ny }, { x: q.x + nx, y: q.y + ny }]);
+        ctx.setLineDash([3, 3]);
+        strokePoly(ctx, [h.s, h.e]);
+        ctx.setLineDash([]);
+      }
+      circle(ctx, h.c, 5);
+      circle(ctx, h.e, 6, '#ffd84d');
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Eraser (E)
 
 function eraserTool(st: StageApi): Tool {
@@ -2013,6 +2180,7 @@ export function createTools(st: StageApi): Record<ToolId, Tool> {
     lasso: lassoTool(st),
     transform: transformTool(st),
     pen: penTool(st),
+    gradient: gradientTool(st),
     pencil: freehandTool(st, 'pencil'),
     brush: freehandTool(st, 'brush'),
     line: shapeTool(st, 'line'),

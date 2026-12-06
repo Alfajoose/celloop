@@ -62,6 +62,7 @@ export type ToolId =
   | 'bucket'
   | 'ink'
   | 'eyedropper'
+  | 'gradient'
   | 'eraser'
   | 'text'
   | 'bone'
@@ -117,6 +118,9 @@ export interface ToolOptions {
   fillOn: boolean;
   strokeWidth: number;
   dash: StrokeStyle;
+  cap: 'round' | 'butt' | 'square';
+  join: 'round' | 'miter' | 'bevel';
+  miter: number;
   brushType: 'classic' | 'fluid' | 'paint';
   brushSize: number;
   smoothing: number;
@@ -125,6 +129,7 @@ export interface ToolOptions {
   eraserMode: 'normal' | 'fills' | 'lines' | 'selectedFills' | 'inside' | 'faucet' | 'objects';
   brushMode: 'normal' | 'fills' | 'behind' | 'selection' | 'inside';
   pencilMode: 'straighten' | 'smooth' | 'ink';
+  lassoMode: 'freehand' | 'polygon';
   eraserSize: number;
   rectRadius: number;
   ovalStart: number;
@@ -140,6 +145,7 @@ export interface ToolOptions {
   italic: boolean;
   align: 'left' | 'center' | 'right';
   textColor: string;
+  tracking: number;
 }
 
 interface Clipboard {
@@ -161,6 +167,9 @@ export class App {
     fillOn: true,
     strokeWidth: 3,
     dash: 'solid',
+    cap: 'round',
+    join: 'round',
+    miter: 3,
     brushType: 'fluid',
     brushSize: 8,
     smoothing: 50,
@@ -169,6 +178,7 @@ export class App {
     eraserMode: 'normal',
     brushMode: 'normal',
     pencilMode: 'ink',
+    lassoMode: 'freehand',
     eraserSize: 16,
     rectRadius: 0,
     ovalStart: 0,
@@ -184,6 +194,7 @@ export class App {
     italic: false,
     align: 'left',
     textColor: '#1f1d2b',
+    tracking: 0,
   };
   /** Stage zoom: a factor, or 'fit'. */
   zoom: number | 'fit' = 'fit';

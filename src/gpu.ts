@@ -12,7 +12,7 @@ import { autoDetectRenderer, ColorMatrixFilter, Container, FillGradient, Graphic
 import { cameraMatrix, elementMatrix, findLayer, instanceElapsed, layerMatrix, layerVisible, resolveLayer, symbolFrame } from './evaluate';
 import { boundsOfPoints, mul, scale as scaleM, translate, type Mat, type Rect } from './geometry';
 import { getImage } from './media';
-import { findItem, findSymbol, isShape, type Element, type InstanceEl, type Layer, type ShapeEl, type Timeline } from './model';
+import { findItem, findSymbol, gradientFrame, isShape, type Element, type InstanceEl, type Layer, type ShapeEl, type Timeline } from './model';
 import { drawElement, drawLayerContent, elementBounds, renderTimeline, textMetrics, type RenderOptions } from './render';
 import { buildShape, isFilledStroke, outlinePoints } from './shapes';
 
@@ -54,16 +54,12 @@ function shapeContext(s: ShapeEl): GraphicsContext {
     if (typeof f === 'string') g.fill(f);
     else {
       const b = localBounds(s);
-      const cx = b.x + b.w / 2;
-      const cy = b.y + b.h / 2;
+      const { cx, cy, r, a } = gradientFrame(f, b);
       const colorStops = f.stops.map((st) => ({ offset: Math.min(1, Math.max(0, st.offset)), color: st.color }));
       let grad: FillGradient;
       if (f.type === 'radial') {
-        const r = Math.max(b.w, b.h) / 2 || 1;
         grad = new FillGradient({ type: 'radial', center: { x: cx, y: cy }, innerRadius: 0, outerCenter: { x: cx, y: cy }, outerRadius: r, colorStops, textureSpace: 'global' });
       } else {
-        const a = (f.angle * Math.PI) / 180;
-        const r = (Math.abs(Math.cos(a)) * b.w + Math.abs(Math.sin(a)) * b.h) / 2;
         grad = new FillGradient({ type: 'linear', start: { x: cx - Math.cos(a) * r, y: cy - Math.sin(a) * r }, end: { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r }, colorStops, textureSpace: 'global' });
       }
       g.fill(grad);
@@ -71,7 +67,7 @@ function shapeContext(s: ShapeEl): GraphicsContext {
   }
   if (s.style.strokeWidth > 0) {
     path();
-    g.stroke({ width: s.style.strokeWidth, color: s.style.stroke, cap: 'round', join: 'round' });
+    g.stroke({ width: s.style.strokeWidth, color: s.style.stroke, cap: s.style.cap ?? 'round', join: s.style.join ?? 'round', miterLimit: s.style.miter ?? 3 });
   }
   return g;
 }

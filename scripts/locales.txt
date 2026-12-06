@@ -510,6 +510,34 @@ Folder name ¦ Nombre de carpeta ¦ Nom du dossier ¦ Ordnername ¦ Nome da past
 New folder ¦ Carpeta nueva ¦ Nouveau dossier ¦ Neuer Ordner ¦ Nova pasta ¦ 新規フォルダー ¦ 新建文件夹
 Folder (empty = root) ¦ Carpeta (vacío = raíz) ¦ Dossier (vide = racine) ¦ Ordner (leer = oberste Ebene) ¦ Pasta (vazio = raiz) ¦ フォルダー (空 = ルート) ¦ 文件夹 (留空 = 根目录)
 
+Brush mode ¦ Modo de pincel ¦ Mode du pinceau ¦ Pinselmodus ¦ Modo do pincel ¦ ブラシモード ¦ 画笔模式
+Paint Normal ¦ Pintar normal ¦ Peindre normalement ¦ Normal malen ¦ Pintar normal ¦ 標準ペイント ¦ 标准绘画
+Paint Fills ¦ Pintar rellenos ¦ Peindre les remplissages ¦ Füllungen malen ¦ Pintar preenchimentos ¦ 塗りをペイント ¦ 颜料填充
+Paint Behind ¦ Pintar detrás ¦ Peindre derrière ¦ Dahinter malen ¦ Pintar atrás ¦ 背面ペイント ¦ 后面绘画
+Paint Selection ¦ Pintar selección ¦ Peindre la sélection ¦ Auswahl malen ¦ Pintar seleção ¦ 選択範囲をペイント ¦ 颜料选择
+Paint Inside ¦ Pintar dentro ¦ Peindre à l'intérieur ¦ Innen malen ¦ Pintar dentro ¦ 内側ペイント ¦ 内部绘画
+Pencil mode ¦ Modo de lápiz ¦ Mode du crayon ¦ Stiftmodus ¦ Modo do lápis ¦ 鉛筆モード ¦ 铅笔模式
+Ink ¦ Tinta ¦ Encre ¦ Tinte ¦ Tinta ¦ インク ¦ 墨水
+Erase fills ¦ Borrar rellenos ¦ Effacer les remplissages ¦ Füllungen löschen ¦ Apagar preenchimentos ¦ 塗りを消去 ¦ 擦除填色
+Erase lines ¦ Borrar líneas ¦ Effacer les traits ¦ Linien löschen ¦ Apagar linhas ¦ 線を消去 ¦ 擦除线条
+Erase selected fills ¦ Borrar rellenos seleccionados ¦ Effacer les remplissages sélectionnés ¦ Ausgewählte Füllungen löschen ¦ Apagar preenchimentos selecionados ¦ 選択した塗りを消去 ¦ 擦除所选填充
+Erase inside ¦ Borrar dentro ¦ Effacer à l'intérieur ¦ Innen löschen ¦ Apagar dentro ¦ 内側を消去 ¦ 内部擦除
+Faucet (whole fill or line) ¦ Grifo (relleno o línea entera) ¦ Robinet (remplissage ou trait entier) ¦ Wasserhahn (ganze Füllung oder Linie) ¦ Torneira (preenchimento ou linha inteira) ¦ 蛇口 (塗りまたは線全体) ¦ 水龙头 (整个填充或线条)
+Select the fills to erase first ¦ Primero selecciona los rellenos que quieres borrar ¦ Sélectionnez d'abord les remplissages à effacer ¦ Wählen Sie zuerst die zu löschenden Füllungen ¦ Selecione primeiro os preenchimentos a apagar ¦ 先に消去する塗りを選択してください ¦ 请先选择要擦除的填充
+Cap ¦ Extremo ¦ Extrémité ¦ Ende ¦ Ponta ¦ 線端 ¦ 端点
+Join ¦ Unión ¦ Jointure ¦ Verbindung ¦ Junção ¦ 角 ¦ 接合
+Round ¦ Redondo ¦ Arrondi ¦ Rund ¦ Arredondado ¦ 丸型 ¦ 圆角
+Square ¦ Cuadrado ¦ Carré ¦ Quadratisch ¦ Quadrado ¦ 角型 ¦ 方形
+Bevel ¦ Bisel ¦ Biseau ¦ Abgeflacht ¦ Chanfro ¦ ベベル ¦ 斜角
+Miter ¦ Inglete ¦ Pointe ¦ Spitz ¦ Esquadria ¦ マイター ¦ 尖角
+Miter limit ¦ Límite de inglete ¦ Limite de pointe ¦ Gehrungsgrenze ¦ Limite de esquadria ¦ マイター制限 ¦ 尖角限制
+Letter spacing ¦ Espaciado entre letras ¦ Espacement des lettres ¦ Zeichenabstand ¦ Espaçamento entre letras ¦ 文字間隔 ¦ 字母间距
+Gradient Transform ¦ Transformar degradado ¦ Transformation de dégradé ¦ Verlaufstransformation ¦ Transformar gradiente ¦ グラデーション変形 ¦ 渐变变形
+Gradient Transform works on shapes with a gradient fill ¦ Transformar degradado funciona con formas con relleno degradado ¦ La transformation de dégradé s'applique aux formes remplies d'un dégradé ¦ Die Verlaufstransformation wirkt auf Formen mit Verlaufsfüllung ¦ Transformar gradiente funciona em formas com preenchimento gradiente ¦ グラデーション変形はグラデーション塗りのシェイプに使えます ¦ 渐变变形适用于渐变填充的形状
+Click a shape with a gradient fill. Drag the centre to move the gradient and the yellow handle to rotate and resize it. Double-click to reset. ¦ Haz clic en una forma con relleno degradado. Arrastra el centro para mover el degradado y el tirador amarillo para girarlo y cambiar su tamaño. Doble clic para restablecer. ¦ Cliquez sur une forme remplie d'un dégradé. Faites glisser le centre pour déplacer le dégradé et la poignée jaune pour le faire pivoter et le redimensionner. Double-cliquez pour réinitialiser. ¦ Klicken Sie auf eine Form mit Verlaufsfüllung. Ziehen Sie die Mitte, um den Verlauf zu verschieben, und den gelben Griff, um ihn zu drehen und zu skalieren. Doppelklick setzt zurück. ¦ Clique em uma forma com gradiente. Arraste o centro para mover o gradiente e a alça amarela para girá-lo e redimensioná-lo. Clique duas vezes para redefinir. ¦ グラデーション塗りのシェイプをクリックします。中心をドラッグで移動、黄色のハンドルで回転とサイズ変更。ダブルクリックでリセット。 ¦ 单击渐变填充的形状。拖动中心移动渐变，拖动黄色手柄旋转和缩放。双击重置。
+Polygon Lasso ¦ Lazo poligonal ¦ Lasso polygonal ¦ Polygon-Lasso ¦ Laço poligonal ¦ 多角形なげなわ ¦ 多边形套索
+Polygon Lasso: click the corners, then click the first point, double-click or press Enter. Shift adds to the selection. ¦ Lazo poligonal: haz clic en las esquinas y luego en el primer punto, haz doble clic o pulsa Intro. Mayús añade a la selección. ¦ Lasso polygonal : cliquez sur les angles, puis sur le premier point, double-cliquez ou appuyez sur Entrée. Maj ajoute à la sélection. ¦ Polygon-Lasso: Klicken Sie auf die Ecken, dann auf den ersten Punkt, doppelklicken oder Eingabe drücken. Umschalt erweitert die Auswahl. ¦ Laço poligonal: clique nos cantos e depois no primeiro ponto, clique duas vezes ou pressione Enter. Shift adiciona à seleção. ¦ 多角形なげなわ: 角をクリックし、最初の点をクリック、ダブルクリック、または Enter で確定。Shift で選択に追加。 ¦ 多边形套索：单击各个角，再单击第一个点、双击或按 Enter。Shift 添加到所选内容。
+
 # Eases: family names, then the endings.
 @ease Ease ¦ Suavizado ¦ Accélération ¦ Beschleunigung ¦ Atenuação ¦ イージング ¦ 缓动
 @ease Sine ¦ Seno ¦ Sinus ¦ Sinus ¦ Seno ¦ サイン ¦ 正弦

@@ -19,10 +19,12 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
 - Every menu item is a command. You can change any shortcut in **Edit › Keyboard Shortcuts**.
 
 **Tools**
-- Selection (move, or bend raw edges to reshape them), Subselection (points and handles on every contour, holes included; double-click the outline to add a point), Lasso and Free Transform.
-- Drawing: Pen, Pencil and Line, plus Classic, Fluid and Paint brushes. The brushes are pressure-sensitive with a pen tablet such as XP-Pen or Wacom.
+- Selection (move, or bend raw edges to reshape them), Subselection (points and handles on every contour, holes included; double-click the outline to add a point), Lasso and Polygon Lasso, Free Transform, and Gradient Transform (F) to move, rotate and resize a gradient fill.
+- Drawing: Pen, Pencil and Line, plus Classic, Fluid and Paint brushes. The brushes are pressure-sensitive with a pen tablet such as XP-Pen or Wacom. Brush modes: Paint Normal, Fills, Behind, Selection and Inside. Pencil modes: Straighten, Smooth and Ink.
 - Shapes: Rectangle and Oval primitives, and PolyStar.
-- Paint Bucket with gap closing, Ink Bottle, Eyedropper, Eraser and Text.
+- Paint Bucket with gap closing, Ink Bottle, Eyedropper, and Text with letter spacing.
+- Eraser modes: Erase Normal, Fills, Lines, Selected Fills and Inside, the Faucet (removes a whole fill or outline with one click), and Erase Objects.
+- Strokes have caps (none, round, square), joins (round, bevel, miter) and a miter limit.
 - Bone (IK), Asset Warp, Hand, Zoom, Rotate View and Camera.
 - Merge Drawing and Object Drawing modes (switch with J).
 - **Modify › Combine Objects** (Boolean operations, computed with Paper.js) on two or more filled shapes on one layer:
@@ -34,6 +36,8 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
   - **Smooth** and **Straighten**.
   - **Convert Lines to Fills** turns a stroke into a filled shape; a shape with a fill becomes its fill plus the stroke shape on top.
   - **Expand Fill** grows or insets a filled shape by a distance.
+
+See [docs/ANIMATE_COMPARISON.md](docs/ANIMATE_COMPARISON.md) for a chapter-by-chapter comparison with Adobe Animate.
 
 **Languages**
 - Window › Language: English, Español, Français, Deutsch, Português (Brasil), 日本語 and 简体中文. The menus, commands, tool names, panel tabs and panel controls, dialogs and the shortcut editor switch at once, without restarting. Longer help text and messages are still in English.
@@ -121,6 +125,7 @@ npm run desktop     # build and launch the desktop app
 npm run dev         # or run it in a browser at http://localhost:5173
 npm test            # unit tests
 npm run acceptance  # end-to-end acceptance shot in Chromium (needs Playwright)
+npm run tool-audit  # uses every tool like a person would and compares it with Animate
 ```
 
 The acceptance run drives the real UI from start to finish:
@@ -154,7 +159,7 @@ The simplest way to get a Windows installer is GitHub Actions:
 1. Open **Actions → Desktop builds → Run workflow**.
 2. When it finishes, download the `CelLoop-Windows` artifact.
 
-Pushing a tag such as `v0.7.0` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
+Pushing a tag such as `v0.7.1` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
 
 ## Project layout
 
@@ -185,6 +190,7 @@ Pushing a tag such as `v0.7.0` also publishes a GitHub Release with the installe
 | `src/storage.ts`, `src/zip.ts` | Project packages, folders and crash recovery. |
 | `electron/` | Desktop shell: window, native dialogs, recovery file, file associations, safe preload bridge. |
 | `scripts/acceptance.cjs`, `scripts/createjs-*.cjs` | End-to-end acceptance shot; CreateJS publish checks and their test document. |
+| `scripts/tool-audit.cjs`, `docs/ANIMATE_COMPARISON.md` | Tool-by-tool check against the Animate reference, and the comparison it feeds. |
 
 ## How the parts fit together
 

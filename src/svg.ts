@@ -6,7 +6,7 @@
 import { compositeOp, type Filter } from './effects';
 import { cameraMatrix, elementMatrix, findLayer, instanceElapsed, layerMatrix, layerVisible, resolveLayer, symbolFrame } from './evaluate';
 import { boundsOfPoints, invert, mul, type Mat, type Point, type Rect } from './geometry';
-import { findItem, findSymbol, isShape, type BitmapEl, type Doc, type Element, type Fill, type InstanceEl, type Layer, type ShapeEl, type TextEl, type Timeline } from './model';
+import { findItem, findSymbol, gradientFrame, isShape, type BitmapEl, type Doc, type Element, type Fill, type InstanceEl, type Layer, type ShapeEl, type TextEl, type Timeline } from './model';
 import { buildShape, isFilledStroke, outlinePoints, PathData } from './shapes';
 import { meshGrid } from './render';
 
@@ -34,13 +34,10 @@ class Writer {
     if (!fill) return 'none';
     if (typeof fill === 'string') return fill;
     const id = this.id('g');
-    const cx = b.x + b.w / 2;
-    const cy = b.y + b.h / 2;
+    const { cx, cy, r, a } = gradientFrame(fill, b);
     const stops = fill.stops.map((s) => `<stop offset="${n(Math.min(1, Math.max(0, s.offset)))}" stop-color="${esc(s.color)}"/>`).join('');
-    if (fill.type === 'radial') this.defs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${n(cx)}" cy="${n(cy)}" r="${n(Math.max(b.w, b.h) / 2 || 1)}">${stops}</radialGradient>`);
+    if (fill.type === 'radial') this.defs.push(`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}">${stops}</radialGradient>`);
     else {
-      const a = (fill.angle * Math.PI) / 180;
-      const r = (Math.abs(Math.cos(a)) * b.w + Math.abs(Math.sin(a)) * b.h) / 2;
       this.defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${n(cx - Math.cos(a) * r)}" y1="${n(cy - Math.sin(a) * r)}" x2="${n(cx + Math.cos(a) * r)}" y2="${n(cy + Math.sin(a) * r)}">${stops}</linearGradient>`);
     }
     return `url(#${id})`;
@@ -61,7 +58,7 @@ class Writer {
       let stroke = '';
       if (w > 0) {
         const dash = s.style.dash === 'dashed' ? ` stroke-dasharray="${n(Math.max(1, w) * 3)} ${n(Math.max(1, w) * 2)}"` : s.style.dash === 'dotted' ? ` stroke-dasharray="0.01 ${n(Math.max(1, w) * 2)}"` : '';
-        stroke = ` stroke="${esc(s.style.stroke)}" stroke-width="${n(w)}" stroke-linecap="round" stroke-linejoin="round"${dash}`;
+        stroke = ` stroke="${esc(s.style.stroke)}" stroke-width="${n(w)}" stroke-linecap="${s.style.cap ?? 'round'}" stroke-linejoin="${s.style.join ?? 'round'}"${s.style.join === 'miter' ? ` stroke-miterlimit="${n(s.style.miter ?? 3)}"` : ''}${dash}`;
       }
       body = `<path d="${path}" fill="${fill}"${stroke}/>`;
       if (w > 0 && s.style.dash === 'rough')
@@ -87,7 +84,7 @@ class Writer {
 
   text(t: TextEl): string {
     const anchor = t.align === 'center' ? 'middle' : t.align === 'right' ? 'end' : 'start';
-    const font = `font-family="${esc(t.font)}, sans-serif" font-size="${n(t.size)}"${t.bold ? ' font-weight="bold"' : ''}${t.italic ? ' font-style="italic"' : ''}`;
+    const font = `font-family="${esc(t.font)}, sans-serif" font-size="${n(t.size)}"${t.bold ? ' font-weight="bold"' : ''}${t.italic ? ' font-style="italic"' : ''}${t.tracking ? ` letter-spacing="${n(t.tracking)}"` : ''}`;
     const lines = t.text.split('\n').map((line, i) => {
       const y = t.y + i * t.size * t.lineHeight + (t.size * (t.lineHeight - 1)) / 2;
       return `<text x="${n(t.x)}" y="${n(y)}" dominant-baseline="text-before-edge" text-anchor="${anchor}" fill="${esc(t.color)}" ${font} xml:space="preserve">${esc(line)}</text>`;

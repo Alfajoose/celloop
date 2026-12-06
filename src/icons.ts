@@ -5,6 +5,7 @@ const PATHS: Record<string, string> = {
   subselect: '<path d="M5 3l14 8-6 1.5L10 19z" fill="currentColor" fill-opacity=".25"/><rect x="16" y="16" width="5" height="5"/>',
   lasso: '<ellipse cx="13" cy="9" rx="8" ry="5"/><path d="M7 12c-2 2-1 4 1 4s2 3 0 5"/>',
   transform: '<rect x="5" y="5" width="14" height="14" rx="1"/><path d="M3 3h3v3H3zM18 3h3v3h-3zM3 18h3v3H3zM18 18h3v3h-3z"/>',
+  gradient: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 14l10-10M4 20L20 4M10 20l10-10" opacity=".5"/><circle cx="12" cy="12" r="2"/>',
   pen: '<path d="M12 3l6 9-6 9-6-9z"/><circle cx="12" cy="12" r="1.6"/><path d="M12 3v7"/>',
   pencil: '<path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/>',
   brush: '<path d="M4 20c3 0 5-1.5 5-4 0-1.7 1.3-3 3-3"/><path d="M12 13l8-9"/><path d="M10.5 11.5l2 2"/>',

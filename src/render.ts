@@ -28,6 +28,7 @@ import {
   type ShapeEl,
   type TextEl,
   type Timeline,
+  gradientFrame,
 } from './model';
 import { buildShape, isFilledStroke, outlinePoints } from './shapes';
 
@@ -93,7 +94,7 @@ function offscreen(
 // ---------------------------------------------------------------------------
 // Paints
 
-function localBounds(s: ShapeEl): Rect {
+export function localBounds(s: ShapeEl): Rect {
   return boundsOfPoints(outlinePoints(s)) ?? { x: 0, y: 0, w: 1, h: 1 };
 }
 
@@ -101,13 +102,10 @@ function paint(ctx: CanvasRenderingContext2D, fill: Fill, bounds: Rect): string 
   if (!fill) return 'transparent';
   if (typeof fill === 'string') return fill;
   let g: CanvasGradient;
-  const cx = bounds.x + bounds.w / 2;
-  const cy = bounds.y + bounds.h / 2;
+  const { cx, cy, r, a } = gradientFrame(fill, bounds);
   if (fill.type === 'radial') {
-    g = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(bounds.w, bounds.h) / 2 || 1);
+    g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
   } else {
-    const a = (fill.angle * Math.PI) / 180;
-    const r = (Math.abs(Math.cos(a)) * bounds.w + Math.abs(Math.sin(a)) * bounds.h) / 2;
     g = ctx.createLinearGradient(cx - Math.cos(a) * r, cy - Math.sin(a) * r, cx + Math.cos(a) * r, cy + Math.sin(a) * r);
   }
   for (const s of fill.stops) g.addColorStop(Math.min(1, Math.max(0, s.offset)), s.color);
@@ -158,8 +156,9 @@ function drawShape(ctx: CanvasRenderingContext2D, s: ShapeEl, outline?: string):
       ctx.fill(path, 'nonzero');
     }
     if (s.style.strokeWidth > 0) {
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
+      ctx.lineCap = s.style.cap ?? 'round';
+      ctx.lineJoin = s.style.join ?? 'round';
+      ctx.miterLimit = s.style.miter ?? 3;
       ctx.lineWidth = s.style.strokeWidth;
       ctx.strokeStyle = s.style.stroke;
       applyDash(ctx, s);
@@ -185,6 +184,7 @@ function textFont(t: TextEl): string {
 export function textMetrics(t: TextEl): Rect {
   const ctx = scratchCtx();
   ctx.font = textFont(t);
+  ctx.letterSpacing = `${t.tracking ?? 0}px`;
   const lines = t.text.split('\n');
   const w = Math.max(4, ...lines.map((l) => ctx.measureText(l).width));
   const h = lines.length * t.size * t.lineHeight;
@@ -196,6 +196,7 @@ function drawText(ctx: CanvasRenderingContext2D, t: TextEl, outline?: string): v
   ctx.font = textFont(t);
   ctx.textBaseline = 'top';
   ctx.textAlign = t.align;
+  ctx.letterSpacing = `${t.tracking ?? 0}px`;
   const lines = t.text.split('\n');
   lines.forEach((line, i) => {
     const y = t.y + i * t.size * t.lineHeight + (t.size * (t.lineHeight - 1)) / 2;

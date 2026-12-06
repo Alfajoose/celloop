@@ -615,6 +615,7 @@ export class Stage implements StageApi {
       font: `${el?.italic ?? o.italic ? 'italic ' : ''}${el?.bold ?? o.bold ? 'bold ' : ''}${size}px ${JSON.stringify(el?.font ?? o.font)}, sans-serif`,
       color: el?.color ?? o.textColor,
       lineHeight: String(el?.lineHeight ?? 1.2),
+      letterSpacing: `${(el?.tracking ?? o.tracking) * k}px`,
       textAlign: el?.align ?? o.align,
     });
     this.wrap.append(ta);
@@ -654,7 +655,7 @@ export class Stage implements StageApi {
           const kf = app.editTarget(layer);
           if (!kf) return;
           const q = apply(invert(lm), at.x, at.y);
-          kf.elements.push({ id, kind: 'text', x: q.x, y: q.y, text, font: o.font, size: o.fontSize, color: o.textColor, bold: o.bold, italic: o.italic, align: o.align, lineHeight: 1.2, object: true });
+          kf.elements.push({ id, kind: 'text', x: q.x, y: q.y, text, font: o.font, size: o.fontSize, color: o.textColor, bold: o.bold, italic: o.italic, align: o.align, lineHeight: 1.2, ...(o.tracking ? { tracking: o.tracking } : {}), object: true });
         });
         app.selection = [{ layerId: layer.id, id }];
         app.emit('ui');

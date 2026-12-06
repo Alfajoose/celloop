@@ -273,8 +273,14 @@ async function main() {
     await drag([[280, 180], [420, 180], [420, 320], [280, 320], [280, 180]]);
     sel = await ed(() => globalThis.celloop_editor.app.selection.length);
     check('Lasso (L)', sel >= 1, `lasso selects the enclosed shape (${sel} selected)`);
-    const lassoModes = await ed(() => Object.keys(globalThis.celloop_editor.app.opts).filter((k) => /lasso|polygon|wand/i.test(k)));
-    check('Lasso (L)', lassoModes.length > 0, `Polygon / Magic Wand variants (options: ${lassoModes.join(', ') || 'none'})`);
+    await key('Escape');
+    await ed(() => ((globalThis.celloop_editor.app.opts.lassoMode = 'polygon'), globalThis.celloop_editor.app.deselect()));
+    for (const q of [[480, 180], [620, 180], [620, 320]]) await click(...q);
+    await click(480, 320);
+    await key('Enter');
+    sel = await ed(() => globalThis.celloop_editor.app.selection.length);
+    check('Lasso (L)', sel === 1, `Polygon Lasso: clicked corners select the second shape (${sel} selected)`);
+    await ed(() => (globalThis.celloop_editor.app.opts.lassoMode = 'freehand'));
 
     // Fills, ink, eyedropper, eraser
     console.log('Paint tools');
@@ -395,12 +401,37 @@ async function main() {
     await key('Escape');
     e = await els();
     check('Text (T)', e.some((x) => x.kind === 'text' && /Hello/.test(x.text)), `click and type creates text (${e.map((x) => x.kind)})`);
-    check('Text (T)', e.some((x) => x.kind === 'text' && ('tracking' in x || 'letterSpacing' in x)), 'letter spacing (tracking) setting');
+    const w0 = await ed(() => { const a = globalThis.celloop_editor.app; a.selectAll(); return a.selectionBounds().w; });
+    await ed(() => globalThis.celloop_editor.app.editSelection('Track', (x) => (x.tracking = 10)));
+    const w1 = await ed(() => globalThis.celloop_editor.app.selectionBounds().w);
+    check('Text (T)', w1 > w0 + 30, `letter spacing widens the text (${Math.round(w0)} → ${Math.round(w1)} px)`);
 
     // Gradient transform
-    const gt = await ed(() => Object.keys(globalThis.celloop_editor.commands.list ? {} : {}).length);
-    const hasGT = await ed(() => /gradient/i.test(document.querySelector('.tools')?.innerHTML ?? '') || [...document.querySelectorAll('[title]')].some((n) => /Gradient Transform/i.test(n.getAttribute('title'))));
-    check('Gradient Transform (F)', hasGT, 'Gradient Transform tool');
+    await fresh();
+    await ed(() => Object.assign(globalThis.celloop_editor.app.opts, { fillColor: { type: 'linear', angle: 0, stops: [{ offset: 0, color: '#ff0000' }, { offset: 1, color: '#0000ff' }] }, strokeWidth: 0 }));
+    await key('r');
+    await drag([[300, 200], [500, 300]]);
+    const g0 = await pixel(310, 250);
+    await key('f');
+    await click(400, 250);
+    await drag([[500, 250], [300, 250]]);
+    const g1 = await pixel(310, 250);
+    check('Gradient Transform (F)', g0[0] > 200 && g1[2] > 200, `dragging the end handle reverses the gradient (left edge ${g0} → ${g1})`);
+    await drag([[400, 250], [450, 280]]);
+    e = await els();
+    check('Gradient Transform (F)', Math.abs(e[0].style.fill.cx - 450) < 2 && Math.abs(e[0].x - 300) < 1, 'dragging the centre moves the gradient, not the shape');
+    await undo();
+    await undo();
+    check('Gradient Transform (F)', (await els())[0].style.fill.cx === undefined, 'Undo restores the gradient');
+
+    // Caps and joins
+    await fresh();
+    await ed(() => Object.assign(globalThis.celloop_editor.app.opts, { strokeWidth: 30, strokeColor: '#000000', cap: 'butt' }));
+    await key('n');
+    await drag([[300, 400], [500, 400]]);
+    const capPx = await pixel(292, 400);
+    check('Stroke caps', !isBlack(capPx), `cap "None" ends the line at its end point (pixel past the end ${capPx})`);
+    await ed(() => Object.assign(globalThis.celloop_editor.app.opts, { strokeWidth: 3, cap: 'round' }));
 
     // Timeline
     console.log('Timeline');

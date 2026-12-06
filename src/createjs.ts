@@ -44,6 +44,7 @@ import {
   type SymbolItem,
   type Timeline,
   type Tween,
+  gradientFrame,
 } from './model';
 import { elementBounds, meshGrid, timelineBounds } from './render';
 import { buildShape, isFilledStroke, outlinePoints, type PathSink } from './shapes';
@@ -168,16 +169,12 @@ export function shapeGraphics(s: ShapeEl): string {
   if (typeof fill === 'string') g.add(`.f(${js(fill)})`);
   else if (fill) {
     const b = localBounds(s);
-    const cx = b.x + b.w / 2;
-    const cy = b.y + b.h / 2;
+    const { cx, cy, r, a } = gradientFrame(fill, b);
     const colors = js(fill.stops.map((st) => st.color));
     const ratios = `[${fill.stops.map((st) => num(Math.min(1, Math.max(0, st.offset)), 4)).join(',')}]`;
     if (fill.type === 'radial') {
-      const r = Math.max(b.w, b.h) / 2 || 1;
       g.add(`.rf(${colors},${ratios},${num(cx)},${num(cy)},0,${num(cx)},${num(cy)},${num(r)})`);
     } else {
-      const a = (fill.angle * Math.PI) / 180;
-      const r = (Math.abs(Math.cos(a)) * b.w + Math.abs(Math.sin(a)) * b.h) / 2;
       g.add(`.lf(${colors},${ratios},${num(cx - Math.cos(a) * r)},${num(cy - Math.sin(a) * r)},${num(cx + Math.cos(a) * r)},${num(cy + Math.sin(a) * r)})`);
     }
   }
@@ -188,7 +185,7 @@ export function shapeGraphics(s: ShapeEl): string {
     else if (s.style.dash === 'dotted') g.add(`.sd([0.01,${num(k * 2)}],0)`);
   };
   if (w > 0) {
-    g.add(`.s(${js(s.style.stroke)}).ss(${num(w)},"round","round")`);
+    g.add(`.s(${js(s.style.stroke)}).ss(${num(w)},${js(s.style.cap ?? 'round')},${js(s.style.join ?? 'round')}${s.style.join === 'miter' ? `,${num(s.style.miter ?? 3)}` : ''})`);
     dash(w);
   }
   buildShape(g, s);
@@ -900,6 +897,7 @@ class Translator {
       case 'group':
         return wrap(`cl.group([${el.children.filter((c) => c.kind !== 'erase').map((c) => this.staticElement(c, where, depth + 1)).join(', ')}])`, elementProps(ID, el.tf));
       case 'text': {
+        if (el.tracking) this.report.add('Letter spacing is not kept by CreateJS text', where);
         const dy = (el.size * (el.lineHeight - 1)) / 2;
         const font = `${el.italic ? 'italic ' : ''}${el.bold ? 'bold ' : ''}${el.size}px ${JSON.stringify(el.font)}, sans-serif`;
         return wrap(`cl.text(${js(el.text)}, ${js(font)}, ${js(el.color)}, ${num(el.size * el.lineHeight)}, ${js(el.align)})`, elementProps(ID, el.tf, el.x, el.y + dy));

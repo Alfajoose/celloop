@@ -40,6 +40,7 @@ const TOOL_TITLES: Record<ToolId, string> = {
   bucket: 'Paint Bucket',
   ink: 'Ink Bottle',
   eyedropper: 'Eyedropper',
+  gradient: 'Gradient Transform',
   eraser: 'Eraser',
   text: 'Text',
   bone: 'Bone',
