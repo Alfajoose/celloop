@@ -481,7 +481,40 @@ async function main() {
     const alpha = await exportWith('webm', 'doc', true);
     if (alpha) check(alpha.info.transparent && alpha.info.cornerAlpha !== null && alpha.info.cornerAlpha <= 8 && alpha.info.frames === total, `${alpha.name}: transparent ${alpha.info.videoCodec} WebM, ${alpha.info.frames} frames, background alpha ${alpha.info.cornerAlpha}`);
 
-    console.log('15. Test Movie');
+    console.log('15. Export ProRes 4444 with FFmpeg');
+    await ed(() => globalThis.celloop_editor.commands.run('file.exportFFmpeg'));
+    await page.waitForSelector('dialog.form-dialog');
+    const ffSel = page.locator('dialog.form-dialog select');
+    await ffSel.nth(0).selectOption('prores4444');
+    await ffSel.nth(2).selectOption('doc');
+    await page.locator('dialog.form-dialog input[type=checkbox]').nth(0).setChecked(true);
+    await page.locator('dialog.form-dialog input[type=checkbox]').nth(1).setChecked(true);
+    const ffT0 = Date.now();
+    const [ffDl] = await Promise.all([page.waitForEvent('download', { timeout: 180000 }), page.locator('dialog.form-dialog button', { hasText: 'Export' }).click()]);
+    const ffPath = path.join(OUT, `ffmpeg-${ffDl.suggestedFilename()}`);
+    await ffDl.saveAs(ffPath);
+    const ffSecs = (Date.now() - ffT0) / 1000;
+    const ff = await ed(async (bytes) => {
+      const e = globalThis.celloop_editor;
+      const doc = e.app.doc;
+      const mf = e.movieFrames(doc);
+      const k = Math.floor(mf.length / 2);
+      const back = await e.ffmpegFrame(new Uint8Array(bytes), 'mov', k);
+      const img = await createImageBitmap(new Blob([back.png], { type: 'image/png' }));
+      const c = new OffscreenCanvas(img.width, img.height);
+      const x = c.getContext('2d');
+      x.drawImage(img, 0, 0);
+      const a = x.getImageData(0, 0, img.width, img.height).data;
+      const ref = await e.framePixels(doc, mf[k], true);
+      let ok = 0;
+      for (let p = 0; p < a.length; p += 4) if (Math.max(...[0, 1, 2, 3].map((q) => Math.abs(a[p + q] - ref.data[p + q]))) <= 24) ok++;
+      return { info: back.info, w: img.width, h: img.height, corner: a[3], within: ok / (a.length / 4), frames: (back.info.match(/Duration: (\d+):(\d+):([\d.]+)/) || []).slice(1).map(Number) };
+    }, [...fs.readFileSync(ffPath)]);
+    check(/prores \(4444\)/.test(ff.info) && /yuva444/.test(ff.info) && ff.corner === 0, `${ffDl.suggestedFilename()}: ProRes 4444 with alpha (background alpha ${ff.corner}), ${ff.w}×${ff.h}, made in ${ffSecs.toFixed(1)} s`);
+    check(/Audio: pcm_s16le/.test(ff.info), 'FFmpeg MOV carries the soundtrack as PCM');
+    check(ff.within >= 0.98, `decoded ProRes frame matches the editor (${(ff.within * 100).toFixed(2)}% of pixels within 24/255)`);
+
+    console.log('16. Test Movie');
     await page.keyboard.press('Control+Enter');
     await page.waitForTimeout(500);
     check(await page.locator('.test-movie canvas').isVisible(), 'Test Movie window open');

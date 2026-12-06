@@ -2,6 +2,7 @@
 // deterministic, so jumping straight from frame 200 to 48 gives the same
 // picture as playing up to it, and export matches the editor.
 
+import { namedEase } from './eases';
 import { lerpFilters } from './effects';
 import { cubicBezierEase, decompose, invert, mul, quadPoint, resample, rotate, scale, skew, translate, type Mat, type Point } from './geometry';
 import {
@@ -83,6 +84,8 @@ export function easeValue(t: Tween, p: number): number {
       return p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
     case 'custom':
       return cubicBezierEase(t.curve[0], t.curve[1], t.curve[2], t.curve[3], p);
+    default:
+      return namedEase(t.ease, p);
   }
 }
 

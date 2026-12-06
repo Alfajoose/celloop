@@ -1,6 +1,6 @@
 // CelLoop desktop shell (Electron main process): window, file dialogs,
 // project packages and folders, crash-recovery file and file associations.
-const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, protocol } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
@@ -10,6 +10,26 @@ const PROJECT_FILTERS = [
   { name: 'CelLoop animation', extensions: ['celloop'] },
   { name: 'JSON', extensions: ['json'] },
 ];
+
+// The editor is served from app://celloop/ rather than file://, so workers,
+// WebAssembly (the FFmpeg exporter) and fetch behave as on a web server.
+protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } }]);
+const DIST = path.join(__dirname, '..', 'dist');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.wav': 'audio/wav' };
+
+function serveApp() {
+  protocol.handle('app', async (req) => {
+    const u = new URL(req.url);
+    const file = path.normalize(path.join(DIST, decodeURIComponent(u.pathname)));
+    if (u.host !== 'celloop' || (file !== DIST && !file.startsWith(DIST + path.sep))) return new Response('Not found', { status: 404 });
+    try {
+      const body = await fs.readFile(file);
+      return new Response(body, { headers: { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' } });
+    } catch {
+      return new Response('Not found', { status: 404 });
+    }
+  });
+}
 
 let mainWindow = null;
 let allowClose = false;
@@ -43,7 +63,7 @@ function createWindow() {
   });
 
   if (devServer) win.loadURL(devServer);
-  else win.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
+  else win.loadURL('app://celloop/index.html');
 
   // Never navigate away or open new windows from the editor.
   win.webContents.on('will-navigate', (e) => e.preventDefault());
@@ -235,6 +255,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     // The editor renders its own menu bar. Keep a minimal native menu on macOS only.
     Menu.setApplicationMenu(isMac ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null);
+    serveApp();
     mainWindow = createWindow();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();

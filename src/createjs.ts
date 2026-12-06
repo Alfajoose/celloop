@@ -11,6 +11,7 @@
 // paths, skew tweens, camera moves, parented layers) is baked frame by frame
 // instead of drifting.
 
+import { namedEase } from './eases';
 import { compositeOp, filterCSS } from './effects';
 import createjsSource from 'createjs/builds/1.0.0/createjs.min.js?raw';
 import {
@@ -1136,6 +1137,8 @@ function easeSource(t: Tween): string {
       return ',cjs.Ease.quadInOut';
     case 'custom':
       return `,cl.bezier(${t.curve.map((v) => num(v, 4)).join(',')})`;
+    default:
+      return `,cl.ease(${JSON.stringify(t.ease)})`;
   }
 }
 
@@ -1258,6 +1261,8 @@ const RUNTIME = String.raw`var cl = window.cl = {
 		};
 		return o;
 	},
+	/** Named eases (power, sine, expo, circ, back, elastic, bounce): the editor's own formulas. */
+	ease: function(name) { var f = ${namedEase.toString()}; return function(p) { return f(name, p); }; },
 	/** Custom easing curve from the Motion Editor (cubic Bézier, like CSS). */
 	bezier: function(x1, y1, x2, y2) {
 		return function(p) {

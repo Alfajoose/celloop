@@ -9,6 +9,7 @@
 //
 // Frames are 0-based internally and shown 1-based in the UI.
 
+import { isNamedEase, type NamedEase } from './eases';
 import { normBlend, normFilters, type BlendMode, type Filter } from './effects';
 
 // ---------------------------------------------------------------------------
@@ -209,7 +210,8 @@ export const isShape = (e: Element): e is ShapeEl =>
 // ---------------------------------------------------------------------------
 // Timelines
 
-export type Ease = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'custom';
+/** The first four are the classic eases; named eases are GSAP-style (see eases.ts). */
+export type Ease = 'linear' | 'easeIn' | 'easeOut' | 'easeInOut' | 'custom' | NamedEase;
 
 export interface Tween {
   type: 'classic' | 'shape' | 'motion';
@@ -586,6 +588,7 @@ export function contentLength(tl: Timeline): number {
 // Loading & migration
 
 const EASES: Ease[] = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'custom'];
+const isEase = (v: unknown): v is Ease => EASES.includes(v as Ease) || isNamedEase(v);
 const LAYER_TYPES: LayerType[] = ['normal', 'folder', 'mask', 'guide', 'audio', 'camera'];
 
 type Raw = Record<string, unknown>;
@@ -681,12 +684,12 @@ function normElement(raw: unknown): Element | null {
 function normTween(t: unknown): Tween | null {
   if (!t) return null;
   // v1: tween was just an ease name.
-  if (typeof t === 'string') return EASES.includes(t as Ease) ? defaultTween('classic', t as Ease) : null;
+  if (typeof t === 'string') return isEase(t) ? defaultTween('classic', t) : null;
   if (!isObj(t)) return null;
   const base = defaultTween();
   return {
     type: ['classic', 'shape', 'motion'].includes(t.type as string) ? (t.type as Tween['type']) : 'classic',
-    ease: EASES.includes(t.ease as Ease) ? (t.ease as Ease) : 'linear',
+    ease: isEase(t.ease) ? t.ease : 'linear',
     curve: Array.isArray(t.curve) && t.curve.length === 4 ? (t.curve.map(Number) as Tween['curve']) : base.curve,
     spins: num(t.spins, 0, -20, 20),
     path: isObj(t.path) ? { x: num(t.path.x, 0), y: num(t.path.y, 0) } : null,

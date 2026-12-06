@@ -207,7 +207,7 @@ module.exports = function buildFixture() {
   // Layer keyframe transform tween + alpha (native).
   layers.push(
     layer('l_layerT', 'Layer motion', [
-      kf(0, [{ id: 'sq', kind: 'rect', x: 0, y: 0, w: 30, h: 30, radius: 0, style: style('#8d6e63', '#3e2723', 2) }], { transform: { x: 40, y: 400, rotation: 0, scale: 1, alpha: 1, px: 15, py: 15 }, tween: tw('classic', 'easeIn') }),
+      kf(0, [{ id: 'sq', kind: 'rect', x: 0, y: 0, w: 30, h: 30, radius: 0, style: style('#8d6e63', '#3e2723', 2) }], { transform: { x: 40, y: 400, rotation: 0, scale: 1, alpha: 1, px: 15, py: 15 }, tween: tw('classic', 'back.out') }),
       kf(12, [{ id: 'sq', kind: 'rect', x: 0, y: 0, w: 30, h: 30, radius: 0, style: style('#8d6e63', '#3e2723', 2) }], { transform: { x: 200, y: 400, rotation: 90, scale: 1.5, alpha: 0.4, px: 15, py: 15 } }),
     ]),
   );

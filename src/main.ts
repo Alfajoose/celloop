@@ -3,7 +3,8 @@
 // exporting, Test Movie and the desktop shell.
 
 import './style.css';
-import { effectsPanel } from './effectsPanel';
+import { EffectsPanel } from './react/EffectsPanel';
+import { reactPanel } from './react/host';
 import { initTheme, setTheme, theme } from './theme';
 import { App, type ToolId } from './app';
 import { ASSETS } from './assets';
@@ -55,7 +56,7 @@ for (const p of [
   swatchesPanel(app),
   alignPanel(app),
   transformPanel(app),
-  effectsPanel(app),
+  reactPanel('effects', 'Effects', 'effects', EffectsPanel, { app }),
   infoPanel(app, stage),
   framePickerPanel(app, svc),
   motionEditorPanel(app),
@@ -288,6 +289,41 @@ async function exportMovie(): Promise<void> {
   }, true);
 }
 
+const FF_PREFS = 'celloop.ffmpegExport.v1';
+
+/** Formats made with FFmpeg (ProRes, AVI, palette GIF). It loads only when used. */
+async function exportFFmpeg(): Promise<void> {
+  const doc = app.doc;
+  const { FF_FORMATS, ffmpegExport } = await import('./ffmpegExport');
+  const total = movieFrames(doc).length;
+  let prefs: Record<string, string | number | boolean> = {};
+  try {
+    prefs = JSON.parse(localStorage.getItem(FF_PREFS) ?? '{}');
+  } catch {
+    // ignore
+  }
+  const sizes: [string, string][] = [['doc', `Stage size (${doc.width}×${doc.height})`], ['720', '720p'], ['1080', '1080p (Full HD)'], ['2160', '2160p (4K)']];
+  const v = await showForm('Export with FFmpeg', [
+    { key: 'format', label: 'Format', type: 'select', value: String(prefs.format ?? 'prores4444'), options: FF_FORMATS.map((f): [string, string] => [f.id, f.label]) },
+    { key: 'scene', label: 'Scenes', type: 'select', value: 'all', options: sceneOptions() },
+    { key: 'size', label: 'Resolution', type: 'select', value: String(prefs.size ?? 'doc'), options: sizes },
+    { key: 'transparent', label: 'Transparent background (ProRes 4444, GIF)', type: 'checkbox', value: prefs.transparent === true },
+    { key: 'from', label: 'From frame', type: 'number', value: 1, min: 1, max: total },
+    { key: 'to', label: 'To frame', type: 'number', value: total, min: 1, max: total },
+    { key: 'audio', label: 'Include sound (uncompressed PCM)', type: 'checkbox', value: prefs.audio !== false },
+  ], 'Export', `FFmpeg runs inside CelLoop, offline. It is slower than Export Video, so use it for the formats that one can't make: ProRes for video editing software (4444 keeps transparency), AVI, and GIFs with an optimised palette. ${total} frames at ${doc.fps} fps.`);
+  if (!v) return;
+  localStorage.setItem(FF_PREFS, JSON.stringify({ format: v.format, size: v.size, transparent: v.transparent, audio: v.audio }));
+  const from = Math.min(Number(v.from), Number(v.to)) - 1;
+  const to = Math.max(Number(v.from), Number(v.to)) - 1;
+  const t0 = performance.now();
+  await withProgress('Export with FFmpeg', async (p, signal) => {
+    const res = await ffmpegExport(doc, { format: v.format as never, size: v.size === 'doc' ? 'doc' : Number(v.size), scene: sceneArg(v.scene), start: from, end: to, transparent: !!v.transparent, audio: !!v.audio }, p, signal);
+    app.log(`FFmpeg: ${res.frames} frames as ${String(v.format)}, ${(res.data.length / 1e6).toFixed(1)} MB in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    return saveBytes(res.data, `${safeName(doc.name)}.${res.ext}`, res.ext.toUpperCase(), [res.ext], res.mime);
+  }, true);
+}
+
 /** Fallback for systems without WebCodecs: real-time recording. */
 async function exportMovieRealtime(): Promise<void> {
   const formats = videoFormats();
@@ -453,6 +489,7 @@ commands.register([
   { id: 'file.exportSvg', label: 'Export SVG…', category: 'File', run: () => void exportSvg() },
   { id: 'file.exportGif', label: 'Export Animated GIF…', category: 'File', run: () => void exportAnimatedGif() },
   { id: 'file.exportVideo', label: 'Export Video (with sound)…', category: 'File', shortcut: 'Ctrl+Alt+Shift+S', run: () => void exportMovie() },
+  { id: 'file.exportFFmpeg', label: 'Export with FFmpeg (ProRes, AVI, GIF)…', category: 'File', run: () => void exportFFmpeg() },
   { id: 'file.exportSheet', label: 'Export Sprite Sheet…', category: 'File', run: () => void exportSheet() },
   { id: 'file.publish', label: 'Publish HTML5 Canvas (CelLoop player)…', category: 'File', shortcut: 'Shift+F12', run: () => void guard('Publish', async () => (await publishHTML(app.doc)) && toast('Published HTML5 Canvas page')) },
   { id: 'file.publishCreateJS', label: 'Publish HTML5 Canvas (CreateJS)…', category: 'File', shortcut: 'Ctrl+Shift+F12', run: () => void guard('Publish', publishCreateJS) },
@@ -783,7 +820,7 @@ const menus: Menu[] = [
       mi('file.revert'),
       S,
       { label: 'Import', submenu: [mi('file.importStage'), mi('file.importLibrary')] },
-      { label: 'Export', submenu: [mi('file.exportImage'), mi('file.exportSequence'), mi('file.exportSvg'), mi('file.exportGif'), mi('file.exportVideo'), mi('file.exportSheet')] },
+      { label: 'Export', submenu: [mi('file.exportImage'), mi('file.exportSequence'), mi('file.exportSvg'), mi('file.exportGif'), mi('file.exportVideo'), mi('file.exportFFmpeg'), mi('file.exportSheet')] },
       { label: 'Publish', submenu: [mi('file.publish'), mi('file.publishCreateJS')] },
       S,
       mi('file.settings'),
@@ -1291,7 +1328,7 @@ async function startup(): Promise<void> {
 void startup();
 
 // Expose for scripting, automated checks and the Commands menu.
-(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc, inspectMedia: async (d: Uint8Array) => (await import('./encode')).inspectMedia(d), createJS: async (d: Doc) => (await import('./createjs')).createJSFiles(d), importSVG: async (t: string) => (await import('./svgImport')).importSVGText(t), svg: async (d: Doc, f: number) => {
+(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc, inspectMedia: async (d: Uint8Array) => (await import('./encode')).inspectMedia(d), createJS: async (d: Doc) => (await import('./createjs')).createJSFiles(d), importSVG: async (t: string) => (await import('./svgImport')).importSVGText(t), ffmpeg: async (d: Doc, o: import('./ffmpegExport').FFSettings) => (await import('./ffmpegExport')).ffmpegExport(d, o, () => {}), ffmpegFrame: async (b: Uint8Array, ext: string, f?: number) => (await import('./ffmpegExport')).ffmpegFramePNG(b, ext, f), svg: async (d: Doc, f: number) => {
   const mf = movieFrames(d)[f];
   return (await import('./svg')).frameSVG(d, mf.tl, mf.frame);
 } };

@@ -1,6 +1,7 @@
 // Panels: Properties (Tool / Object / Frame / Doc), Color, Swatches, Align,
 // Transform, Info, History, Output and Scene.
 
+import { NAMED_EASES, namedEaseLabel } from './eases';
 import type { App, ToolId } from './app';
 import { elementMatrix, layerMatrix, resolveLayer, setMatrix } from './evaluate';
 import { apply, mul, rotate, scale, translate, unionRects, type Mat, type Point } from './geometry';
@@ -450,6 +451,7 @@ const EASES: [Ease, string][] = [
   ['easeOut', 'Ease out'],
   ['easeInOut', 'Ease in & out'],
   ['custom', 'Custom (Motion Editor)'],
+  ...NAMED_EASES.map((e): [Ease, string] => [e, namedEaseLabel(e)]),
 ];
 
 function frameProps(app: App, el: HTMLElement, svc: Services): void {

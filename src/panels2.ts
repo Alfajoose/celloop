@@ -1,9 +1,10 @@
 // Panels: Library, Assets, Frame Picker, Motion Editor and Actions.
 
+import { easeBezier, isNamedEase } from './eases';
 import { tc } from './theme';
 import type { App } from './app';
 import { addAsset, ASSETS } from './assets';
-import { resolveLayer } from './evaluate';
+import { easeValue, resolveLayer } from './evaluate';
 import { cubicBezierEase } from './geometry';
 import { icon } from './icons';
 import { computePeaks, getSound, loadImageSize, readFileAsDataUrl } from './media';
@@ -403,7 +404,9 @@ export function motionEditorPanel(app: App): PanelDef {
       return;
     }
     el.append(h('div', { class: 'tool-head' }, h('b', {}, `${tw.type[0].toUpperCase()}${tw.type.slice(1)} tween`), h('span', { class: 'muted' }, ` · frames ${kf.frame + 1}–${next.frame + 1}`)));
-    const curve = tw.ease === 'custom' ? [...tw.curve] : tw.ease === 'easeIn' ? [0.42, 0, 1, 1] : tw.ease === 'easeOut' ? [0, 0, 0.58, 1] : tw.ease === 'easeInOut' ? [0.42, 0, 0.58, 1] : [0, 0, 1, 1];
+    const curve = tw.ease === 'custom' ? [...tw.curve] : tw.ease === 'easeIn' ? [0.42, 0, 1, 1] : tw.ease === 'easeOut' ? [0, 0, 0.58, 1] : tw.ease === 'easeInOut' ? [0.42, 0, 0.58, 1] : isNamedEase(tw.ease) ? easeBezier(tw.ease) : [0, 0, 1, 1];
+    // Named eases draw their own curve until a handle is dragged (which makes the ease custom).
+    let named = isNamedEase(tw.ease);
     const W = 260;
     const H = 200;
     const pad = 30;
@@ -442,7 +445,7 @@ export function motionEditorPanel(app: App): PanelDef {
       ctx.beginPath();
       for (let i = 0; i <= 60; i++) {
         const p = i / 60;
-        const y = cubicBezierEase(curve[0], curve[1], curve[2], curve[3], p);
+        const y = named ? easeValue(tw, p) : cubicBezierEase(curve[0], curve[1], curve[2], curve[3], p);
         if (i) ctx.lineTo(toX(p), toY(y));
         else ctx.moveTo(toX(p), toY(y));
       }
@@ -484,6 +487,7 @@ export function motionEditorPanel(app: App): PanelDef {
       const p = pos(e);
       curve[dragging] = p.x;
       curve[dragging + 1] = p.y;
+      named = false;
       draw();
     });
     c.addEventListener('pointerup', () => {
