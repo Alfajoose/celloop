@@ -2,9 +2,11 @@
 // panels), registers every command with its shortcut, and connects saving,
 // exporting, Test Movie and the desktop shell.
 
+import { gpuFailed, gpuWanted, setGpuWanted } from './gpuPref';
 import './style.css';
 import { EffectsPanel } from './react/EffectsPanel';
 import { reactPanel } from './react/host';
+import { HistoryPanel, OutputPanel, ScenePanel } from './react/SmallPanels';
 import { initTheme, setTheme, theme } from './theme';
 import { App, type ToolId } from './app';
 import { ASSETS } from './assets';
@@ -20,7 +22,7 @@ import { icon } from './icons';
 import { autoLipSync } from './lipsync';
 import { MenuBar, showContextMenu, type Menu, type MenuEntry, type MenuItem } from './menubar';
 import { createDoc, findSymbol, normalizeDoc, uid, type Doc, type SymbolType } from './model';
-import { alignPanel, colorPanel, historyPanel, infoPanel, outputPanel, propertiesPanel, scenePanel, swatchesPanel, TOOL_TITLES, transformPanel, type Services } from './panels';
+import { alignPanel, colorPanel, infoPanel, propertiesPanel, swatchesPanel, TOOL_TITLES, transformPanel, type Services } from './panels';
 import { actionsPanel, assetsPanel, framePickerPanel, importFiles, libraryPanel, motionEditorPanel, pickFiles } from './panels2';
 import { sampleDoc } from './sample';
 import { progressOverlay, shortcutEditor, testMovie, toast } from './shell';
@@ -61,9 +63,9 @@ for (const p of [
   framePickerPanel(app, svc),
   motionEditorPanel(app),
   actionsPanel(app),
-  outputPanel(app),
-  historyPanel(app),
-  scenePanel(app),
+  reactPanel('output', 'Output', 'script', OutputPanel, { app }),
+  reactPanel('history', 'History', 'undo', HistoryPanel, { app }),
+  reactPanel('scene', 'Scene', 'scene', ScenePanel, { app }),
 ])
   dock.add(p);
 dock.start();
@@ -526,6 +528,7 @@ commands.register([
   // View
   { id: 'view.themeDark', label: 'Dark', category: 'View', run: () => (setTheme('dark'), app.emit('ui')), checked: () => theme() === 'dark' },
   { id: 'view.themeLight', label: 'Light', category: 'View', run: () => (setTheme('light'), app.emit('ui')), checked: () => theme() === 'light' },
+  { id: 'view.gpu', label: 'GPU Rendering for Playback (PixiJS)', category: 'View', run: () => (setGpuWanted(!gpuWanted()), toast(gpuWanted() ? (gpuFailed() ? 'GPU rendering is not available on this system (no WebGL); Canvas 2D is used' : 'Playback and Test Movie draw with the GPU (PixiJS)') : 'Playback and Test Movie draw with Canvas 2D'), app.emit('ui')), checked: () => gpuWanted() },
   { id: 'view.zoomIn', label: 'Zoom In', category: 'View', shortcut: 'Ctrl+=', run: zoomBy(1.25) },
   { id: 'view.zoomOut', label: 'Zoom Out', category: 'View', shortcut: 'Ctrl+-', run: zoomBy(0.8) },
   { id: 'view.zoom100', label: 'Magnification 100%', category: 'View', shortcut: 'Ctrl+1', run: () => stage.setZoom(1) },
@@ -872,6 +875,7 @@ const menus: Menu[] = [
       mi('view.camera'),
       S,
       { label: 'Theme', submenu: [mi('view.themeDark'), mi('view.themeLight')] },
+      mi('view.gpu'),
     ],
   },
   {
@@ -1328,7 +1332,24 @@ async function startup(): Promise<void> {
 void startup();
 
 // Expose for scripting, automated checks and the Commands menu.
-(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc, inspectMedia: async (d: Uint8Array) => (await import('./encode')).inspectMedia(d), createJS: async (d: Doc) => (await import('./createjs')).createJSFiles(d), importSVG: async (t: string) => (await import('./svgImport')).importSVGText(t), ffmpeg: async (d: Doc, o: import('./ffmpegExport').FFSettings) => (await import('./ffmpegExport')).ffmpegExport(d, o, () => {}), ffmpegFrame: async (b: Uint8Array, ext: string, f?: number) => (await import('./ffmpegExport')).ffmpegFramePNG(b, ext, f), svg: async (d: Doc, f: number) => {
+(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc, inspectMedia: async (d: Uint8Array) => (await import('./encode')).inspectMedia(d), createJS: async (d: Doc) => (await import('./createjs')).createJSFiles(d), importSVG: async (t: string) => (await import('./svgImport')).importSVGText(t), gpuFrame: async (d: Doc, i: number, transparent = false) => {
+    const { gpuRenderer, gpuScene } = await import('./gpu');
+    const g = await gpuRenderer();
+    if (!g) return null;
+    await framePixels(d, movieFrames(d)[i]); // loads the bitmaps
+    const mf = movieFrames(d)[i];
+    const c = document.createElement('canvas');
+    c.width = d.width;
+    c.height = d.height;
+    const x = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+    x.save();
+    x.beginPath();
+    x.rect(0, 0, d.width, d.height);
+    x.clip();
+    gpuScene(g, x, mf.tl, mf.frame, { doc: d }, !transparent);
+    x.restore();
+    return { pixels: x.getImageData(0, 0, d.width, d.height), stats: { ...g.stats }, name: g.name };
+  }, ffmpeg: async (d: Doc, o: import('./ffmpegExport').FFSettings) => (await import('./ffmpegExport')).ffmpegExport(d, o, () => {}), ffmpegFrame: async (b: Uint8Array, ext: string, f?: number) => (await import('./ffmpegExport')).ffmpegFramePNG(b, ext, f), svg: async (d: Doc, f: number) => {
   const mf = movieFrames(d)[f];
   return (await import('./svg')).frameSVG(d, mf.tl, mf.frame);
 } };

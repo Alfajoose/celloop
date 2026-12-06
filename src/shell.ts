@@ -1,6 +1,7 @@
 // Editor chrome that isn't a panel: keyboard shortcut editor, Test Movie /
 // Debug Movie window, progress overlay and toasts.
 
+import { warmGpu } from './gpuPref';
 import type { App } from './app';
 import { displayShortcut, eventShortcut, type Commands } from './commands';
 import { clone, type Doc } from './model';
@@ -140,17 +141,24 @@ export function testMovie(app: App, opts: { debug?: boolean; sceneOnly?: boolean
   const info = h('div', { class: 'tm-info' });
   const trace = h('pre', { class: 'tm-trace' });
   const status = h('span', { class: 'tm-status' });
-  let player: Player;
+  const renderer = h('span', { class: 'tm-status tm-renderer' });
+  let player: Player | undefined;
+  let closed = false;
   const log = (m: string, cls = '') => {
     const line = h('div', { class: cls }, m);
     trace.append(line);
     trace.scrollTop = trace.scrollHeight;
     app.log(m);
   };
-  const start = () => {
+  const start = async () => {
     player?.destroy();
     trace.replaceChildren();
+    const gpu = await warmGpu();
+    if (closed) return;
+    player?.destroy();
+    renderer.textContent = gpu ? `GPU · PixiJS (${gpu.name === 'webgpu' ? 'WebGPU' : 'WebGL'})` : 'Canvas 2D';
     player = new Player(doc, canvas, {
+      drawScene: gpu ? (c, tl, f, o) => gpu.scene(c, tl, f, o) : undefined,
       muted: app.muted,
       debug: opts.debug,
       onTrace: (m) => log(m),
@@ -169,16 +177,19 @@ export function testMovie(app: App, opts: { debug?: boolean; sceneOnly?: boolean
     void player.start();
   };
   const close = () => {
-    player.destroy();
+    closed = true;
+    player?.destroy();
     ov.remove();
     window.removeEventListener('keydown', onKey, true);
   };
   const toggle = () => {
+    if (!player) return;
     const root = player.rootController();
     if (player.playing) root.stop();
     else root.play();
   };
   const step = () => {
+    if (!player) return;
     player.playing = false;
     player.tick();
   };
@@ -202,10 +213,11 @@ export function testMovie(app: App, opts: { debug?: boolean; sceneOnly?: boolean
         { class: 'tm-head' },
         h('strong', {}, `${opts.debug ? 'Debug' : 'Test'} Movie — ${app.doc.name}`),
         status,
+        renderer,
         h('span', { class: 'spacer' }),
         h('button', { class: 'btn', onclick: toggle, title: 'Play/Pause (Enter)' }, 'Play/Pause'),
         h('button', { class: 'btn', onclick: step, title: 'Step one frame (.)' }, 'Step'),
-        h('button', { class: 'btn', onclick: start, title: 'Restart' }, 'Restart'),
+        h('button', { class: 'btn', onclick: () => void start(), title: 'Restart' }, 'Restart'),
         h('button', { class: 'btn primary', onclick: close, title: 'Close (Esc)' }, 'Close'),
       ),
       h('div', { class: 'tm-body' }, h('div', { class: 'tm-stage' }, canvas), opts.debug ? info : h('span')),
@@ -213,5 +225,5 @@ export function testMovie(app: App, opts: { debug?: boolean; sceneOnly?: boolean
     ),
   );
   document.body.append(ov);
-  start();
+  void start();
 }

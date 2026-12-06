@@ -1,6 +1,6 @@
 {
   "name": "celloop",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "CelLoop — a free 2D animation studio for the desktop",
   "scripts": {
     "build:player": "vite build --config vite.player.config.ts",
@@ -54,6 +54,7 @@
       "dist/**",
       "electron/**",
       "build/icon.png",
+      "THIRD_PARTY_NOTICES.md",
       "package.json"
     ],
     "fileAssociations": [
@@ -99,6 +100,7 @@
   },
   "dependencies": {
     "mediabunny": "^1.66.5",
+    "pixi.js": "^8.23.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }

@@ -8,14 +8,12 @@ import { apply, mul, rotate, scale, translate, unionRects, type Mat, type Point 
 import { icon } from './icons';
 import {
   clone,
-  createTimeline,
   defaultTween,
   findItem,
   findSymbol,
   insertKeyframe,
   isShape,
   keyframeAt,
-  uid,
   type Ease,
   type Element,
   type Fill,
@@ -886,82 +884,6 @@ export function infoPanel(app: App, stage: Stage): PanelDef {
     });
   };
   return def;
-}
-
-export function historyPanel(app: App): PanelDef {
-  return panel('history', 'History', 'undo', (el) => {
-    const done = app.history.done;
-    const undone = app.history.undone;
-    el.append(
-      h('div', { class: 'btn-row' }, button('Undo', () => app.undo()), button('Redo', () => app.redo())),
-    );
-    const list = h('div', { class: 'history' });
-    const item = (label: string, n: number, state: 'done' | 'current' | 'undone') => {
-      const b = h('button', { class: `history-item ${state}` }, label);
-      b.addEventListener('click', () => app.historyTo(n));
-      return b;
-    };
-    list.append(item('Open document', 0, done.length === 0 ? 'current' : 'done'));
-    done.forEach((l, i) => list.append(item(l, i + 1, i === done.length - 1 ? 'current' : 'done')));
-    undone.forEach((l, i) => list.append(item(l, done.length + i + 1, 'undone')));
-    el.append(list);
-    requestAnimationFrame(() => list.querySelector('.current')?.scrollIntoView({ block: 'nearest' }));
-  });
-}
-
-export function outputPanel(app: App): PanelDef {
-  return panel('output', 'Output', 'script', (el) => {
-    el.append(h('div', { class: 'btn-row' }, button('Clear', () => ((app.output.length = 0), app.emit('output')))));
-    const pre = h('pre', { class: 'output' }, app.output.join('\n') || '');
-    el.append(pre);
-    requestAnimationFrame(() => (pre.scrollTop = pre.scrollHeight));
-  });
-}
-
-export function scenePanel(app: App): PanelDef {
-  return panel('scene', 'Scene', 'scene', (el) => {
-    const d = app.doc;
-    const list = h('div', { class: 'scene-list' });
-    d.scenes.forEach((sc, i) => {
-      const b = h('div', { class: `scene-item${sc.id === app.scene.id ? ' active' : ''}` });
-      const name = h('span', {}, sc.name);
-      b.append(h('span', { html: icon('scene', 14) }), name);
-      b.addEventListener('click', () => app.switchScene(sc.id));
-      b.addEventListener('dblclick', () => {
-        const n = prompt('Scene name', sc.name);
-        if (n?.trim()) app.edit('Rename Scene', () => (sc.name = n.trim()));
-      });
-      const up = button('', () => app.edit('Move Scene', () => i > 0 && d.scenes.splice(i - 1, 0, ...d.scenes.splice(i, 1))), { cls: 'icon-btn small', html: icon('up', 12), title: 'Move up' });
-      b.append(up);
-      list.append(b);
-    });
-    el.append(
-      list,
-      h(
-        'div',
-        { class: 'btn-row' },
-        button('Add', () => {
-          const sc = { id: uid('scene'), name: `Scene ${d.scenes.length + 1}`, timeline: createTimeline(24) };
-          app.edit('Add Scene', () => d.scenes.push(sc));
-          app.switchScene(sc.id);
-        }),
-        button('Duplicate', () => {
-          const src = app.scene;
-          const sc = { ...clone(src), id: uid('scene'), name: `${src.name} copy` };
-          app.edit('Duplicate Scene', () => d.scenes.splice(d.scenes.indexOf(src) + 1, 0, sc));
-          app.switchScene(sc.id);
-        }),
-        button('Delete', () => {
-          if (d.scenes.length < 2) return app.notify('A document needs at least one scene');
-          const src = app.scene;
-          const next = d.scenes.find((s) => s !== src) as (typeof d.scenes)[0];
-          app.switchScene(next.id);
-          app.edit('Delete Scene', () => d.scenes.splice(d.scenes.indexOf(src), 1));
-        }),
-      ),
-      hint('Scenes play one after another in Test Movie and exports of the whole movie.'),
-    );
-  });
 }
 
 /** Re-export for other panels. */

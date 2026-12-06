@@ -69,7 +69,9 @@ function useCommit(ref: RefObject<HTMLInputElement | null>, fn: (v: string) => v
 /** Commits on release (like the other panels), so one drag is one undo step. */
 export function Slider({ label, value, min, max, step = 1, unit = '', onChange }: { label: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void }) {
   const [live, setLive] = useState(value);
-  useEffect(() => setLive(value), [value]);
+  useEffect(() => {
+    setLive(value);
+  }, [value]);
   const ref = useRef<HTMLInputElement>(null);
   useCommit(ref, (v) => onChange(Number(v)));
   return (
@@ -88,7 +90,9 @@ export function Slider({ label, value, min, max, step = 1, unit = '', onChange }
 
 export function ColorInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [live, setLive] = useState(toHex6(value));
-  useEffect(() => setLive(toHex6(value)), [value]);
+  useEffect(() => {
+    setLive(toHex6(value));
+  }, [value]);
   const ref = useRef<HTMLInputElement>(null);
   useCommit(ref, onChange);
   return <input ref={ref} type="color" value={live} onChange={(e) => setLive(e.target.value)} />;

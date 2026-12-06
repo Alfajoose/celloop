@@ -6,7 +6,7 @@ import { cameraMatrix, elementMatrix, instanceElapsed, layerMatrix, layerVisible
 import { apply, invert, mul, type Mat } from './geometry';
 import { audioContext, getSound, preloadImages } from './media';
 import { findItem, findSymbol, keyframeAt, labels, type BitmapItem, type Doc, type InstanceEl, type SoundItem, type Timeline } from './model';
-import { hitElement, renderScene } from './render';
+import { hitElement, renderScene, type RenderOptions } from './render';
 
 export interface PlayerOptions {
   onTrace?: (message: string) => void;
@@ -17,6 +17,8 @@ export interface PlayerOptions {
   muted?: boolean;
   /** Restart the movie at the end (default true, like a browser publish). */
   loop?: boolean;
+  /** Draw frames with another renderer (the GPU in Test Movie); renderScene by default. */
+  drawScene?: (ctx: CanvasRenderingContext2D, tl: Timeline, frame: number, opts: RenderOptions) => void;
 }
 
 export interface PlayerInfo {
@@ -371,10 +373,12 @@ export class Player {
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    renderScene(ctx, this.timeline, this.frame, {
+    const ropts: RenderOptions = {
       doc: this.doc,
       clipFrame: (inst, path, fallback) => this.clipFrame(inst, path, fallback),
-    });
+    };
+    if (this.opts.drawScene) this.opts.drawScene(ctx, this.timeline, this.frame, ropts);
+    else renderScene(ctx, this.timeline, this.frame, ropts);
     this.collectButtons();
     this.opts.onFrame?.(this.info());
   }

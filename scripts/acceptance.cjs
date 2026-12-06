@@ -27,7 +27,8 @@ function check(cond, msg) {
 }
 
 async function main() {
-  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
+  // Its own process group, so the preview server (a child of npx) stops with it.
+  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore', detached: process.platform !== 'win32', shell: process.platform === 'win32' });
   for (let i = 0; i < 240; i++) {
     try {
       await fetch(`http://localhost:${PORT}/`);
@@ -313,6 +314,23 @@ async function main() {
     check(fxEl.filters?.[0]?.kind === 'shadow' && fxEl.blend === 'screen', 'Effects panel adds a Drop Shadow and sets the Screen blend mode');
     const fxAfter = await pixelsOf();
     check(fxAfter.some((v, i) => v !== fxBefore[i]), 'the filter changes the rendered frame');
+    // React panels: Scene adds a scene, History steps back to before it.
+    const scenesBefore = await ed(() => {
+      globalThis.celloop_editor.dock.show('scene');
+      return globalThis.celloop_editor.app.doc.scenes.length;
+    });
+    await page.locator('.panel-scene button', { hasText: 'Add' }).click();
+    const added = await page.locator('.panel-scene .scene-item').count();
+    await ed(() => globalThis.celloop_editor.dock.show('history'));
+    const histItems = page.locator('.panel-history .history-item');
+    await histItems.nth((await histItems.count()) - 2).click();
+    const scenesAfter = await ed(() => globalThis.celloop_editor.app.doc.scenes.length);
+    check(added === scenesBefore + 1 && scenesAfter === scenesBefore, `React panels: Scene › Add makes scene ${added}, clicking the step before it in History undoes it`);
+    await ed(() => {
+      const { app, dock } = globalThis.celloop_editor;
+      app.switchScene(app.doc.scenes[0].id);
+      dock.show('effects');
+    });
     await ed(() => {
       const { app } = globalThis.celloop_editor;
       const layer = app.addLayer('normal', 'Combine');
@@ -514,10 +532,37 @@ async function main() {
     check(/Audio: pcm_s16le/.test(ff.info), 'FFmpeg MOV carries the soundtrack as PCM');
     check(ff.within >= 0.98, `decoded ProRes frame matches the editor (${(ff.within * 100).toFixed(2)}% of pixels within 24/255)`);
 
-    console.log('16. Test Movie');
+    console.log('16. GPU rendering (PixiJS)');
+    const gpu = await ed(async (fx) => {
+      const e = globalThis.celloop_editor;
+      const doc = e.normalizeDoc(fx);
+      const mf = e.movieFrames(doc);
+      let worst = { within: 2, frame: -1 };
+      const stats = { native: 0, cached: 0, canvas: 0 };
+      let name = '';
+      for (let i = 0; i < mf.length; i++) {
+        const ref = await e.framePixels(doc, mf[i]);
+        const g = await e.gpuFrame(doc, i);
+        if (!g) return null;
+        name = g.name;
+        for (const k of Object.keys(stats)) stats[k] += g.stats[k];
+        const a = g.pixels.data;
+        let ok = 0;
+        for (let p = 0; p < a.length; p += 4) if (Math.max(Math.abs(a[p] - ref.data[p]), Math.abs(a[p + 1] - ref.data[p + 1]), Math.abs(a[p + 2] - ref.data[p + 2])) <= 24) ok++;
+        const within = ok / (a.length / 4);
+        if (within < worst.within) worst = { within, frame: i };
+      }
+      return { worst, stats, name, frames: mf.length };
+    }, fixture);
+    check(!!gpu && gpu.stats.native > gpu.stats.cached + gpu.stats.canvas, gpu ? `PixiJS (${gpu.name}) drew ${gpu.stats.native} objects on the GPU, ${gpu.stats.cached} from cached textures, ${gpu.stats.canvas} through Canvas 2D` : 'WebGL is available');
+    check(gpu.worst.within >= 0.98, `all ${gpu.frames} frames of the feature document match the Canvas renderer (worst: frame ${gpu.worst.frame + 1}, ${(gpu.worst.within * 100).toFixed(2)}%)`);
+
+    console.log('17. Test Movie');
     await page.keyboard.press('Control+Enter');
     await page.waitForTimeout(500);
     check(await page.locator('.test-movie canvas').isVisible(), 'Test Movie window open');
+    await page.waitForFunction(() => /PixiJS/.test(document.querySelector('.tm-renderer')?.textContent ?? ''), null, { timeout: 10000 });
+    check(true, `Test Movie draws with ${await page.locator('.tm-renderer').textContent()}`);
     await page.screenshot({ path: path.join(OUT, 'test-movie.png') });
     await page.keyboard.press('Escape');
 
@@ -525,7 +570,12 @@ async function main() {
     console.log(`\nAll ${step} checks passed. Output in ${OUT}`);
   } finally {
     await browser.close();
-    server.kill();
+    try {
+      if (process.platform === 'win32') server.kill();
+      else process.kill(-server.pid);
+    } catch {
+      // already gone
+    }
   }
 }
 

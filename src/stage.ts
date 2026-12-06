@@ -1,6 +1,7 @@
 // The stage view: pasteboard, zoom/pan/rotate, onion skin, in-place symbol
 // editing, camera, rulers & guides, grid, snapping and tool overlays.
 
+import { activeGpu } from './gpuPref';
 import { tc } from './theme';
 import type { App, ToolId } from './app';
 import { cameraMatrix, elementMatrix, layerLocked, layerMatrix, layerVisible, resolveLayer } from './evaluate';
@@ -225,7 +226,10 @@ export class Stage implements StageApi {
     const lm = this.levelM();
     ctx.setTransform(...mul(base, lm));
     if (app.onion && !app.playing) this.drawOnion(ctx, mul(base, lm));
-    renderTimeline(ctx, tl, app.frame, { opts, depth: 0, path: '' });
+    // While playing, the GPU (PixiJS) draws the frame when View › GPU Rendering is on.
+    const gpu = app.playing ? activeGpu() : null;
+    if (gpu) gpu.drawTimeline(ctx, tl, app.frame, opts);
+    else renderTimeline(ctx, tl, app.frame, { opts, depth: 0, path: '' });
 
     // Overlays in screen space
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

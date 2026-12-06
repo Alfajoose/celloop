@@ -12,6 +12,7 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
 - Docked panels. You can regroup them by dragging tabs, tear them off into floating windows, collapse them, or shrink them to icons. CelLoop remembers the layout.
 - Resizable timeline and dock, plus rulers, draggable guides and a grid. Snapping works to the grid, guides, objects and the stage.
 - Dark and light themes (**View › Theme**). CelLoop remembers your choice.
+- **GPU playback** (**View › GPU Rendering for Playback**, on by default): playing on the stage and Test Movie draw with PixiJS on the graphics card. Shapes are tessellated once and reused, so busy scenes play more smoothly. Anything PixiJS can't draw identically (text, dashed strokes, holes, warped bitmaps, filters, blend modes, the eraser) is drawn by the normal renderer into a texture, so playback looks the same as editing and exports. Without WebGL, CelLoop uses its normal renderer.
 
 **Menus**
 - File, Edit, View, Insert, Modify, Text, Commands, Control, Debug, Window and Help.
@@ -40,7 +41,7 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
 
 **Timeline**
 - Scrubbing, keyframes and exposures (F5 / F6 / F7).
-- Motion, classic and shape tweens with easing.
+- Motion, classic and shape tweens with easing: ease in/out, a custom curve in the Motion Editor, and named eases (Quad, Cubic, Quart, Quint, Sine, Expo, Circular, Back, Elastic and Bounce, each in, out or in & out). CreateJS publishes use the same formulas.
 - Onion skin: earlier frames show in blue, later frames in green.
 - Layers: drag to reorder, show/hide, lock, outlines.
 - Layer types: folders, guide, mask, audio and camera layers, plus layer parenting.
@@ -62,6 +63,11 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
   - Transparent video: WebM (VP9) can keep the stage transparent.
 - **SVG export** (File › Export › Export SVG): the current frame, or every frame as numbered SVGs in a zip. Shapes, gradients, text, bitmaps, masks, the eraser, colour effects, filters and blend modes become real SVG. Rasterised, it matches the stage on 98% or more of pixels; the rest are antialiased edges.
 - **SVG import** (File › Import, or drag an `.svg` onto the stage): paths, basic shapes, groups, transforms, `<use>`, gradients, dashes, clip paths, text and embedded images become editable CelLoop shapes inside a new graphic symbol, placed at the SVG's own coordinates. Anything it can't bring in (SVG filters, masks, blend modes, patterns, linked images) is listed when the import finishes.
+- **Export with FFmpeg** (File › Export): FFmpeg runs inside CelLoop, offline, for formats the built-in encoder can't make:
+  - ProRes 4444 (.mov), with optional transparency, and ProRes 422 HQ, for video editing software.
+  - AVI (Motion JPEG).
+  - GIF with an optimised palette.
+  - Sound is included as uncompressed PCM. It's slower than Export Video, which stays the quick choice for MP4 and WebM.
 - **Other exports:** PNG sequence (with an optional transparent background), animated GIF, a single PNG, or a sprite sheet.
 - **Publish HTML5 Canvas** (File › Publish), two ways:
   - **CelLoop player** (Shift+F12): one self-contained `.html` file. It uses the same renderer as the editor, so every frame matches it pixel for pixel.
@@ -119,7 +125,11 @@ The acceptance run drives the real UI from start to finish:
 9. Adds a filter and blend mode in the Effects panel, punches a hole with Combine Objects, exports SVG and checks that it renders like the stage, imports a hand-written SVG through File › Import and checks it draws like the browser's rendering, and switches to the light theme.
 10. Exports an MP4 with a soundtrack and reads it back, checking frame count, length and audio.
 11. Exports a MOV at 30 fps (PCM sound) and a transparent WebM, and reads them back.
-12. Opens Test Movie.
+12. Exports ProRes 4444 with FFmpeg and decodes a frame back to check transparency, sound and pixels.
+13. Draws every frame of the feature document with the GPU renderer (PixiJS) and compares it with the normal renderer.
+14. Opens Test Movie and checks that it plays on the GPU.
+
+Step 9 also uses the React panels (Scene and History).
 
 ## Building installers
 
@@ -133,7 +143,7 @@ The simplest way to get a Windows installer is GitHub Actions:
 1. Open **Actions → Desktop builds → Run workflow**.
 2. When it finishes, download the `CelLoop-Windows` artifact.
 
-Pushing a tag such as `v0.4.0` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
+Pushing a tag such as `v0.6.0` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
 
 ## Project layout
 
@@ -150,7 +160,11 @@ Pushing a tag such as `v0.4.0` also publishes a GitHub Release with the installe
 | `src/audio.ts`, `src/lipsync.ts`, `src/assets.ts` | Editor sound, Auto Lip-Sync, built-in assets. |
 | `src/export.ts`, `src/encode.ts`, `src/gif.ts` | Export and publish; frame-exact video encoder (WebCodecs + Mediabunny); GIF encoder. |
 | `src/createjs.ts` | HTML5 Canvas publish through CreateJS: translates the document into `lib.*` MovieClip classes and TweenJS timelines. |
-| `src/effects.ts`, `src/effectsPanel.ts` | Instance filters and blend modes, and the Effects panel. |
+| `src/effects.ts` | Instance filters and blend modes. |
+| `src/react/` | React panels (Effects, History, Output, Scene) and the controls they share; `host.tsx` puts a React component in the dock. |
+| `src/eases.ts` | Named eases (power, sine, expo, circ, back, elastic, bounce). |
+| `src/gpu.ts`, `src/gpuPref.ts` | GPU renderer with PixiJS for playback and Test Movie, and its View menu setting. |
+| `src/ffmpegExport.ts` | Export with FFmpeg (ffmpeg.wasm): ProRes, AVI and palette GIF. |
 | `src/boolean.ts` | Combine Objects (Union, Intersect, Punch, Crop, Exclude) with Paper.js. |
 | `src/svg.ts` | SVG export, walking the timeline like the renderer. |
 | `src/svgImport.ts` | SVG import: parses the file with Paper.js and turns it into editable shapes. |
@@ -158,6 +172,22 @@ Pushing a tag such as `v0.4.0` also publishes a GitHub Release with the installe
 | `src/storage.ts`, `src/zip.ts` | Project packages, folders and crash recovery. |
 | `electron/` | Desktop shell: window, native dialogs, recovery file, file associations, safe preload bridge. |
 | `scripts/acceptance.cjs`, `scripts/createjs-*.cjs` | End-to-end acceptance shot; CreateJS publish checks and their test document. |
+
+## How the parts fit together
+
+| Layer | Used for |
+|---|---|
+| Electron + TypeScript | Desktop app. The editor is served from `app://celloop/`, so workers and WebAssembly load as they would from a web server. |
+| React | Panels in the dock (Effects, History, Output, Scene). Other panels still use small DOM helpers, and React panels can sit alongside them. |
+| CelLoop's own engine | Document model, timelines, symbols, keyframes, tweens and easing, undo/redo, and the Canvas 2D renderer shared by the editor and every export. |
+| Paper.js | Vector geometry: Combine Objects and SVG import. |
+| PixiJS | GPU playback on the stage and in Test Movie. |
+| Easing | CelLoop's own code, with GSAP-style named eases. GSAP itself isn't used because its free licence doesn't allow visual animation tools that compete with Webflow. |
+| WebCodecs + Mediabunny | Fast, frame-exact MP4, MOV and WebM export. |
+| FFmpeg (ffmpeg.wasm) | ProRes, AVI and palette GIF export. |
+| CreateJS | Editable HTML5 Canvas publish. |
+
+Licences for the bundled libraries are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Roadmap
 
