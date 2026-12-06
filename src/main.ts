@@ -1270,6 +1270,10 @@ window.addEventListener('keydown', (e) => {
     e.preventDefault();
     return;
   }
+  if (!isTyping(e) && !e.ctrlKey && !e.metaKey && !e.altKey && stage.handleToolKey(e)) {
+    e.preventDefault();
+    return;
+  }
   if (commands.handleKey(e, isTyping(e))) e.preventDefault();
 });
 

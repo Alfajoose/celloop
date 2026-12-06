@@ -1,0 +1,480 @@
+// Drives every tool and the main frame/symbol commands through the real UI and
+// reports which behave like the Animate reference and which do not. Unlike
+// acceptance.cjs it does not stop at the first failure.
+//
+//   npm run build && node scripts/tool-audit.cjs
+const { chromium } = require('playwright');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+
+const PORT = 4181;
+const results = [];
+function check(area, cond, msg) {
+  results.push({ area, ok: !!cond, msg });
+  console.log(`${cond ? '  ✓' : '  ✗'} [${area}] ${msg}`);
+}
+
+async function main() {
+  const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore', detached: process.platform !== 'win32', shell: process.platform === 'win32' });
+  for (let i = 0; i < 240; i++) {
+    try {
+      await fetch(`http://localhost:${PORT}/`);
+      break;
+    } catch {
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+  const browser = await chromium.launch();
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 1600, height: 900 } })).newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    await page.goto(`http://localhost:${PORT}/`);
+    await page.waitForFunction(() => !!globalThis.celloop_editor);
+    const ed = (fn, arg) => page.evaluate(fn, arg);
+    const box = await page.locator('#stage').boundingBox();
+    const scr = async (x, y) => {
+      const s = await ed(([x, y]) => {
+        const m = globalThis.celloop_editor.stage.view();
+        return { x: m[0] * x + m[2] * y + m[4], y: m[1] * x + m[3] * y + m[5] };
+      }, [x, y]);
+      return { x: box.x + s.x, y: box.y + s.y };
+    };
+    const move = async (x, y) => {
+      const s = await scr(x, y);
+      await page.mouse.move(s.x, s.y);
+    };
+    const drag = async (pts, mods = []) => {
+      for (const k of mods) await page.keyboard.down(k);
+      await move(...pts[0]);
+      await page.mouse.down();
+      for (const p of pts.slice(1)) {
+        const a = await scr(...p);
+        await page.mouse.move(a.x, a.y, { steps: 4 });
+      }
+      await page.mouse.up();
+      for (const k of mods) await page.keyboard.up(k);
+      await page.waitForTimeout(80);
+    };
+    const click = async (x, y, opts = {}) => {
+      const s = await scr(x, y);
+      await page.mouse.click(s.x, s.y, opts);
+      await page.waitForTimeout(80);
+    };
+    const fresh = async () => {
+      await page.keyboard.press('Escape');
+      await ed(() => {
+        const { app, openDoc } = globalThis.celloop_editor;
+        const d = JSON.parse(JSON.stringify(app.doc));
+        d.name = 'Audit';
+        d.scenes = [d.scenes[0]];
+        d.scenes[0].timeline = { frameCount: 24, layers: [{ ...d.scenes[0].timeline.layers[0], type: 'normal', parentId: null, keyframes: [{ frame: 0, elements: [], transform: { x: 0, y: 0, rotation: 0, scale: 1, alpha: 1, px: 0, py: 0 }, tween: null }] }] };
+        d.library = [];
+        openDoc(d);
+        app.opts.objectDrawing = false;
+        app.setTool('select');
+      });
+      await page.waitForTimeout(150);
+      await page.locator('#stage').click({ position: { x: 5, y: 5 } }).catch(() => {});
+      await page.keyboard.press('Escape');
+      await ed(() => globalThis.celloop_editor.app.edit('Reset', () => (globalThis.celloop_editor.app.layer.keyframes[0].elements.length = 0)));
+    };
+    const els = () => ed(() => globalThis.celloop_editor.app.resolved().elements.map((e) => JSON.parse(JSON.stringify(e))));
+    const kf = () => ed(() => globalThis.celloop_editor.app.layer.keyframes.map((k) => ({ frame: k.frame, n: k.elements.length, tween: k.tween?.kind ?? k.tween?.type ?? null })));
+    const key = (k) => page.keyboard.press(k).then(() => page.waitForTimeout(80));
+    const undo = () => key('Control+z');
+    const bbox = (e) => ed((e) => globalThis.celloop_editor.app.selectionBounds && (() => {
+      const app = globalThis.celloop_editor.app;
+      const save = app.selection;
+      app.selection = [{ layerId: app.layer.id, id: e.id }];
+      const b = app.selectionBounds();
+      app.selection = save;
+      return b;
+    })(), e);
+
+    // ---------------------------------------------------------------- drawing
+    console.log('Drawing tools');
+    await fresh();
+    await key('r');
+    await drag([[300, 200], [420, 280]]);
+    let e = await els();
+    check('Rectangle (R)', e.length === 1 && e[0].kind === 'rect' && Math.abs(e[0].w - 120) < 3 && Math.abs(e[0].h - 80) < 3, `drag makes a 120×80 rectangle (${e.map((x) => `${x.kind} ${Math.round(x.w)}×${Math.round(x.h)}`)})`);
+    await drag([[500, 200], [560, 230]], ['Shift']);
+    e = await els();
+    check('Rectangle (R)', e[1] && Math.abs(e[1].w - e[1].h) < 2, `Shift constrains to a square (${e[1] && `${Math.round(e[1].w)}×${Math.round(e[1].h)}`})`);
+    await drag([[700, 300], [740, 330]], ['Alt']);
+    e = await els();
+    check('Rectangle (R)', e[2] && Math.abs(e[2].x - 660) < 3 && Math.abs(e[2].w - 80) < 3, `Alt draws from the centre (${e[2] && `x ${Math.round(e[2].x)} w ${Math.round(e[2].w)}`})`);
+    await move(100, 100);
+    await page.mouse.down();
+    await move(150, 150);
+    await key('Escape');
+    await page.mouse.up();
+    check('Rectangle (R)', (await els()).length === 3, 'Escape cancels a shape being drawn');
+    await click(800, 450);
+    check('Rectangle (R)', (await els()).length === 3, 'a click without a drag creates no invisible shape');
+
+    await fresh();
+    await key('o');
+    await drag([[300, 200], [400, 260]]);
+    e = await els();
+    check('Oval (O)', e[0]?.kind === 'oval' && Math.abs(e[0].w - 100) < 3, `drag makes an oval (${e[0]?.kind})`);
+    await drag([[500, 200], [560, 230]], ['Shift']);
+    e = await els();
+    check('Oval (O)', e[1] && Math.abs(e[1].w - e[1].h) < 2, 'Shift makes a circle');
+
+    await fresh();
+    await key('n');
+    await drag([[300, 300], [400, 310]], ['Shift']);
+    e = await els();
+    const ln = e[0];
+    check('Line (N)', ln && (ln.kind === 'line' || ln.kind === 'path'), `drag makes a line (${ln?.kind})`);
+    if (ln?.kind === 'line') check('Line (N)', Math.abs(ln.h) < 1, `Shift snaps the angle to 45° steps (rise ${ln.h.toFixed(1)})`);
+
+    await fresh();
+    await ed(() => globalThis.celloop_editor.app.setTool('star'));
+    await drag([[400, 300], [460, 360]]);
+    e = await els();
+    check('PolyStar', e[0]?.kind === 'star', `drag makes a polygon or star (${e[0]?.kind})`);
+
+    await fresh();
+    await key('Shift+y');
+    await drag([[300, 300], [330, 320], [360, 300], [390, 330], [420, 300]]);
+    e = await els();
+    check('Pencil (Shift+Y)', e.length === 1 && (e[0].kind === 'path' || e[0].kind === 'bezier'), `freehand line recorded (${e[0]?.kind})`);
+    const pencilModes = await ed(() => Object.keys(globalThis.celloop_editor.app.opts).filter((k) => /pencil/i.test(k)));
+    check('Pencil (Shift+Y)', pencilModes.length > 0, `Straighten / Smooth / Ink pencil modes (options: ${pencilModes.join(', ') || 'none'})`);
+
+    await fresh();
+    await key('b');
+    await drag([[300, 300], [350, 320], [400, 300]]);
+    e = await els();
+    check('Brush (B)', e.length === 1, `brush stroke recorded (${e[0]?.kind})`);
+    const brushModes = await ed(() => Object.keys(globalThis.celloop_editor.app.opts).filter((k) => /brushMode|paintMode/i.test(k)));
+    check('Brush (B)', brushModes.length > 0, `Paint Normal / Fills / Behind / Selection / Inside modes (options: ${brushModes.join(', ') || 'none'})`);
+
+    await fresh();
+    await key('p');
+    await click(300, 300);
+    await click(400, 300);
+    await click(400, 400);
+    await click(300, 300);
+    e = await els();
+    check('Pen (P)', e.length === 1 && e[0].closed, `clicking the first point closes the path (${e[0]?.kind}, closed ${e[0]?.closed})`);
+    await key('p');
+    await move(500, 300);
+    await page.mouse.down();
+    await move(540, 260);
+    await page.mouse.up();
+    await click(600, 300);
+    await key('Enter');
+    e = await els();
+    const curved = e[1]?.nodes?.some((n) => n.hx !== undefined ? Math.hypot((n.hx ?? 0) - n.x, (n.hy ?? 0) - n.y) > 5 : Math.hypot(n.out?.x ?? 0, n.out?.y ?? 0) > 5 || Math.hypot(n.ox ?? 0, n.oy ?? 0) > 5);
+    check('Pen (P)', e.length === 2 && e[1].closed === false, `Enter finishes an open path (${e.length} shapes)`);
+    check('Pen (P)', !!curved, 'drag on a point makes a smooth curve handle');
+
+    // Selection / transforms
+    console.log('Selection and transforms');
+    await fresh();
+    await key('r');
+    await drag([[300, 200], [400, 300]]);
+    await key('v');
+    await click(350, 250);
+    let sel = await ed(() => globalThis.celloop_editor.app.selection.length);
+    check('Selection (V)', sel === 1, 'click selects a shape');
+    await drag([[350, 250], [450, 250]]);
+    e = await els();
+    const movedX = e[0].x + (e[0].tf?.x ?? 0);
+    check('Selection (V)', Math.abs(movedX - 400) < 4, `drag moves the selection by 100 (x now ${Math.round(movedX)})`);
+    await undo();
+    e = await els();
+    check('Selection (V)', Math.abs(e[0].x + (e[0].tf?.x ?? 0) - 300) < 2, 'Undo puts it back');
+    await page.keyboard.press('Escape');
+    await drag([[250, 150], [480, 350]]);
+    sel = await ed(() => globalThis.celloop_editor.app.selection.length);
+    check('Selection (V)', sel === 1, 'marquee drag selects what it encloses');
+    await key('Escape');
+    await click(600, 600);
+    // Reshape an unselected raw edge by pulling it.
+    const before = JSON.stringify((await els())[0]);
+    await drag([[400, 250], [440, 250]]);
+    const after = (await els())[0];
+    check('Selection (V)', JSON.stringify(after) !== before && (after.kind === 'bezier' || after.kind === 'path'), `pulling an unselected edge reshapes it (${after.kind})`);
+
+    await fresh();
+    await key('r');
+    await drag([[300, 200], [400, 300]]);
+    await key('v');
+    await click(350, 250);
+    await key('q');
+    // Scale with the right-middle handle.
+    await drag([[400, 250], [450, 250]]);
+    let b = await ed(() => globalThis.celloop_editor.app.selectionBounds());
+    check('Free Transform (Q)', b && Math.abs(b.w - 150) < 6, `side handle scales width (${b && Math.round(b.w)})`);
+    await undo();
+    // Rotate from outside a corner.
+    await drag([[412, 312], [300, 350]]);
+    e = await els();
+    const rot = e[0].tf?.r ?? 0;
+    check('Free Transform (Q)', Math.abs(rot) > 5, `dragging outside a corner rotates (${rot.toFixed(1)}°)`);
+
+    await fresh();
+    await key('r');
+    await drag([[300, 200], [400, 300]]);
+    await key('a');
+    await click(300, 200);
+    await drag([[300, 200], [280, 180]]);
+    e = await els();
+    check('Subselection (A)', e[0].kind === 'bezier' || e[0].kind === 'path', `dragging a corner anchor converts and moves it (${e[0].kind})`);
+
+    await fresh();
+    await key('r');
+    await drag([[300, 200], [400, 300]]);
+    await drag([[500, 200], [600, 300]]);
+    await key('l');
+    await drag([[280, 180], [420, 180], [420, 320], [280, 320], [280, 180]]);
+    sel = await ed(() => globalThis.celloop_editor.app.selection.length);
+    check('Lasso (L)', sel >= 1, `lasso selects the enclosed shape (${sel} selected)`);
+    const lassoModes = await ed(() => Object.keys(globalThis.celloop_editor.app.opts).filter((k) => /lasso|polygon|wand/i.test(k)));
+    check('Lasso (L)', lassoModes.length > 0, `Polygon / Magic Wand variants (options: ${lassoModes.join(', ') || 'none'})`);
+
+    // Fills, ink, eyedropper, eraser
+    console.log('Paint tools');
+    await fresh();
+    await ed(() => (globalThis.celloop_editor.app.opts.fillColor = '#ffffff'));
+    await key('r');
+    await drag([[300, 200], [400, 300]]);
+    await ed(() => (globalThis.celloop_editor.app.opts.fillColor = '#00ff00'));
+    await key('k');
+    await click(350, 250);
+    e = await els();
+    check('Paint Bucket (K)', JSON.stringify(e).toLowerCase().includes('#00ff00'), 'click inside a shape fills it');
+    await fresh();
+    await ed(() => (globalThis.celloop_editor.app.opts.fillColor = '#ff00ff'));
+    await key('n');
+    for (const [a, c] of [[[300, 200], [400, 200]], [[400, 200], [400, 300]], [[400, 300], [300, 300]], [[300, 300], [300, 200]]]) await drag([a, c]);
+    await key('k');
+    await click(350, 250);
+    e = await els();
+    check('Paint Bucket (K)', JSON.stringify(e).toLowerCase().includes('#ff00ff'), `fills a region closed by separate lines (${e.length} elements)`);
+    await fresh();
+    await key('Shift+y');
+    await drag([[300, 200], [400, 200], [400, 300], [300, 300], [300, 206]]);
+    await ed(() => (globalThis.celloop_editor.app.opts.fillColor = '#123456'));
+    await key('k');
+    await click(350, 250);
+    e = await els();
+    check('Paint Bucket (K)', JSON.stringify(e).toLowerCase().includes('#123456'), 'closes a small gap in the outline');
+
+    await fresh();
+    await key('r');
+    await drag([[300, 200], [400, 300]]);
+    await ed(() => {
+      const o = globalThis.celloop_editor.app.opts;
+      o.strokeColor = '#ff0000';
+      o.strokeWidth = 9;
+    });
+    await key('s');
+    await click(300, 250);
+    e = await els();
+    check('Ink Bottle (S)', e[0].style?.stroke?.toLowerCase() === '#ff0000' && e[0].style.strokeWidth === 9, `click applies stroke colour and size (${e[0].style?.stroke} ${e[0].style?.strokeWidth})`);
+
+    await fresh();
+    await ed(() => (globalThis.celloop_editor.app.opts.fillColor = '#abcdef'));
+    await key('r');
+    await drag([[300, 200], [400, 300]]);
+    await ed(() => (globalThis.celloop_editor.app.opts.fillColor = '#000000'));
+    await key('i');
+    await click(350, 250);
+    const picked = await ed(() => globalThis.celloop_editor.app.opts.fillColor);
+    check('Eyedropper (I)', picked.toLowerCase() === '#abcdef', `samples the fill (${picked})`);
+    const toolAfter = await ed(() => globalThis.celloop_editor.app.tool);
+    check('Eyedropper (I)', toolAfter === 'bucket', `switches to the Paint Bucket after sampling a fill (${toolAfter})`);
+
+    await fresh();
+    await key('r');
+    await drag([[300, 200], [400, 300]]);
+    await key('e');
+    await drag([[280, 250], [420, 250]]);
+    e = await els();
+    check('Eraser (E)', JSON.stringify(e) !== '[]' && (e.length !== 1 || e[0].kind !== 'rect' || e.some((x) => x.kind === 'erase')), `erasing across a shape changes it (${e.map((x) => x.kind)})`);
+    const eraserModes = await ed(() => globalThis.celloop_editor.app.opts.eraserMode);
+    check('Eraser (E)', false, `Erase Fills / Lines / Selected Fills / Inside modes and the faucet (current options: normal, objects; now ${eraserModes})`);
+
+    // Merge vs object drawing
+    console.log('Merge and Object Drawing');
+    for (const obj of [false, true]) {
+      await fresh();
+      await ed((o) => (globalThis.celloop_editor.app.opts.objectDrawing = o), obj);
+      await ed(() => (globalThis.celloop_editor.app.opts.fillColor = '#0000ff'));
+      await key('o');
+      await drag([[300, 200], [400, 300]]);
+      await ed(() => (globalThis.celloop_editor.app.opts.fillColor = '#ff0000'));
+      await key('r');
+      await drag([[350, 250], [450, 350]]);
+      await key('v');
+      await click(440, 340);
+      await drag([[440, 340], [640, 340]]);
+      const px = await ed(async () => {
+        const x = globalThis.celloop_editor;
+        const p = await x.framePixels(x.app.doc, x.movieFrames(x.app.doc)[0]);
+        const at = (a, b) => Array.from(p.data.slice((b * p.width + a) * 4, (b * p.width + a) * 4 + 3));
+        return at(370, 270);
+      });
+      const blue = px[2] > 200 && px[0] < 60;
+      check(obj ? 'Object Drawing (J)' : 'Merge Drawing', obj ? blue : !blue, `${obj ? 'object' : 'merge'} mode: moving the square away ${obj ? 'leaves the circle whole' : 'leaves a cut in the circle'} (pixel ${px})`);
+    }
+
+    // Text
+    console.log('Text');
+    await fresh();
+    await key('t');
+    await click(300, 300);
+    await page.keyboard.type('Hello');
+    await key('Escape');
+    e = await els();
+    check('Text (T)', e.some((x) => x.kind === 'text' && /Hello/.test(x.text)), `click and type creates text (${e.map((x) => x.kind)})`);
+    check('Text (T)', e.some((x) => x.kind === 'text' && ('tracking' in x || 'letterSpacing' in x)), 'letter spacing (tracking) setting');
+
+    // Gradient transform
+    const gt = await ed(() => Object.keys(globalThis.celloop_editor.commands.list ? {} : {}).length);
+    const hasGT = await ed(() => /gradient/i.test(document.querySelector('.tools')?.innerHTML ?? '') || [...document.querySelectorAll('[title]')].some((n) => /Gradient Transform/i.test(n.getAttribute('title'))));
+    check('Gradient Transform (F)', hasGT, 'Gradient Transform tool');
+
+    // Timeline
+    console.log('Timeline');
+    await fresh();
+    await key('r');
+    await drag([[300, 200], [400, 300]]);
+    await ed(() => globalThis.celloop_editor.app.setFrame(9));
+    await key('F6');
+    let k = await kf();
+    check('Timeline F6', k.length === 2 && k[1].frame === 9 && k[1].n === 1, `Insert Keyframe at frame 10 copies the content (${JSON.stringify(k)})`);
+    await ed(() => globalThis.celloop_editor.app.setFrame(14));
+    await key('F7');
+    k = await kf();
+    check('Timeline F7', k.length === 3 && k[2].n === 0, 'Insert Blank Keyframe makes an empty keyframe');
+    const fc0 = await ed(() => globalThis.celloop_editor.app.timeline.frameCount);
+    await ed(() => globalThis.celloop_editor.app.setFrame(3));
+    await key('F5');
+    k = await kf();
+    check('Timeline F5', k[1].frame === 10, `Insert Frame pushes later keyframes along (${k.map((x) => x.frame)})`);
+    await key('Shift+F5');
+    k = await kf();
+    check('Timeline Shift+F5', k[1].frame === 9, `Remove Frames pulls them back (${k.map((x) => x.frame)})`);
+    await ed(() => globalThis.celloop_editor.app.setFrame(9));
+    await key('Shift+F6');
+    k = await kf();
+    check('Timeline Shift+F6', k.length === 2, `Clear Keyframe removes the key, not the time (${k.map((x) => x.frame)})`);
+    const fc1 = await ed(() => globalThis.celloop_editor.app.timeline.frameCount);
+    check('Timeline Shift+F6', fc1 >= fc0, `frame count kept (${fc0} → ${fc1})`);
+
+    // Tweens
+    console.log('Tweens');
+    await fresh();
+    await key('r');
+    await drag([[100, 300], [150, 350]]);
+    await key('v');
+    await ed(() => globalThis.celloop_editor.app.selectAll());
+    await key('F8');
+    await page.locator('dialog.form-dialog input').first().fill('Box');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(150);
+    await ed(() => globalThis.celloop_editor.commands.run('insert.motionTween'));
+    await page.waitForTimeout(100);
+    await ed(() => globalThis.celloop_editor.app.setFrame(23));
+    await ed(() => globalThis.celloop_editor.app.selectAll());
+    await drag([[125, 325], [725, 325]]);
+    const mid = await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      app.setFrame(11);
+      const el = app.resolved().elements[0];
+      return el?.tf?.x ?? null;
+    });
+    check('Motion tween', mid !== null && mid > 150 && mid < 650, `moving the object at a later frame creates an in-between at frame 12 (x offset ${mid && Math.round(mid)})`);
+
+    await fresh();
+    await key('o');
+    await drag([[300, 300], [400, 400]]);
+    await ed(() => globalThis.celloop_editor.app.setFrame(19));
+    await key('F7');
+    await key('r');
+    await drag([[500, 300], [600, 400]]);
+    await ed(() => globalThis.celloop_editor.app.setFrame(5));
+    await ed(() => globalThis.celloop_editor.commands.run('insert.shapeTween'));
+    await page.waitForTimeout(100);
+    const shapeMid = await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      app.setFrame(10);
+      return app.resolved().elements.map((x) => x.kind);
+    });
+    check('Shape tween', shapeMid.length === 1 && shapeMid[0] !== 'oval' && shapeMid[0] !== 'rect', `circle morphs to a square (frame 11 shows ${shapeMid})`);
+    const hints = await ed(() => [...document.querySelectorAll('.menu-item, [title]')].some((n) => /shape hint/i.test(n.textContent + (n.getAttribute('title') ?? ''))));
+    check('Shape tween', hints, 'Shape Hints');
+
+    // Symbols
+    console.log('Symbols');
+    await fresh();
+    await key('r');
+    await drag([[300, 300], [350, 350]]);
+    await ed(() => globalThis.celloop_editor.app.selectAll());
+    await key('F8');
+    await page.locator('dialog.form-dialog input').first().fill('Btn');
+    await page.locator('dialog.form-dialog select').first().selectOption('button');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(150);
+    const btn = await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      const s = app.doc.library.find((i) => i.name === 'Btn');
+      return s && { type: s.type, frames: s.timeline.frameCount, labels: s.timeline.layers.flatMap((l) => l.keyframes.map((k) => k.label)).filter(Boolean) };
+    });
+    check('Button symbol', btn?.type === 'button', `Convert to Symbol › Button (${JSON.stringify(btn)})`);
+    check('Button symbol', btn && btn.frames >= 4, 'button has Up / Over / Down / Hit frames');
+
+    // 3D
+    check('3D Rotation (W) / Translation (G)', false, 'no 3D tools for movie clips');
+
+    // Views
+    console.log('View');
+    await fresh();
+    const z0 = await ed(() => globalThis.celloop_editor.stage.view()[0]);
+    await key('Control+=');
+    const z1 = await ed(() => globalThis.celloop_editor.stage.view()[0]);
+    check('Zoom', z1 > z0, `Ctrl+= zooms in (${z0.toFixed(2)} → ${z1.toFixed(2)})`);
+    const undoLen = await ed(() => globalThis.celloop_editor.app.history.done.length);
+    check('Zoom', undoLen === 0, 'zooming is not an undo step');
+    await key('h');
+    const v0 = await ed(() => globalThis.celloop_editor.stage.view()[4]);
+    await drag([[400, 400], [500, 400]]);
+    const v1 = await ed(() => globalThis.celloop_editor.stage.view()[4]);
+    check('Hand (H)', Math.abs(v1 - v0) > 20, 'Hand drag pans the view');
+    await key('v');
+    const s0 = await scr(400, 400);
+    await page.keyboard.down('Space');
+    await page.mouse.move(s0.x, s0.y);
+    await page.mouse.down();
+    await page.mouse.move(s0.x + 100, s0.y, { steps: 4 });
+    await page.mouse.up();
+    await page.keyboard.up('Space');
+    const v2 = await ed(() => globalThis.celloop_editor.stage.view()[4]);
+    check('Temporary pan', Math.abs(v2 - v1) > 20, 'Space + drag pans with any tool');
+    check('Temporary pan', (await els()).length === 0, 'Space + drag does not draw or move anything');
+
+    check('Console', errors.length === 0, `no console errors${errors.length ? `: ${errors.slice(0, 5).join(' | ')}` : ''}`);
+    const bad = results.filter((r) => !r.ok);
+    console.log(`\n${results.length - bad.length} of ${results.length} behave like the reference. Not yet:`);
+    for (const r of bad) console.log(`  - [${r.area}] ${r.msg}`);
+  } finally {
+    await browser.close();
+    try {
+      if (process.platform === 'win32') server.kill();
+      else process.kill(-server.pid);
+    } catch {}
+  }
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

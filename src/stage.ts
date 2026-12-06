@@ -67,6 +67,23 @@ export class Stage implements StageApi {
     this.resize();
   }
 
+  /** Keys for the active tool: Enter/Escape for the Pen, Escape to drop a shape mid-drag. */
+  handleToolKey(e: KeyboardEvent): boolean {
+    if (e.key === 'Escape' && this.down) {
+      const tool = this.down.tool;
+      this.down = null;
+      if (tool.key?.(e)) {
+        this.invalidate();
+        return true;
+      }
+      if (tool.abort) tool.abort();
+      else tool.up?.(this.ptr(new PointerEvent('pointerup')));
+      this.invalidate();
+      return true;
+    }
+    return this.tool.key?.(e) ?? false;
+  }
+
   // --- View --------------------------------------------------------------------------
 
   get tool(): Tool {

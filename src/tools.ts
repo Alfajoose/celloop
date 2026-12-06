@@ -80,6 +80,8 @@ export interface Tool {
   key?(e: KeyboardEvent): boolean;
   overlay?(ctx: CanvasRenderingContext2D): void;
   cancel?(): void;
+  /** Escape while the pointer is down: drop the stroke or shape being drawn. */
+  abort?(): void;
 }
 
 const ACCENT = '#2d8ceb';
@@ -1256,6 +1258,12 @@ function freehandTool(st: StageApi, kind: 'pencil' | 'brush'): Tool {
       widths = [];
       st.invalidate();
     },
+    abort() {
+      active = false;
+      pts = [];
+      widths = [];
+      st.invalidate();
+    },
     overlay(ctx) {
       if (!active || pts.length < 2) return;
       const m = mul(st.view(), st.levelM());
@@ -1338,6 +1346,10 @@ function shapeTool(st: StageApi, kind: 'line' | 'rect' | 'oval' | 'star'): Tool 
         const label = { line: 'Line', rect: 'Rectangle', oval: 'Oval', star: 'PolyStar' }[kind];
         commit(app, label, (layer) => build(layer));
       }
+      start = cur = null;
+      st.invalidate();
+    },
+    abort() {
       start = cur = null;
       st.invalidate();
     },
@@ -1504,6 +1516,13 @@ function eraserTool(st: StageApi): Tool {
     hover(p) {
       cursor = p.screen;
       st.invalidate();
+    },
+    abort() {
+      if (!active) return;
+      active = false;
+      pts = [];
+      app.cancelGesture();
+      app.emit('frame');
     },
     up() {
       if (!active) return;
