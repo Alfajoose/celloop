@@ -122,7 +122,9 @@ export interface ToolOptions {
   smoothing: number;
   pressure: boolean;
   objectDrawing: boolean;
-  eraserMode: 'normal' | 'objects';
+  eraserMode: 'normal' | 'fills' | 'lines' | 'selectedFills' | 'inside' | 'faucet' | 'objects';
+  brushMode: 'normal' | 'fills' | 'behind' | 'selection' | 'inside';
+  pencilMode: 'straighten' | 'smooth' | 'ink';
   eraserSize: number;
   rectRadius: number;
   ovalStart: number;
@@ -165,6 +167,8 @@ export class App {
     pressure: true,
     objectDrawing: false,
     eraserMode: 'normal',
+    brushMode: 'normal',
+    pencilMode: 'ink',
     eraserSize: 16,
     rectRadius: 0,
     ovalStart: 0,

@@ -1246,6 +1246,43 @@ function freehandTool(st: StageApi, kind: 'pencil' | 'brush'): Tool {
       }
       const n = s.pts.length;
       const closed = !isBrush && n > 6 && Math.hypot(s.pts[0] - s.pts[n - 2], s.pts[1] - s.pts[n - 1]) < 6 * st.unitsPerPx();
+      const mode = isBrush ? app.opts.brushMode : 'normal';
+      const pencil = kind === 'pencil' ? app.opts.pencilMode : 'ink';
+      if (mode !== 'normal' || pencil !== 'ink') {
+        const make = (): PathEl => {
+          const style: Style = isBrush
+            ? { stroke: app.opts.fillOn && app.opts.brushType !== 'paint' ? (typeof app.opts.fillColor === 'string' ? app.opts.fillColor : app.opts.strokeColor) : app.opts.strokeColor, strokeWidth: variable ? 0 : app.opts.brushSize, fill: null, dash: app.opts.brushType === 'paint' ? app.opts.dash : 'solid' }
+            : { stroke: app.opts.strokeColor, strokeWidth: app.opts.strokeWidth, fill: null, dash: app.opts.dash };
+          const el: PathEl = { id: uid('e'), kind: 'path', pts: s.pts, closed, style };
+          if (variable) el.widths = (w ?? s.pts.map(() => app.opts.brushSize)).map((x) => Math.round(x * 100) / 100);
+          return el;
+        };
+        const selected = new Set(app.selection.filter((q) => q.layerId === layer.id).map((q) => q.id));
+        const start = { x: local[0], y: local[1] };
+        pts = [];
+        widths = [];
+        void import('./shapeOps').then((o) => {
+          if (!canDraw(app, layer)) return;
+          app.edit(kind === 'pencil' ? 'Pencil' : 'Brush', () => {
+            const kf = app.editTarget(layer);
+            if (!kf) return;
+            let el: ShapeEl | null = make();
+            if (pencil === 'straighten') el = o.straightenShape(el) ?? el;
+            else if (pencil === 'smooth') el = o.smoothShape(el) ?? el;
+            if (mode !== 'normal') {
+              // A fixed-width Paint Brush stroke becomes a filled mark first.
+              if (!(el.kind === 'path' && el.widths?.length) && el.style.strokeWidth > 0) el = o.linesToFills(el, () => uid('e'))?.[0] ?? el;
+              el = o.clipPaint(el, kf.elements, mode, { selected, start, newId: () => uid('e') });
+            }
+            if (!el) return;
+            if (mode === 'behind') kf.elements.unshift(el);
+            else app.commitShape(kf, el);
+          });
+          st.invalidate();
+        });
+        st.invalidate();
+        return;
+      }
       commit(app, kind === 'pencil' ? 'Pencil' : 'Brush', () => {
         const style: Style = isBrush
           ? { stroke: app.opts.fillOn && app.opts.brushType !== 'paint' ? (typeof app.opts.fillColor === 'string' ? app.opts.fillColor : app.opts.strokeColor) : app.opts.strokeColor, strokeWidth: variable ? 0 : app.opts.brushSize, fill: null, dash: app.opts.brushType === 'paint' ? app.opts.dash : 'solid' }
@@ -1496,10 +1533,40 @@ function eraserTool(st: StageApi): Tool {
     kf.elements = kf.elements.filter((e) => e.kind === 'erase' || !hitElement(e, q.x, q.y, tol, app.doc));
   };
 
+  /** Faucet: remove the whole fill or outline under the pointer. */
+  const faucet = (t: Point) => {
+    const layer = app.layer;
+    const q = toLayer(app, layer, t);
+    const tol = 3 * st.unitsPerPx();
+    void import('./shapeOps').then((o) => {
+      app.edit('Faucet', () => {
+        const kf = app.editTarget(layer);
+        if (!kf) return;
+        for (let i = kf.elements.length - 1; i >= 0; i--) {
+          const el = kf.elements[i];
+          if (!isShape(el)) continue;
+          const part = o.partAt(el, q, tol);
+          if (!part) continue;
+          const filledStroke = el.kind === 'path' && !!el.widths?.length;
+          if (filledStroke || el.kind === 'line') kf.elements.splice(i, 1);
+          else if (part === 'stroke') {
+            if (el.style.fill) {
+              el.style.stroke = '';
+              el.style.strokeWidth = 0;
+            } else kf.elements.splice(i, 1);
+          } else if (el.style.stroke && el.style.strokeWidth > 0) el.style.fill = null;
+          else kf.elements.splice(i, 1);
+          return;
+        }
+      });
+    });
+  };
+
   return {
     cursor: 'none',
     down(p) {
       if (!canDraw(app)) return;
+      if (app.opts.eraserMode === 'faucet') return void faucet(p.t);
       active = true;
       app.beginGesture('Erase');
       if (app.opts.eraserMode === 'objects') eraseObjectsAt(p.t);
@@ -1527,7 +1594,29 @@ function eraserTool(st: StageApi): Tool {
     up() {
       if (!active) return;
       active = false;
-      if (app.opts.eraserMode !== 'objects' && pts.length) {
+      const mode = app.opts.eraserMode;
+      if (mode !== 'normal' && mode !== 'objects' && mode !== 'faucet' && pts.length) {
+        const layer = app.layer;
+        const inv = invert(layerMatrix(app.timeline, layer, app.frame));
+        const local: number[] = [];
+        for (let i = 0; i < pts.length; i += 2) {
+          const q = apply(inv, pts[i], pts[i + 1]);
+          local.push(q.x, q.y);
+        }
+        const size = app.opts.eraserSize * st.unitsPerPx();
+        const selected = new Set(app.selection.filter((s) => s.layerId === layer.id).map((s) => s.id));
+        pts = [];
+        void import('./shapeOps').then((o) => {
+          const kf = app.editTarget(layer);
+          const res = kf && o.eraseShapes(kf.elements, simplify(local, undefined, 0.3 * st.unitsPerPx()).pts, size, mode, { selected, start: { x: local[0], y: local[1] }, newId: () => uid('e') });
+          if (kf && res) kf.elements = res;
+          else if (mode === 'selectedFills' && !selected.size) app.notify('Select the fills to erase first');
+          app.endGesture();
+          st.invalidate();
+        });
+        return;
+      }
+      if (mode !== 'objects' && pts.length) {
         const layer = app.layer;
         const kf = app.editTarget(layer);
         if (kf) {

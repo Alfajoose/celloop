@@ -135,6 +135,19 @@ function ToolProps({ app }: { app: App }) {
                 onChange={(v) => set(() => (o.brushType = v))}
               />
             </Row>
+            <Row label="Brush mode">
+              <Select
+                value={o.brushMode}
+                options={[
+                  ['normal', 'Paint Normal'],
+                  ['fills', 'Paint Fills'],
+                  ['behind', 'Paint Behind'],
+                  ['selection', 'Paint Selection'],
+                  ['inside', 'Paint Inside'],
+                ]}
+                onChange={(v) => set(() => (o.brushMode = v))}
+              />
+            </Row>
             <Slider label="Size" value={o.brushSize} min={1} max={200} unit=" px" onChange={(v) => set(() => (o.brushSize = v))} />
             <Slider label="Smoothing" value={o.smoothing} min={0} max={100} onChange={(v) => set(() => (o.smoothing = v))} />
             <Check label="Pressure (pen tablet)" title="Use pen pressure from a tablet such as XP-Pen or Wacom" value={o.pressure} onChange={(v) => set(() => (o.pressure = v))} />
@@ -160,6 +173,17 @@ function ToolProps({ app }: { app: App }) {
           <StrokeFill app={app} />
           {tool === 'pencil' && (
             <Section title="Pencil">
+              <Row label="Pencil mode">
+                <Select
+                  value={o.pencilMode}
+                  options={[
+                    ['straighten', 'Straighten'],
+                    ['smooth', 'Smooth'],
+                    ['ink', 'Ink'],
+                  ]}
+                  onChange={(v) => set(() => (o.pencilMode = v))}
+                />
+              </Row>
               <Slider label="Smoothing" value={o.smoothing} min={0} max={100} onChange={(v) => set(() => (o.smoothing = v))} />
             </Section>
           )}
@@ -253,6 +277,11 @@ function ToolProps({ app }: { app: App }) {
               value={o.eraserMode}
               options={[
                 ['normal', 'Erase normal'],
+                ['fills', 'Erase fills'],
+                ['lines', 'Erase lines'],
+                ['selectedFills', 'Erase selected fills'],
+                ['inside', 'Erase inside'],
+                ['faucet', 'Faucet (whole fill or line)'],
                 ['objects', 'Erase objects'],
               ]}
               onChange={(v) => set(() => (o.eraserMode = v))}

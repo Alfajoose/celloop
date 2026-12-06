@@ -4,6 +4,7 @@
 // whose extra contours carry islands and holes.
 
 import Paper from 'paper/dist/paper-core';
+import { elementMatrix } from './evaluate';
 import { simplify } from './geometry';
 import { clone, type BezierEl, type BezierNode, type ShapeEl } from './model';
 import { buildShape, isFilledStroke, PathData } from './shapes';
@@ -272,4 +273,191 @@ export function expandFill(el: ShapeEl, d: number): BezierEl | null {
   const out = toBezier(childPaths(res), el, el.id, style, true);
   if (out) delete out.cuts;
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Eraser and brush painting modes. Everything here works in the layer's space:
+// each shape's own transform is applied on the way in and undone on the way out.
+
+export type EraseMode = 'fills' | 'lines' | 'selectedFills' | 'inside';
+export type PaintMode = 'normal' | 'fills' | 'behind' | 'selection' | 'inside';
+
+function paperMatrix(el: ShapeEl): paper.Matrix {
+  const m = el.tf ? elementMatrix(el.tf) : [1, 0, 0, 1, 0, 0];
+  return new (P().Matrix)(m[0], m[1], m[2], m[3], m[4], m[5]);
+}
+
+/** A shape's filled area, in layer space (null when it has none). */
+function fillAreaIn(el: ShapeEl): paper.PathItem | null {
+  if (el.kind === 'line') return null;
+  if (!isFilledStroke(el)) {
+    if (!el.style.fill) return null;
+    if ((el.kind === 'path' || el.kind === 'bezier') && !el.closed) return null;
+  }
+  const a = areaOf(el);
+  a.transform(paperMatrix(el));
+  return a;
+}
+
+/** A shape's stroke as an area, in layer space (null when it has none). */
+function strokeAreaIn(el: ShapeEl): paper.PathItem | null {
+  if (isFilledStroke(el) || !el.style.stroke || el.style.strokeWidth <= 0) return null;
+  const a = strokeArea(pathsOf(el), el.style.strokeWidth);
+  a?.transform(paperMatrix(el));
+  return a;
+}
+
+/** The area swept by an eraser or brush of diameter `size` along `pts` (layer space). */
+export function sweepArea(pts: number[], size: number): paper.PathItem | null {
+  if (pts.length < 2) return null;
+  const path = new (P().Path)({ insert: false });
+  for (let i = 0; i < pts.length; i += 2) path.add(new (P().Point)(pts[i], pts[i + 1]));
+  if (pts.length === 2) path.add(new (P().Point)(pts[0] + 0.01, pts[1]));
+  return strokeArea([path], size);
+}
+
+/** Back from layer space into a Bézier shape shaped like `like` (its transform kept). */
+function fromLayer(area: paper.PathItem, like: ShapeEl, id: string, style: ShapeEl['style']): BezierEl | null {
+  const a = area.clone({ insert: false }) as paper.PathItem;
+  a.transform(paperMatrix(like).inverted());
+  const out = toBezier(childPaths(a), like, id, style, true);
+  if (out) delete out.cuts;
+  return out;
+}
+
+const overlaps = (a: paper.PathItem, b: paper.PathItem) => a.bounds.intersects(b.bounds);
+const empty = (a: paper.PathItem | null) => !a || Math.abs((a as paper.Path).area ?? 0) < 0.5;
+const noStroke = (s: ShapeEl['style']) => ({ ...clone(s), stroke: '', strokeWidth: 0 });
+
+/**
+ * Geometric eraser modes. Fills: erase only filled areas, leaving outlines.
+ * Lines: erase only outlines. Selected fills: fills of the selected shapes.
+ * Inside: only the fill the stroke started in. Returns the new element list,
+ * or null when nothing changed.
+ */
+export function eraseShapes<E extends { id: string; kind: string }>(
+  els: E[],
+  pts: number[],
+  size: number,
+  mode: EraseMode,
+  opts: { selected?: Set<string>; start?: { x: number; y: number }; newId: () => string },
+): E[] | null {
+  const cutter = sweepArea(pts, size);
+  if (!cutter) return null;
+  let insideId: string | null = null;
+  if (mode === 'inside' && opts.start) {
+    const pt = new (P().Point)(opts.start.x, opts.start.y);
+    for (let i = els.length - 1; i >= 0 && !insideId; i--) {
+      const el = els[i] as unknown as ShapeEl;
+      if (!isShapeLike(el)) continue;
+      const a = fillAreaIn(el);
+      if (a?.contains(pt)) insideId = el.id;
+    }
+    if (!insideId) return null;
+  }
+  let changed = false;
+  const out: E[] = [];
+  for (const e of els) {
+    const el = e as unknown as ShapeEl;
+    if (!isShapeLike(el)) {
+      out.push(e);
+      continue;
+    }
+    const wantsFill = mode === 'fills' || (mode === 'selectedFills' && opts.selected?.has(el.id)) || (mode === 'inside' && el.id === insideId);
+    if (wantsFill) {
+      const fill = fillAreaIn(el);
+      if (!fill || !overlaps(fill, cutter)) {
+        out.push(e);
+        continue;
+      }
+      changed = true;
+      const rest = fill.subtract(cutter, { insert: false });
+      const style = isFilledStroke(el) ? { stroke: '', strokeWidth: 0, fill: el.style.stroke } : noStroke(el.style);
+      const kept = empty(rest) ? null : fromLayer(rest, el, el.id, style);
+      if (kept) out.push(kept as unknown as E);
+      if (!isFilledStroke(el) && el.style.stroke && el.style.strokeWidth > 0) {
+        const line = clone(el);
+        line.id = kept ? opts.newId() : el.id;
+        line.style.fill = null;
+        delete line.cuts;
+        out.push(line as unknown as E);
+      }
+      continue;
+    }
+    if (mode === 'lines') {
+      const line = strokeAreaIn(el);
+      if (!line || !overlaps(line, cutter)) {
+        out.push(e);
+        continue;
+      }
+      changed = true;
+      const hasFill = !!fillAreaIn(el);
+      if (hasFill) {
+        const f = clone(el);
+        f.style = noStroke(el.style);
+        out.push(f as unknown as E);
+      }
+      const rest = line.subtract(cutter, { insert: false });
+      const kept = empty(rest) ? null : fromLayer(rest, el, hasFill ? opts.newId() : el.id, { stroke: '', strokeWidth: 0, fill: el.style.stroke });
+      if (kept) out.push(kept as unknown as E);
+      continue;
+    }
+    out.push(e);
+  }
+  return changed ? out : null;
+}
+
+function isShapeLike(el: { kind: string }): el is ShapeEl {
+  return ['path', 'bezier', 'rect', 'oval', 'line', 'star'].includes(el.kind);
+}
+
+/** Which part of a shape is at `p` (layer space): its stroke, its fill, or neither. */
+export function partAt(el: ShapeEl, p: { x: number; y: number }, tol: number): 'stroke' | 'fill' | null {
+  const pt = new (P().Point)(p.x, p.y);
+  const s = strokeAreaIn(el);
+  if (s && (s.contains(pt) || s.getNearestPoint(pt).getDistance(pt) <= tol)) return 'stroke';
+  if (fillAreaIn(el)?.contains(pt)) return 'fill';
+  return null;
+}
+
+/**
+ * Brush painting modes. The brush mark `mark` (a filled stroke in layer space)
+ * is clipped against the artwork already on the keyframe:
+ * Fills paints over fills and empty areas but not outlines, Behind paints only
+ * empty areas, Selection only inside the selected fills, Inside only inside the
+ * fill the stroke started in. Returns the clipped mark, or null for nothing left.
+ */
+export function clipPaint(mark: ShapeEl, others: { id: string; kind: string }[], mode: PaintMode, opts: { selected?: Set<string>; start?: { x: number; y: number }; newId: () => string }): ShapeEl | null {
+  if (mode === 'normal') return mark;
+  let area = fillAreaIn(mark);
+  if (!area) return mark;
+  const shapes = others.filter(isShapeLike) as ShapeEl[];
+  const unite = (items: (paper.PathItem | null)[]) => unionAll(items.filter((x): x is paper.PathItem => !!x && overlaps(x, area!)));
+  if (mode === 'fills') {
+    const lines = unite(shapes.map(strokeAreaIn));
+    if (lines) area = area.subtract(lines, { insert: false });
+  } else if (mode === 'behind') {
+    const all = unite(shapes.flatMap((s) => [fillAreaIn(s), strokeAreaIn(s)]));
+    if (all) area = area.subtract(all, { insert: false });
+  } else if (mode === 'selection') {
+    const sel = unite(shapes.filter((s) => opts.selected?.has(s.id)).map(fillAreaIn));
+    if (!sel) return null;
+    area = area.intersect(sel, { insert: false });
+  } else if (mode === 'inside') {
+    const pt = opts.start && new (P().Point)(opts.start.x, opts.start.y);
+    let target: paper.PathItem | null = null;
+    for (let i = shapes.length - 1; i >= 0 && pt && !target; i--) {
+      const a = fillAreaIn(shapes[i]);
+      if (a?.contains(pt)) target = a;
+    }
+    if (target) area = area.intersect(target, { insert: false });
+    else {
+      // Started in an empty area: paint only the empty area.
+      const all = unite(shapes.flatMap((s) => [fillAreaIn(s), strokeAreaIn(s)]));
+      if (all) area = area.subtract(all, { insert: false });
+    }
+  }
+  if (empty(area)) return null;
+  const fill = isFilledStroke(mark) ? mark.style.stroke : mark.style.fill;
+  return fromLayer(area, { ...mark, tf: undefined } as ShapeEl, mark.id, { stroke: '', strokeWidth: 0, fill });
 }

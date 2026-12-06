@@ -15,7 +15,8 @@
     "dist:win": "npm run build && electron-builder --win",
     "dist:mac": "npm run build && electron-builder --mac",
     "dist:linux": "npm run build && electron-builder --linux",
-    "acceptance": "npm run build && node scripts/acceptance.cjs"
+    "acceptance": "npm run build && node scripts/acceptance.cjs",
+    "tool-audit": "npm run build && node scripts/tool-audit.cjs"
   },
   "repository": {
     "type": "git",

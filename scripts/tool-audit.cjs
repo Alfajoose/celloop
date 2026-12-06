@@ -143,17 +143,54 @@ async function main() {
     await drag([[300, 300], [330, 320], [360, 300], [390, 330], [420, 300]]);
     e = await els();
     check('Pencil (Shift+Y)', e.length === 1 && (e[0].kind === 'path' || e[0].kind === 'bezier'), `freehand line recorded (${e[0]?.kind})`);
-    const pencilModes = await ed(() => Object.keys(globalThis.celloop_editor.app.opts).filter((k) => /pencil/i.test(k)));
-    check('Pencil (Shift+Y)', pencilModes.length > 0, `Straighten / Smooth / Ink pencil modes (options: ${pencilModes.join(', ') || 'none'})`);
-
+    await fresh();
+    await ed(() => (globalThis.celloop_editor.app.opts.pencilMode = 'straighten'));
+    await key('Shift+y');
+    await drag([[300, 300], [350, 302], [400, 299], [400, 350], [401, 400]]);
+    await page.waitForTimeout(200);
+    e = await els();
+    check('Pencil (Shift+Y)', e.length === 1 && e[0].kind === 'bezier', `Straighten mode cleans the line into a Bézier (${e[0]?.kind})`);
+    await ed(() => (globalThis.celloop_editor.app.opts.pencilMode = 'ink'));
     await fresh();
     await key('b');
     await drag([[300, 300], [350, 320], [400, 300]]);
     e = await els();
     check('Brush (B)', e.length === 1, `brush stroke recorded (${e[0]?.kind})`);
-    const brushModes = await ed(() => Object.keys(globalThis.celloop_editor.app.opts).filter((k) => /brushMode|paintMode/i.test(k)));
-    check('Brush (B)', brushModes.length > 0, `Paint Normal / Fills / Behind / Selection / Inside modes (options: ${brushModes.join(', ') || 'none'})`);
-
+    const pixel = (x, y) => ed(async ([x, y]) => {
+      const c = globalThis.celloop_editor;
+      const p = await c.framePixels(c.app.doc, c.movieFrames(c.app.doc)[0]);
+      return Array.from(p.data.slice((y * p.width + x) * 4, (y * p.width + x) * 4 + 3));
+    }, [x, y]);
+    const brushMode = async (mode) => {
+      await fresh();
+      await ed(() => Object.assign(globalThis.celloop_editor.app.opts, { fillColor: '#ffff00', strokeColor: '#000000', strokeWidth: 8 }));
+      await key('r');
+      await drag([[300, 200], [400, 300]]);
+      await ed((m) => Object.assign(globalThis.celloop_editor.app.opts, { brushMode: m, brushType: 'classic', brushSize: 20, fillColor: '#0000ff' }), mode);
+      await key('b');
+      await drag([[350, 250], [450, 250], [550, 250]]);
+      await page.waitForTimeout(250);
+      return { fill: await pixel(330, 250), edge: await pixel(400, 250), out: await pixel(500, 250) };
+    };
+    const isBlue = (p) => p[2] > 200 && p[0] < 60 && p[1] < 60;
+    let bm = await brushMode('normal');
+    check('Brush (B)', isBlue(bm.fill) || isBlue(bm.edge) || isBlue(bm.out), 'Paint Normal paints over everything');
+    bm = await brushMode('fills');
+    check('Brush (B)', isBlue(bm.out) && !isBlue(bm.edge), `Paint Fills keeps outlines on top (outline pixel ${bm.edge}, empty ${bm.out})`);
+    bm = await brushMode('behind');
+    check('Brush (B)', isBlue(bm.out) && !isBlue(bm.edge), `Paint Behind paints only empty areas (outline ${bm.edge}, empty ${bm.out})`);
+    bm = await brushMode('inside');
+    check('Brush (B)', !isBlue(bm.out) && !isBlue(bm.edge), `Paint Inside stays inside the fill it started in (outside ${bm.out})`);
+    await fresh();
+    await key('r');
+    await drag([[300, 200], [400, 300]]);
+    await ed(() => globalThis.celloop_editor.app.selectAll());
+    await ed(() => Object.assign(globalThis.celloop_editor.app.opts, { brushMode: 'selection', brushType: 'classic', brushSize: 20, fillColor: '#0000ff' }));
+    await key('b');
+    await drag([[200, 250], [500, 250]]);
+    await page.waitForTimeout(250);
+    check('Brush (B)', isBlue(await pixel(330, 250)) && !isBlue(await pixel(460, 250)), 'Paint Selection paints only inside the selected fill');
+    await ed(() => (globalThis.celloop_editor.app.opts.brushMode = 'normal'));
     await fresh();
     await key('p');
     await click(300, 300);
@@ -299,8 +336,31 @@ async function main() {
     await drag([[280, 250], [420, 250]]);
     e = await els();
     check('Eraser (E)', JSON.stringify(e) !== '[]' && (e.length !== 1 || e[0].kind !== 'rect' || e.some((x) => x.kind === 'erase')), `erasing across a shape changes it (${e.map((x) => x.kind)})`);
-    const eraserModes = await ed(() => globalThis.celloop_editor.app.opts.eraserMode);
-    check('Eraser (E)', false, `Erase Fills / Lines / Selected Fills / Inside modes and the faucet (current options: normal, objects; now ${eraserModes})`);
+    const eraseMode = async (mode, pts = [[250, 250], [450, 250]]) => {
+      await fresh();
+      await ed(() => Object.assign(globalThis.celloop_editor.app.opts, { fillColor: '#ffff00', strokeColor: '#000000', strokeWidth: 8 }));
+      await key('r');
+      await drag([[300, 200], [400, 300]]);
+      await ed((m) => Object.assign(globalThis.celloop_editor.app.opts, { eraserMode: m, eraserSize: 30 }), mode);
+      await key('e');
+      if (mode === 'faucet') await click(...pts[0]);
+      else await drag(pts);
+      await page.waitForTimeout(250);
+      return { fill: await pixel(350, 250), edge: await pixel(301, 250), els: await els() };
+    };
+    const isYellow = (p) => p[0] > 200 && p[1] > 200 && p[2] < 80;
+    const isBlack = (p) => p[0] < 70 && p[1] < 70 && p[2] < 70;
+    let em = await eraseMode('fills');
+    check('Eraser (E)', !isYellow(em.fill) && isBlack(em.edge), `Erase Fills removes fill but keeps the outline (fill ${em.fill}, outline ${em.edge})`);
+    em = await eraseMode('lines');
+    check('Eraser (E)', isYellow(em.fill) && !isBlack(em.edge), `Erase Lines removes outline but keeps the fill (fill ${em.fill}, outline ${em.edge})`);
+    em = await eraseMode('inside', [[350, 250], [450, 250]]);
+    check('Eraser (E)', !isYellow(em.fill) && isBlack(em.edge), 'Erase Inside erases only inside the fill it started in');
+    em = await eraseMode('faucet', [[350, 250]]);
+    check('Eraser (E)', !isYellow(em.fill) && isBlack(em.edge), `Faucet removes the whole fill with one click (fill ${em.fill})`);
+    em = await eraseMode('faucet', [[300, 250]]);
+    check('Eraser (E)', isYellow(em.fill) && !isBlack(em.edge), 'Faucet on an outline removes the whole outline');
+    await ed(() => (globalThis.celloop_editor.app.opts.eraserMode = 'normal'));
 
     // Merge vs object drawing
     console.log('Merge and Object Drawing');
