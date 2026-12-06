@@ -424,6 +424,92 @@ Center Stage (Ctrl+0) ¦ Centrar escenario (Ctrl+0) ¦ Centrer la scène (Ctrl+0
 Reset view rotation ¦ Restablecer rotación de vista ¦ Réinitialiser la rotation de la vue ¦ Ansichtsdrehung zurücksetzen ¦ Redefinir rotação da visualização ¦ 表示の回転をリセット ¦ 重置视图旋转
 Layers ¦ Capas ¦ Calques ¦ Ebenen ¦ Camadas ¦ レイヤー ¦ 图层
 
+Changes apply to new shapes. ¦ Los cambios se aplican a las formas nuevas. ¦ Les modifications s'appliquent aux nouvelles formes. ¦ Änderungen gelten für neue Formen. ¦ As alterações valem para novas formas. ¦ 変更は新しいシェイプに適用されます。 ¦ 更改将应用于新形状。
+Changes apply to the selection and new shapes. ¦ Los cambios se aplican a la selección y a las formas nuevas. ¦ Les modifications s'appliquent à la sélection et aux nouvelles formes. ¦ Änderungen gelten für die Auswahl und neue Formen. ¦ As alterações valem para a seleção e novas formas. ¦ 変更は選択範囲と新しいシェイプに適用されます。 ¦ 更改将应用于所选内容和新形状。
+Click a shape to apply the stroke colour, size and style. ¦ Haz clic en una forma para aplicar el color, tamaño y estilo del trazo. ¦ Cliquez sur une forme pour appliquer la couleur, l'épaisseur et le style du contour. ¦ Klicken Sie auf eine Form, um Strichfarbe, -stärke und -stil anzuwenden. ¦ Clique em uma forma para aplicar a cor, o tamanho e o estilo do traçado. ¦ シェイプをクリックすると線のカラー、太さ、スタイルを適用します。 ¦ 单击形状以应用笔触颜色、大小和样式。
+Click inside an outline to fill it. Gradients from the Color panel are used too. ¦ Haz clic dentro de un contorno para rellenarlo. También se usan los degradados del panel Color. ¦ Cliquez dans un contour pour le remplir. Les dégradés du panneau Couleur sont aussi utilisés. ¦ Klicken Sie in eine Kontur, um sie zu füllen. Verläufe aus dem Farbe-Bedienfeld werden ebenfalls verwendet. ¦ Clique dentro de um contorno para preenchê-lo. Os gradientes do painel Cor também são usados. ¦ 輪郭の内側をクリックして塗りつぶします。カラーパネルのグラデーションも使えます。 ¦ 在轮廓内单击以填充。也会使用颜色面板中的渐变。
+Click to add corners, drag for curves. Click the first point to close; Enter or double-click finishes. ¦ Haz clic para añadir esquinas y arrastra para curvas. Haz clic en el primer punto para cerrar; Intro o doble clic termina. ¦ Cliquez pour ajouter des angles, faites glisser pour des courbes. Cliquez sur le premier point pour fermer ; Entrée ou double-clic termine. ¦ Klicken für Ecken, ziehen für Kurven. Klicken Sie auf den ersten Punkt zum Schließen; Eingabe oder Doppelklick beendet. ¦ Clique para adicionar cantos e arraste para curvas. Clique no primeiro ponto para fechar; Enter ou clique duplo termina. ¦ クリックで角、ドラッグで曲線を追加します。最初の点をクリックすると閉じます。Enter またはダブルクリックで終了。 ¦ 单击添加角点，拖动绘制曲线。单击第一个点闭合；按 Enter 或双击结束。
+Double-click or drag an asset onto the stage. It is added to the Library. ¦ Haz doble clic o arrastra un recurso al escenario. Se añade a la biblioteca. ¦ Double-cliquez ou faites glisser une ressource sur la scène. Elle est ajoutée à la bibliothèque. ¦ Doppelklicken oder ziehen Sie ein Asset auf die Bühne. Es wird der Bibliothek hinzugefügt. ¦ Clique duas vezes ou arraste um recurso para o palco. Ele é adicionado à biblioteca. ¦ アセットをダブルクリックするかステージにドラッグします。ライブラリに追加されます。 ¦ 双击资源或将其拖到舞台上。它会被添加到库中。
+Drag from one piece to another to link them with a bone. Then pose the chain by dragging with the Selection tool; posing on a new frame makes a keyframe. ¦ Arrastra de una pieza a otra para unirlas con un hueso. Luego posa la cadena arrastrando con la herramienta Selección; posar en un fotograma nuevo crea un fotograma clave. ¦ Faites glisser d'une pièce à une autre pour les relier par un os. Posez ensuite la chaîne avec l'outil Sélection ; poser sur une nouvelle image crée une image-clé. ¦ Ziehen Sie von einem Teil zum anderen, um sie mit einem Bone zu verbinden. Posieren Sie die Kette dann mit dem Auswahlwerkzeug; Posieren auf einem neuen Bild erzeugt ein Schlüsselbild. ¦ Arraste de uma peça a outra para ligá-las com um osso. Depois pose a cadeia arrastando com a ferramenta Seleção; posar em um novo quadro cria um quadro-chave. ¦ パーツから別のパーツへドラッグするとボーンでつながります。選択ツールでドラッグしてポーズを付けます。新しいフレームでポーズを付けるとキーフレームになります。 ¦ 从一个部件拖到另一个部件以用骨骼连接。然后用选择工具拖动来摆姿势；在新帧上摆姿势会创建关键帧。
+Drag on a bitmap or shape to bend it with a soft warp. Break symbols apart first to warp their artwork. ¦ Arrastra sobre un mapa de bits o una forma para curvarlo con una deformación suave. Separa primero los símbolos para deformar su contenido. ¦ Faites glisser sur un bitmap ou une forme pour le courber par une déformation douce. Séparez d'abord les symboles pour déformer leur contenu. ¦ Ziehen Sie auf einer Bitmap oder Form, um sie weich zu verkrümmen. Teilen Sie Symbole zuerst, um ihre Grafik zu verkrümmen. ¦ Arraste sobre um bitmap ou forma para curvá-lo com uma distorção suave. Separe os símbolos antes para distorcer seu conteúdo. ¦ ビットマップやシェイプ上をドラッグすると柔らかく曲げられます。シンボルは先に分解してください。 ¦ 在位图或形状上拖动以柔和变形。请先分离元件再变形其内容。
+Drawing Object ¦ Objeto de dibujo ¦ Objet de dessin ¦ Zeichnungsobjekt ¦ Objeto de desenho ¦ 描画オブジェクト ¦ 绘制对象
+Fluid Brush varies width with pressure (or speed with a mouse). [ and ] change the size. ¦ El pincel fluido varía el grosor con la presión (o la velocidad con el ratón). [ y ] cambian el tamaño. ¦ Le pinceau fluide varie l'épaisseur selon la pression (ou la vitesse à la souris). [ et ] changent la taille. ¦ Der Fluid-Pinsel ändert die Breite mit dem Druck (oder der Geschwindigkeit mit der Maus). [ und ] ändern die Größe. ¦ O pincel fluido varia a largura com a pressão (ou a velocidade com o mouse). [ e ] mudam o tamanho. ¦ 流体ブラシは筆圧 (マウスでは速度) で太さが変わります。[ と ] でサイズを変更。 ¦ 流畅画笔随压力 (使用鼠标时随速度) 改变粗细。[ 和 ] 调整大小。
+Frame label ¦ Etiqueta de fotograma ¦ Étiquette d'image ¦ Bildbezeichnung ¦ Rótulo do quadro ¦ フレームラベル ¦ 帧标签
+Import to library ¦ Importar a la biblioteca ¦ Importer dans la bibliothèque ¦ In Bibliothek importieren ¦ Importar para a biblioteca ¦ ライブラリに読み込み ¦ 导入到库
+Move over the stage ¦ Mueve el puntero sobre el escenario ¦ Survolez la scène ¦ Über die Bühne bewegen ¦ Mova sobre o palco ¦ ステージ上にポインターを移動 ¦ 在舞台上移动
+No script on this keyframe. ¦ Este fotograma clave no tiene script. ¦ Aucun script sur cette image-clé. ¦ Kein Skript auf diesem Schlüsselbild. ¦ Nenhum script neste quadro-chave. ¦ このキーフレームにスクリプトはありません。 ¦ 此关键帧上没有脚本。
+Nothing selected ¦ Nada seleccionado ¦ Aucune sélection ¦ Nichts ausgewählt ¦ Nada selecionado ¦ 何も選択されていません ¦ 未选择任何内容
+Nothing selected. ¦ Nada seleccionado. ¦ Aucune sélection. ¦ Nichts ausgewählt. ¦ Nada selecionado. ¦ 何も選択されていません。 ¦ 未选择任何内容。
+Overlapping raw shapes cut into each other. ¦ Las formas sin agrupar que se superponen se recortan entre sí. ¦ Les formes brutes qui se chevauchent se découpent. ¦ Überlappende Rohformen schneiden sich gegenseitig. ¦ Formas brutas sobrepostas se cortam. ¦ 重なり合うシェイプは互いを切り取ります。 ¦ 重叠的原始形状会互相切割。
+New shapes stay separate objects. ¦ Las formas nuevas siguen siendo objetos separados. ¦ Les nouvelles formes restent des objets séparés. ¦ Neue Formen bleiben getrennte Objekte. ¦ Novas formas continuam objetos separados. ¦ 新しいシェイプは別々のオブジェクトのままです。 ¦ 新形状保持为独立对象。
+Put the playhead inside a tween span to edit its easing. ¦ Coloca la cabeza lectora dentro de una interpolación para editar su suavizado. ¦ Placez la tête de lecture dans une interpolation pour modifier son accélération. ¦ Setzen Sie den Abspielkopf in einen Tween, um seine Beschleunigung zu bearbeiten. ¦ Coloque o indicador dentro de uma interpolação para editar a atenuação. ¦ 再生ヘッドをトゥイーン内に置くとイージングを編集できます。 ¦ 将播放头放在补间范围内以编辑其缓动。
+Put the selected item in a new folder ¦ Poner el elemento seleccionado en una carpeta nueva ¦ Placer l'élément sélectionné dans un nouveau dossier ¦ Ausgewähltes Element in neuen Ordner legen ¦ Colocar o item selecionado em uma nova pasta ¦ 選択した項目を新規フォルダーに入れる ¦ 将所选项目放入新文件夹
+Select a graphic symbol instance (for example a mouth set) to pick which of its frames shows. ¦ Selecciona una instancia de símbolo gráfico (por ejemplo, un juego de bocas) para elegir qué fotograma se muestra. ¦ Sélectionnez une occurrence de symbole graphique (par exemple un jeu de bouches) pour choisir l'image affichée. ¦ Wählen Sie eine Grafiksymbol-Instanz (z. B. einen Mundsatz), um das angezeigte Bild zu wählen. ¦ Selecione uma instância de símbolo gráfico (por exemplo, um conjunto de bocas) para escolher qual quadro aparece. ¦ グラフィックシンボルのインスタンス (口のセットなど) を選択すると、表示するフレームを選べます。 ¦ 选择一个图形元件实例 (例如一组口型) 来选择显示哪一帧。
+Select objects to see their properties. ¦ Selecciona objetos para ver sus propiedades. ¦ Sélectionnez des objets pour voir leurs propriétés. ¦ Wählen Sie Objekte, um ihre Eigenschaften zu sehen. ¦ Selecione objetos para ver suas propriedades. ¦ オブジェクトを選択するとプロパティが表示されます。 ¦ 选择对象以查看其属性。
+Shift draws a square; Alt draws from the centre. ¦ Mayús dibuja un cuadrado; Alt dibuja desde el centro. ¦ Maj dessine un carré ; Alt dessine depuis le centre. ¦ Umschalt zeichnet ein Quadrat, Alt zeichnet von der Mitte aus. ¦ Shift desenha um quadrado; Alt desenha a partir do centro. ¦ Shift で正方形、Alt で中心から描画。 ¦ Shift 绘制正方形；Alt 从中心绘制。
+Use pen pressure from a tablet such as XP-Pen or Wacom ¦ Usar la presión de una tableta como XP-Pen o Wacom ¦ Utiliser la pression d'une tablette comme XP-Pen ou Wacom ¦ Stiftdruck eines Tabletts wie XP-Pen oder Wacom verwenden ¦ Usar a pressão de uma mesa como XP-Pen ou Wacom ¦ XP-Pen や Wacom などのタブレットの筆圧を使う ¦ 使用 XP-Pen 或 Wacom 等数位板的压力
+frame ¦ fotograma ¦ image ¦ Bild ¦ quadro ¦ フレーム ¦ 帧
+items ¦ elementos ¦ éléments ¦ Elemente ¦ itens ¦ 項目 ¦ 个项目
+Uses ¦ Usos ¦ Utilisations ¦ Verwendungen ¦ Usos ¦ 使用数 ¦ 使用次数
+Search library ¦ Buscar en la biblioteca ¦ Rechercher dans la bibliothèque ¦ Bibliothek durchsuchen ¦ Pesquisar na biblioteca ¦ ライブラリを検索 ¦ 搜索库
+No matching items. ¦ No hay elementos coincidentes. ¦ Aucun élément correspondant. ¦ Keine passenden Elemente. ¦ Nenhum item correspondente. ¦ 一致する項目はありません。 ¦ 没有匹配的项目。
+objects selected. ¦ objetos seleccionados. ¦ objets sélectionnés. ¦ Objekte ausgewählt. ¦ objetos selecionados. ¦ 個のオブジェクトを選択中。 ¦ 个对象已选中。
+filter(s) ¦ filtro(s) ¦ filtre(s) ¦ Filter ¦ filtro(s) ¦ 個のフィルター ¦ 个滤镜
+No filters. ¦ Sin filtros. ¦ Aucun filtre. ¦ Keine Filter. ¦ Sem filtros. ¦ フィルターなし。 ¦ 无滤镜。
+Missing bitmap ¦ Falta el mapa de bits ¦ Bitmap manquant ¦ Bitmap fehlt ¦ Bitmap ausente ¦ ビットマップがありません ¦ 缺少位图
+Missing symbol ¦ Falta el símbolo ¦ Symbole manquant ¦ Symbol fehlt ¦ Símbolo ausente ¦ シンボルがありません ¦ 缺少元件
+Exposure of the keyframe at frame ¦ Exposición del fotograma clave del fotograma ¦ Exposition de l'image-clé de l'image ¦ Belichtung des Schlüsselbilds bei Bild ¦ Exposição do quadro-chave no quadro ¦ キーフレームの露出、フレーム ¦ 关键帧的延续，帧
+Play sound ¦ Reproducir sonido ¦ Lire le son ¦ Ton abspielen ¦ Reproduzir som ¦ サウンドを再生 ¦ 播放声音
+New Symbol (Ctrl+F8) ¦ Símbolo nuevo (Ctrl+F8) ¦ Nouveau symbole (Ctrl+F8) ¦ Neues Symbol (Strg+F8) ¦ Novo símbolo (Ctrl+F8) ¦ 新規シンボル (Ctrl+F8) ¦ 新建元件 (Ctrl+F8)
+Instance ¦ Instancia ¦ Occurrence ¦ Instanz ¦ Instância ¦ インスタンス ¦ 实例
+Instance name ¦ Nombre de instancia ¦ Nom d'occurrence ¦ Instanzname ¦ Nome da instância ¦ インスタンス名 ¦ 实例名称
+<Instance name> ¦ <Nombre de instancia> ¦ <Nom d'occurrence> ¦ <Instanzname> ¦ <Nome da instância> ¦ <インスタンス名> ¦ <实例名称>
+Swap symbol ¦ Intercambiar símbolo ¦ Permuter le symbole ¦ Symbol austauschen ¦ Trocar símbolo ¦ シンボルを入れ替え ¦ 交换元件
+Behaviour ¦ Comportamiento ¦ Comportement ¦ Verhalten ¦ Comportamento ¦ 動作 ¦ 行为
+Looping ¦ Reproducción en bucle ¦ Boucle ¦ Schleife ¦ Repetição ¦ ループ ¦ 循环
+Loop ¦ Bucle ¦ Boucle ¦ Schleife ¦ Repetir ¦ ループ ¦ 循环
+Play once ¦ Reproducir una vez ¦ Lire une fois ¦ Einmal abspielen ¦ Reproduzir uma vez ¦ 1 回再生 ¦ 播放一次
+Single frame ¦ Fotograma único ¦ Image unique ¦ Einzelbild ¦ Quadro único ¦ 単一フレーム ¦ 单帧
+Play reverse once ¦ Reproducir al revés una vez ¦ Lire à l'envers une fois ¦ Einmal rückwärts abspielen ¦ Reproduzir ao contrário uma vez ¦ 逆再生を 1 回 ¦ 倒放一次
+First frame ¦ Primer fotograma ¦ Première image ¦ Erstes Bild ¦ Primeiro quadro ¦ 最初のフレーム ¦ 第一帧
+Has a click action. ¦ Tiene una acción al hacer clic. ¦ A une action au clic. ¦ Hat eine Klick-Aktion. ¦ Tem uma ação de clique. ¦ クリック時のアクションがあります。 ¦ 有单击动作。
+No click action. ¦ Sin acción al hacer clic. ¦ Aucune action au clic. ¦ Keine Klick-Aktion. ¦ Sem ação de clique. ¦ クリック時のアクションはありません。 ¦ 无单击动作。
+Edit click action ¦ Editar acción al hacer clic ¦ Modifier l'action au clic ¦ Klick-Aktion bearbeiten ¦ Editar ação de clique ¦ クリック時のアクションを編集 ¦ 编辑单击动作
+Colour effect ¦ Efecto de color ¦ Effet de couleur ¦ Farbeffekt ¦ Efeito de cor ¦ カラー効果 ¦ 色彩效果
+Alpha ¦ Alfa ¦ Alpha ¦ Alpha ¦ Alfa ¦ アルファ ¦ Alpha
+Brightness ¦ Brillo ¦ Luminosité ¦ Helligkeit ¦ Brilho ¦ 明度 ¦ 亮度
+Tint ¦ Tinta ¦ Teinte ¦ Farbton ¦ Matiz ¦ 色合い ¦ 色调
+Tint colour ¦ Color de tinta ¦ Couleur de teinte ¦ Farbtonfarbe ¦ Cor do matiz ¦ 色合いのカラー ¦ 色调颜色
+Tint amount ¦ Cantidad de tinta ¦ Intensité de la teinte ¦ Farbtonstärke ¦ Intensidade do matiz ¦ 色合いの量 ¦ 色调数量
+Filters and blending ¦ Filtros y fusión ¦ Filtres et fusion ¦ Filter und Mischmodus ¦ Filtros e mesclagem ¦ フィルターと描画モード ¦ 滤镜和混合
+Open Effects panel ¦ Abrir panel Efectos ¦ Ouvrir le panneau Effets ¦ Effekte-Bedienfeld öffnen ¦ Abrir painel Efeitos ¦ エフェクトパネルを開く ¦ 打开效果面板
+Edit symbol ¦ Editar símbolo ¦ Modifier le symbole ¦ Symbol bearbeiten ¦ Editar símbolo ¦ シンボルを編集 ¦ 编辑元件
+Edit in place ¦ Editar en contexto ¦ Modifier en place ¦ An Ort und Stelle bearbeiten ¦ Editar no local ¦ その場で編集 ¦ 在当前位置编辑
+Orient to path ¦ Orientar según trazado ¦ Orienter selon la trajectoire ¦ An Pfad ausrichten ¦ Orientar pelo caminho ¦ パスに沿って方向を設定 ¦ 调整到路径
+Straighten path ¦ Enderezar trazado ¦ Redresser la trajectoire ¦ Pfad begradigen ¦ Endireitar caminho ¦ パスをまっすぐにする ¦ 拉直路径
+Drag the purple handle on stage to curve the path. ¦ Arrastra el tirador morado del escenario para curvar el trazado. ¦ Faites glisser la poignée violette sur la scène pour courber la trajectoire. ¦ Ziehen Sie den violetten Griff auf der Bühne, um den Pfad zu krümmen. ¦ Arraste a alça roxa no palco para curvar o caminho. ¦ ステージ上の紫のハンドルをドラッグするとパスが曲がります。 ¦ 拖动舞台上的紫色手柄来弯曲路径。
+Add a keyframe later on this layer to give the tween an end. ¦ Añade un fotograma clave más adelante en esta capa para dar un final a la interpolación. ¦ Ajoutez une image-clé plus loin sur ce calque pour terminer l'interpolation. ¦ Fügen Sie später auf dieser Ebene ein Schlüsselbild hinzu, um dem Tween ein Ende zu geben. ¦ Adicione um quadro-chave mais adiante nesta camada para dar um fim à interpolação. ¦ このレイヤーの後ろにキーフレームを追加するとトゥイーンの終点になります。 ¦ 在此图层后面添加关键帧作为补间的结束。
+Sync ¦ Sincronización ¦ Synchronisation ¦ Synchronisation ¦ Sincronização ¦ 同期 ¦ 同步
+Stream ¦ Flujo ¦ Flux ¦ Streaming ¦ Fluxo ¦ ストリーミング ¦ 数据流
+Event ¦ Evento ¦ Événement ¦ Ereignis ¦ Evento ¦ イベント ¦ 事件
+Repeat ¦ Repetir ¦ Répéter ¦ Wiederholen ¦ Repetir ¦ 繰り返し ¦ 重复
+Stream sounds follow the playhead when scrubbing; event sounds play through once triggered. ¦ Los sonidos de flujo siguen a la cabeza lectora al desplazarla; los de evento se reproducen enteros al activarse. ¦ Les sons en flux suivent la tête de lecture ; les sons d'événement sont lus en entier une fois déclenchés. ¦ Streaming-Töne folgen dem Abspielkopf beim Scrubben; Ereignis-Töne spielen nach dem Auslösen ganz ab. ¦ Sons de fluxo seguem o indicador ao arrastar; sons de evento tocam inteiros quando disparados. ¦ ストリーミングサウンドはスクラブ時に再生ヘッドに従い、イベントサウンドは開始すると最後まで再生されます。 ¦ 数据流声音在拖动时跟随播放头；事件声音触发后会完整播放。
+Zoom % ¦ Zoom % ¦ Zoom % ¦ Zoom % ¦ Zoom % ¦ ズーム % ¦ 缩放 %
+Rotation ¦ Rotación ¦ Rotation ¦ Drehung ¦ Rotação ¦ 回転 ¦ 旋转
+View through camera ¦ Ver a través de la cámara ¦ Voir par la caméra ¦ Durch die Kamera sehen ¦ Ver pela câmera ¦ カメラを通して表示 ¦ 通过摄像头查看
+Line height ¦ Interlineado ¦ Interligne ¦ Zeilenhöhe ¦ Altura da linha ¦ 行の高さ ¦ 行高
+Stroke style ¦ Estilo de trazo ¦ Style de contour ¦ Strichstil ¦ Estilo do traçado ¦ 線のスタイル ¦ 笔触样式
+Remove warp ¦ Quitar deformación ¦ Supprimer la déformation ¦ Verkrümmung entfernen ¦ Remover distorção ¦ ワープを削除 ¦ 移除变形
+Use Asset Warp (W) to bend it. ¦ Usa Deformación de recursos (W) para curvarlo. ¦ Utilisez Déformation de ressource (W) pour le courber. ¦ Verwenden Sie Asset-Verkrümmung (W), um es zu biegen. ¦ Use Distorção de recurso (W) para curvá-lo. ¦ アセットワープ (W) で曲げられます。 ¦ 使用资源变形 (W) 来弯曲它。
+Bitmap ¦ Mapa de bits ¦ Bitmap ¦ Bitmap ¦ Bitmap ¦ ビットマップ ¦ 位图
+Rename ¦ Cambiar nombre ¦ Renommer ¦ Umbenennen ¦ Renomear ¦ 名前を変更 ¦ 重命名
+Place on stage ¦ Colocar en el escenario ¦ Placer sur la scène ¦ Auf der Bühne platzieren ¦ Colocar no palco ¦ ステージに配置 ¦ 放到舞台上
+Move to folder ¦ Mover a carpeta ¦ Déplacer dans un dossier ¦ In Ordner verschieben ¦ Mover para pasta ¦ フォルダーに移動 ¦ 移到文件夹
+Folder ¦ Carpeta ¦ Dossier ¦ Ordner ¦ Pasta ¦ フォルダー ¦ 文件夹
+Folder name ¦ Nombre de carpeta ¦ Nom du dossier ¦ Ordnername ¦ Nome da pasta ¦ フォルダー名 ¦ 文件夹名称
+New folder ¦ Carpeta nueva ¦ Nouveau dossier ¦ Neuer Ordner ¦ Nova pasta ¦ 新規フォルダー ¦ 新建文件夹
+Folder (empty = root) ¦ Carpeta (vacío = raíz) ¦ Dossier (vide = racine) ¦ Ordner (leer = oberste Ebene) ¦ Pasta (vazio = raiz) ¦ フォルダー (空 = ルート) ¦ 文件夹 (留空 = 根目录)
+
 # Eases: family names, then the endings.
 @ease Ease ¦ Suavizado ¦ Accélération ¦ Beschleunigung ¦ Atenuação ¦ イージング ¦ 缓动
 @ease Sine ¦ Seno ¦ Sinus ¦ Sinus ¦ Seno ¦ サイン ¦ 正弦
