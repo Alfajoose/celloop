@@ -1,0 +1,443 @@
+# Interface translations. One string per line:
+# English ¦ Español ¦ Français ¦ Deutsch ¦ Português (Brasil) ¦ 日本語 ¦ 简体中文
+# Run `node scripts/locales.cjs` to rebuild src/locales/*.ts from this file.
+# Eases ("Sine in", "Bounce in & out" …) are built from the ease table at the end.
+About CelLoop ¦ Acerca de CelLoop ¦ À propos de CelLoop ¦ Über CelLoop ¦ Sobre o CelLoop ¦ CelLoop について ¦ 关于 CelLoop
+Actions ¦ Acciones ¦ Actions ¦ Aktionen ¦ Ações ¦ アクション ¦ 动作
+Add ¦ Añadir ¦ Ajouter ¦ Hinzufügen ¦ Adicionar ¦ 追加 ¦ 添加
+Add Asset ¦ Añadir recurso ¦ Ajouter une ressource ¦ Asset hinzufügen ¦ Adicionar recurso ¦ アセットを追加 ¦ 添加资源
+Align ¦ Alinear ¦ Aligner ¦ Ausrichten ¦ Alinhar ¦ 整列 ¦ 对齐
+Align Center ¦ Centrar ¦ Centrer ¦ Zentrieren ¦ Centralizar ¦ 中央揃え ¦ 居中对齐
+Align Left ¦ Alinear a la izquierda ¦ Aligner à gauche ¦ Linksbündig ¦ Alinhar à esquerda ¦ 左揃え ¦ 左对齐
+Align Right ¦ Alinear a la derecha ¦ Aligner à droite ¦ Rechtsbündig ¦ Alinhar à direita ¦ 右揃え ¦ 右对齐
+Align to stage ¦ Alinear con el escenario ¦ Aligner sur la scène ¦ An Bühne ausrichten ¦ Alinhar ao palco ¦ ステージに合わせる ¦ 与舞台对齐
+All ¦ Todo ¦ Tout ¦ Alle ¦ Tudo ¦ すべて ¦ 全部
+All scenes ¦ Todas las escenas ¦ Toutes les séquences ¦ Alle Szenen ¦ Todas as cenas ¦ すべてのシーン ¦ 所有场景
+Animated ¦ Animado ¦ Animé ¦ Animiert ¦ Animado ¦ アニメーション ¦ 动画
+Apply ¦ Aplicar ¦ Appliquer ¦ Anwenden ¦ Aplicar ¦ 適用 ¦ 应用
+Arrange ¦ Organizar ¦ Disposition ¦ Anordnen ¦ Organizar ¦ 重ね順 ¦ 排列
+Asset Warp ¦ Deformación de recursos ¦ Déformation de ressource ¦ Asset-Verkrümmung ¦ Distorção de recurso ¦ アセットワープ ¦ 资源变形
+Assets ¦ Recursos ¦ Ressources ¦ Assets ¦ Recursos ¦ アセット ¦ 资源
+Audio Layer ¦ Capa de audio ¦ Calque audio ¦ Audioebene ¦ Camada de áudio ¦ オーディオレイヤー ¦ 音频图层
+Auto Lip-Sync ¦ Sincronización labial automática ¦ Synchronisation labiale auto ¦ Automatische Lippensynchronisation ¦ Sincronia labial automática ¦ 自動リップシンク ¦ 自动口型同步
+Black and White ¦ Blanco y negro ¦ Noir et blanc ¦ Schwarzweiß ¦ Preto e branco ¦ 白黒 ¦ 黑白
+Blank Keyframe ¦ Fotograma clave vacío ¦ Image-clé vide ¦ Leeres Schlüsselbild ¦ Quadro-chave vazio ¦ ブランクキーフレーム ¦ 空白关键帧
+Blinking eyes ¦ Ojos que parpadean ¦ Yeux qui clignent ¦ Blinzelnde Augen ¦ Olhos piscando ¦ まばたきする目 ¦ 眨眼
+Bold ¦ Negrita ¦ Gras ¦ Fett ¦ Negrito ¦ 太字 ¦ 粗体
+Bone ¦ Hueso ¦ Os ¦ Bone ¦ Osso ¦ ボーン ¦ 骨骼
+Both ¦ Ambos ¦ Les deux ¦ Beide ¦ Ambos ¦ 両方 ¦ 两者
+Break Apart ¦ Separar ¦ Séparer ¦ Teilen ¦ Separar ¦ 分解 ¦ 分离
+Bring Forward ¦ Traer adelante ¦ Avancer ¦ Schrittweise nach vorne ¦ Trazer para a frente ¦ 前面へ ¦ 上移一层
+Bring to Front ¦ Traer al frente ¦ Mettre au premier plan ¦ In den Vordergrund ¦ Trazer para o primeiro plano ¦ 最前面へ ¦ 移至顶层
+Brush ¦ Pincel ¦ Pinceau ¦ Pinsel ¦ Pincel ¦ ブラシ ¦ 画笔
+Brush type ¦ Tipo de pincel ¦ Type de pinceau ¦ Pinseltyp ¦ Tipo de pincel ¦ ブラシの種類 ¦ 画笔类型
+Button ¦ Botón ¦ Bouton ¦ Schaltfläche ¦ Botão ¦ ボタン ¦ 按钮
+Camera ¦ Cámara ¦ Caméra ¦ Kamera ¦ Câmera ¦ カメラ ¦ 摄像头
+Camera View ¦ Vista de cámara ¦ Vue caméra ¦ Kameraansicht ¦ Visão da câmera ¦ カメラビュー ¦ 摄像头视图
+Cancel ¦ Cancelar ¦ Annuler ¦ Abbrechen ¦ Cancelar ¦ キャンセル ¦ 取消
+Center Stage ¦ Centrar escenario ¦ Centrer la scène ¦ Bühne zentrieren ¦ Centralizar palco ¦ ステージを中央に ¦ 舞台居中
+Center stage ¦ Centrar escenario ¦ Centrer la scène ¦ Bühne zentrieren ¦ Centralizar palco ¦ ステージを中央に ¦ 舞台居中
+Centre ¦ Centro ¦ Centre ¦ Mitte ¦ Centro ¦ 中央 ¦ 居中
+Character ¦ Carácter ¦ Caractère ¦ Zeichen ¦ Caractere ¦ 文字 ¦ 字符
+Check for Updates ¦ Buscar actualizaciones ¦ Rechercher des mises à jour ¦ Nach Updates suchen ¦ Verificar atualizações ¦ アップデートを確認 ¦ 检查更新
+Check syntax ¦ Comprobar sintaxis ¦ Vérifier la syntaxe ¦ Syntax prüfen ¦ Verificar sintaxe ¦ 構文をチェック ¦ 检查语法
+Choose a preset ¦ Elegir un ajuste preestablecido ¦ Choisir un préréglage ¦ Vorgabe wählen ¦ Escolher uma predefinição ¦ プリセットを選択 ¦ 选择预设
+Classic ¦ Clásico ¦ Classique ¦ Klassisch ¦ Clássico ¦ クラシック ¦ 传统
+Classic Brush ¦ Pincel clásico ¦ Pinceau classique ¦ Klassischer Pinsel ¦ Pincel clássico ¦ クラシックブラシ ¦ 传统画笔
+Clear ¦ Borrar ¦ Effacer ¦ Löschen ¦ Limpar ¦ 消去 ¦ 清除
+Clear (Backspace) ¦ Borrar (Retroceso) ¦ Effacer (Retour arrière) ¦ Löschen (Rücktaste) ¦ Limpar (Backspace) ¦ 消去 (Backspace) ¦ 清除 (Backspace)
+Clear Guides ¦ Borrar guías ¦ Effacer les repères ¦ Hilfslinien löschen ¦ Limpar guias ¦ ガイドを消去 ¦ 清除辅助线
+Clear Keyframe ¦ Borrar fotograma clave ¦ Effacer l'image-clé ¦ Schlüsselbild löschen ¦ Limpar quadro-chave ¦ キーフレームを消去 ¦ 清除关键帧
+Clear Output ¦ Borrar salida ¦ Effacer la sortie ¦ Ausgabe löschen ¦ Limpar saída ¦ 出力を消去 ¦ 清除输出
+Click a shortcut, then press the new key combination. Backspace clears it, Esc cancels. ¦ Haz clic en un atajo y pulsa la nueva combinación de teclas. Retroceso lo borra, Esc cancela. ¦ Cliquez sur un raccourci, puis appuyez sur la nouvelle combinaison. Retour arrière l'efface, Échap annule. ¦ Klicken Sie auf ein Tastenkürzel und drücken Sie die neue Tastenkombination. Rücktaste löscht es, Esc bricht ab. ¦ Clique em um atalho e pressione a nova combinação de teclas. Backspace o apaga, Esc cancela. ¦ ショートカットをクリックして新しいキーの組み合わせを押します。Backspace で消去、Esc でキャンセル。 ¦ 单击快捷键，然后按新的组合键。Backspace 清除，Esc 取消。
+Close ¦ Cerrar ¦ Fermer ¦ Schließen ¦ Fechar ¦ 閉じる ¦ 关闭
+Close Window ¦ Cerrar ventana ¦ Fermer la fenêtre ¦ Fenster schließen ¦ Fechar janela ¦ ウィンドウを閉じる ¦ 关闭窗口
+Close large gaps ¦ Cerrar huecos grandes ¦ Fermer les grands espaces ¦ Große Lücken schließen ¦ Fechar lacunas grandes ¦ 大きな隙間を閉じる ¦ 封闭大空隙
+Close medium gaps ¦ Cerrar huecos medianos ¦ Fermer les espaces moyens ¦ Mittlere Lücken schließen ¦ Fechar lacunas médias ¦ 中くらいの隙間を閉じる ¦ 封闭中等空隙
+Close small gaps ¦ Cerrar huecos pequeños ¦ Fermer les petits espaces ¦ Kleine Lücken schließen ¦ Fechar lacunas pequenas ¦ 小さな隙間を閉じる ¦ 封闭小空隙
+Cloud ¦ Nube ¦ Nuage ¦ Wolke ¦ Nuvem ¦ 雲 ¦ 云朵
+Code snippets ¦ Fragmentos de código ¦ Fragments de code ¦ Codefragmente ¦ Trechos de código ¦ コードスニペット ¦ 代码片断
+Collapse ¦ Contraer ¦ Réduire ¦ Reduzieren ¦ Recolher ¦ 折りたたむ ¦ 折叠
+Collapse Panels to Icons ¦ Contraer paneles a iconos ¦ Réduire les panneaux en icônes ¦ Bedienfelder auf Symbole reduzieren ¦ Recolher painéis em ícones ¦ パネルをアイコンに折りたたむ ¦ 将面板折叠为图标
+Collapse to icons ¦ Contraer a iconos ¦ Réduire en icônes ¦ Auf Symbole reduzieren ¦ Recolher em ícones ¦ アイコンに折りたたむ ¦ 折叠为图标
+Color ¦ Color ¦ Couleur ¦ Farbe ¦ Cor ¦ カラー ¦ 颜色
+Colour ¦ Color ¦ Couleur ¦ Farbe ¦ Cor ¦ カラー ¦ 颜色
+Colour type ¦ Tipo de color ¦ Type de couleur ¦ Farbtyp ¦ Tipo de cor ¦ カラーの種類 ¦ 颜色类型
+Combine Objects ¦ Combinar objetos ¦ Combiner des objets ¦ Objekte kombinieren ¦ Combinar objetos ¦ オブジェクトを結合 ¦ 合并对象
+Commands ¦ Comandos ¦ Commandes ¦ Befehle ¦ Comandos ¦ コマンド ¦ 命令
+Compatibility report ¦ Informe de compatibilidad ¦ Rapport de compatibilité ¦ Kompatibilitätsbericht ¦ Relatório de compatibilidade ¦ 互換性レポート ¦ 兼容性报告
+Constrain ¦ Restringir ¦ Contraindre ¦ Proportionen beibehalten ¦ Restringir ¦ 縦横比を固定 ¦ 约束
+Control ¦ Control ¦ Contrôle ¦ Steuerung ¦ Controle ¦ 制御 ¦ 控制
+Convert Lines to Fills ¦ Convertir líneas en rellenos ¦ Convertir les lignes en remplissages ¦ Linien in Füllungen umwandeln ¦ Converter linhas em preenchimentos ¦ 線を塗りに変換 ¦ 将线条转换为填充
+Convert to Blank Keyframes ¦ Convertir en fotogramas clave vacíos ¦ Convertir en images-clés vides ¦ In leere Schlüsselbilder umwandeln ¦ Converter em quadros-chave vazios ¦ ブランクキーフレームに変換 ¦ 转换为空白关键帧
+Convert to Keyframes ¦ Convertir en fotogramas clave ¦ Convertir en images-clés ¦ In Schlüsselbilder umwandeln ¦ Converter em quadros-chave ¦ キーフレームに変換 ¦ 转换为关键帧
+Convert to Symbol ¦ Convertir en símbolo ¦ Convertir en symbole ¦ In Symbol umwandeln ¦ Converter em símbolo ¦ シンボルに変換 ¦ 转换为元件
+Copy ¦ Copiar ¦ Copier ¦ Kopieren ¦ Copiar ¦ コピー ¦ 复制
+Copy Frames ¦ Copiar fotogramas ¦ Copier les images ¦ Bilder kopieren ¦ Copiar quadros ¦ フレームをコピー ¦ 复制帧
+Copy and apply ¦ Copiar y aplicar ¦ Copier et appliquer ¦ Kopieren und anwenden ¦ Copiar e aplicar ¦ コピーして適用 ¦ 复制并应用
+Corner radius ¦ Radio de esquina ¦ Rayon des angles ¦ Eckenradius ¦ Raio do canto ¦ 角の半径 ¦ 边角半径
+Create ¦ Crear ¦ Créer ¦ Erstellen ¦ Criar ¦ 作成 ¦ 创建
+Create Classic Tween ¦ Crear interpolación clásica ¦ Créer une interpolation classique ¦ Klassisches Tween erstellen ¦ Criar interpolação clássica ¦ クラシックトゥイーンを作成 ¦ 创建传统补间
+Create Motion Tween ¦ Crear interpolación de movimiento ¦ Créer une interpolation de mouvement ¦ Bewegungs-Tween erstellen ¦ Criar interpolação de movimento ¦ モーショントゥイーンを作成 ¦ 创建补间动画
+Create New Symbol ¦ Crear símbolo nuevo ¦ Créer un nouveau symbole ¦ Neues Symbol erstellen ¦ Criar novo símbolo ¦ 新規シンボルを作成 ¦ 创建新元件
+Create Shape Tween ¦ Crear interpolación de forma ¦ Créer une interpolation de forme ¦ Form-Tween erstellen ¦ Criar interpolação de forma ¦ シェイプトゥイーンを作成 ¦ 创建补间形状
+Crop ¦ Recortar ¦ Recadrer ¦ Zuschneiden ¦ Cortar ¦ 切り抜き ¦ 裁切
+Cursor ¦ Cursor ¦ Curseur ¦ Cursor ¦ Cursor ¦ カーソル ¦ 光标
+Custom (Motion Editor) ¦ Personalizado (Editor de movimiento) ¦ Personnalisé (Éditeur de mouvement) ¦ Benutzerdefiniert (Bewegungs-Editor) ¦ Personalizado (Editor de movimento) ¦ カスタム (モーションエディター) ¦ 自定义 (动画编辑器)
+Custom bitrate ¦ Velocidad de bits personalizada ¦ Débit personnalisé ¦ Eigene Bitrate ¦ Taxa de bits personalizada ¦ カスタムビットレート ¦ 自定义比特率
+Custom bitrate (Mbit/s) ¦ Velocidad de bits personalizada (Mbit/s) ¦ Débit personnalisé (Mbit/s) ¦ Eigene Bitrate (Mbit/s) ¦ Taxa de bits personalizada (Mbit/s) ¦ カスタムビットレート (Mbit/s) ¦ 自定义比特率 (Mbit/s)
+Cut ¦ Cortar ¦ Couper ¦ Ausschneiden ¦ Recortar ¦ カット ¦ 剪切
+Cut Frames ¦ Cortar fotogramas ¦ Couper les images ¦ Bilder ausschneiden ¦ Recortar quadros ¦ フレームをカット ¦ 剪切帧
+Dark ¦ Oscuro ¦ Sombre ¦ Dunkel ¦ Escuro ¦ ダーク ¦ 深色
+Dashed ¦ Discontinua ¦ Tirets ¦ Gestrichelt ¦ Tracejado ¦ 破線 ¦ 虚线
+Debug ¦ Depurar ¦ Déboguer ¦ Debuggen ¦ Depurar ¦ デバッグ ¦ 调试
+Debug Movie ¦ Depurar película ¦ Déboguer l'animation ¦ Film debuggen ¦ Depurar filme ¦ ムービーをデバッグ ¦ 调试影片
+Decrease Brush Size ¦ Reducir tamaño del pincel ¦ Réduire la taille du pinceau ¦ Pinselgröße verringern ¦ Diminuir tamanho do pincel ¦ ブラシサイズを小さく ¦ 减小画笔大小
+Decrease Size ¦ Reducir tamaño ¦ Réduire la taille ¦ Größe verringern ¦ Diminuir tamanho ¦ サイズを小さく ¦ 减小字号
+Delete ¦ Eliminar ¦ Supprimer ¦ Löschen ¦ Excluir ¦ 削除 ¦ 删除
+Delete Layer ¦ Eliminar capa ¦ Supprimer le calque ¦ Ebene löschen ¦ Excluir camada ¦ レイヤーを削除 ¦ 删除图层
+Deselect / Exit Symbol ¦ Deseleccionar / salir del símbolo ¦ Désélectionner / quitter le symbole ¦ Auswahl aufheben / Symbol verlassen ¦ Desmarcar / sair do símbolo ¦ 選択解除 / シンボルを終了 ¦ 取消选择 / 退出元件
+Deselect All ¦ Deseleccionar todo ¦ Tout désélectionner ¦ Auswahl aufheben ¦ Desmarcar tudo ¦ すべて選択解除 ¦ 取消全选
+Distribute ¦ Distribuir ¦ Répartir ¦ Verteilen ¦ Distribuir ¦ 分布 ¦ 分布
+Distribute to Layers ¦ Distribuir en capas ¦ Répartir sur les calques ¦ Auf Ebenen verteilen ¦ Distribuir para camadas ¦ レイヤーに配分 ¦ 分散到图层
+Doc ¦ Doc. ¦ Doc ¦ Dok. ¦ Doc. ¦ ドキュメント ¦ 文档
+Document ¦ Documento ¦ Document ¦ Dokument ¦ Documento ¦ ドキュメント ¦ 文档
+Document Settings ¦ Configuración del documento ¦ Paramètres du document ¦ Dokumenteinstellungen ¦ Configurações do documento ¦ ドキュメント設定 ¦ 文档设置
+Document settings ¦ Configuración del documento ¦ Paramètres du document ¦ Dokumenteinstellungen ¦ Configurações do documento ¦ ドキュメント設定 ¦ 文档设置
+Don't close gaps ¦ No cerrar huecos ¦ Ne pas fermer les espaces ¦ Lücken nicht schließen ¦ Não fechar lacunas ¦ 隙間を閉じない ¦ 不封闭空隙
+Done ¦ Hecho ¦ Terminé ¦ Fertig ¦ Concluído ¦ 完了 ¦ 完成
+Dotted ¦ Punteada ¦ Pointillés ¦ Gepunktet ¦ Pontilhado ¦ 点線 ¦ 点状线
+Double-click to collapse ¦ Doble clic para contraer ¦ Double-cliquez pour réduire ¦ Doppelklicken zum Reduzieren ¦ Clique duas vezes para recolher ¦ ダブルクリックで折りたたむ ¦ 双击折叠
+Drag to move · double-click to collapse ¦ Arrastra para mover · doble clic para contraer ¦ Faites glisser pour déplacer · double-cliquez pour réduire ¦ Zum Verschieben ziehen · doppelklicken zum Reduzieren ¦ Arraste para mover · clique duas vezes para recolher ¦ ドラッグで移動 · ダブルクリックで折りたたむ ¦ 拖动以移动 · 双击折叠
+Dock this group ¦ Acoplar este grupo ¦ Ancrer ce groupe ¦ Diese Gruppe andocken ¦ Encaixar este grupo ¦ このグループをドッキング ¦ 停靠此组
+Duplicate ¦ Duplicar ¦ Dupliquer ¦ Duplizieren ¦ Duplicar ¦ 複製 ¦ 直接复制
+Duplicate Layer ¦ Duplicar capa ¦ Dupliquer le calque ¦ Ebene duplizieren ¦ Duplicar camada ¦ レイヤーを複製 ¦ 复制图层
+Ease ¦ Suavizado ¦ Accélération ¦ Beschleunigung ¦ Atenuação ¦ イージング ¦ 缓动
+Ease (default) ¦ Suavizado (predeterminado) ¦ Accélération (par défaut) ¦ Beschleunigung (Standard) ¦ Atenuação (padrão) ¦ イージング (デフォルト) ¦ 缓动 (默认)
+Edit ¦ Edición ¦ Édition ¦ Bearbeiten ¦ Editar ¦ 編集 ¦ 编辑
+Edit All (back to scene) ¦ Editar todo (volver a la escena) ¦ Tout modifier (retour à la séquence) ¦ Alles bearbeiten (zurück zur Szene) ¦ Editar tudo (voltar à cena) ¦ すべてを編集 (シーンに戻る) ¦ 全部编辑 (返回场景)
+Edit Grid ¦ Editar cuadrícula ¦ Modifier la grille ¦ Raster bearbeiten ¦ Editar grade ¦ グリッドを編集 ¦ 编辑网格
+Edit Symbols ¦ Editar símbolos ¦ Modifier les symboles ¦ Symbole bearbeiten ¦ Editar símbolos ¦ シンボルを編集 ¦ 编辑元件
+Edit in Actions panel ¦ Editar en el panel Acciones ¦ Modifier dans le panneau Actions ¦ Im Aktionen-Bedienfeld bearbeiten ¦ Editar no painel Ações ¦ アクションパネルで編集 ¦ 在动作面板中编辑
+Edit in Place ¦ Editar en contexto ¦ Modifier en place ¦ An Ort und Stelle bearbeiten ¦ Editar no local ¦ その場で編集 ¦ 在当前位置编辑
+Effects ¦ Efectos ¦ Effets ¦ Effekte ¦ Efeitos ¦ エフェクト ¦ 效果
+End ¦ Final ¦ Fin ¦ Ende ¦ Fim ¦ 終了 ¦ 结束
+End angle ¦ Ángulo final ¦ Angle de fin ¦ Endwinkel ¦ Ângulo final ¦ 終了角度 ¦ 结束角度
+Erase normal ¦ Borrar normal ¦ Effacement normal ¦ Normal löschen ¦ Apagar normal ¦ 標準消去 ¦ 标准擦除
+Erase objects ¦ Borrar objetos ¦ Effacer les objets ¦ Objekte löschen ¦ Apagar objetos ¦ オブジェクトを消去 ¦ 擦除对象
+Eraser ¦ Borrador ¦ Gomme ¦ Radiergummi ¦ Borracha ¦ 消しゴム ¦ 橡皮擦
+Every frame (zip) ¦ Todos los fotogramas (zip) ¦ Toutes les images (zip) ¦ Alle Bilder (ZIP) ¦ Todos os quadros (zip) ¦ すべてのフレーム (zip) ¦ 所有帧 (zip)
+Exclude ¦ Excluir ¦ Exclure ¦ Ausschließen ¦ Excluir ¦ 除外 ¦ 排除
+Exit ¦ Salir ¦ Quitter ¦ Beenden ¦ Sair ¦ 終了 ¦ 退出
+Expand ¦ Expandir ¦ Développer ¦ Erweitern ¦ Expandir ¦ 展開 ¦ 展开
+Expand Fill ¦ Expandir relleno ¦ Étendre le remplissage ¦ Füllung erweitern ¦ Expandir preenchimento ¦ 塗りを拡張 ¦ 扩展填充
+Expand panels ¦ Expandir paneles ¦ Développer les panneaux ¦ Bedienfelder erweitern ¦ Expandir painéis ¦ パネルを展開 ¦ 展开面板
+Export ¦ Exportar ¦ Exporter ¦ Exportieren ¦ Exportar ¦ 書き出し ¦ 导出
+Export Animated GIF ¦ Exportar GIF animado ¦ Exporter un GIF animé ¦ Animiertes GIF exportieren ¦ Exportar GIF animado ¦ アニメーション GIF を書き出し ¦ 导出动画 GIF
+Export Image ¦ Exportar imagen ¦ Exporter l'image ¦ Bild exportieren ¦ Exportar imagem ¦ 画像を書き出し ¦ 导出图像
+Export Image (PNG) ¦ Exportar imagen (PNG) ¦ Exporter l'image (PNG) ¦ Bild exportieren (PNG) ¦ Exportar imagem (PNG) ¦ 画像を書き出し (PNG) ¦ 导出图像 (PNG)
+Export PNG Sequence ¦ Exportar secuencia PNG ¦ Exporter une séquence PNG ¦ PNG-Sequenz exportieren ¦ Exportar sequência PNG ¦ PNG シーケンスを書き出し ¦ 导出 PNG 序列
+Export SVG ¦ Exportar SVG ¦ Exporter en SVG ¦ SVG exportieren ¦ Exportar SVG ¦ SVG を書き出し ¦ 导出 SVG
+Export Sprite Sheet ¦ Exportar hoja de sprites ¦ Exporter une feuille de sprites ¦ Sprite-Sheet exportieren ¦ Exportar folha de sprites ¦ スプライトシートを書き出し ¦ 导出精灵表
+Export Video ¦ Exportar vídeo ¦ Exporter la vidéo ¦ Video exportieren ¦ Exportar vídeo ¦ ビデオを書き出し ¦ 导出视频
+Export Video (with sound) ¦ Exportar vídeo (con sonido) ¦ Exporter la vidéo (avec le son) ¦ Video exportieren (mit Ton) ¦ Exportar vídeo (com som) ¦ ビデオを書き出し (サウンド付き) ¦ 导出视频 (含声音)
+Export with FFmpeg ¦ Exportar con FFmpeg ¦ Exporter avec FFmpeg ¦ Mit FFmpeg exportieren ¦ Exportar com FFmpeg ¦ FFmpeg で書き出し ¦ 使用 FFmpeg 导出
+Export with FFmpeg (ProRes, AVI, GIF) ¦ Exportar con FFmpeg (ProRes, AVI, GIF) ¦ Exporter avec FFmpeg (ProRes, AVI, GIF) ¦ Mit FFmpeg exportieren (ProRes, AVI, GIF) ¦ Exportar com FFmpeg (ProRes, AVI, GIF) ¦ FFmpeg で書き出し (ProRes、AVI、GIF) ¦ 使用 FFmpeg 导出 (ProRes、AVI、GIF)
+Eyedropper ¦ Cuentagotas ¦ Pipette ¦ Pipette ¦ Conta-gotas ¦ スポイト ¦ 滴管
+File ¦ Archivo ¦ Fichier ¦ Datei ¦ Arquivo ¦ ファイル ¦ 文件
+Fill ¦ Relleno ¦ Remplissage ¦ Füllung ¦ Preenchimento ¦ 塗り ¦ 填充
+Fill and stroke ¦ Relleno y trazo ¦ Remplissage et contour ¦ Füllung und Strich ¦ Preenchimento e traçado ¦ 塗りと線 ¦ 填充和笔触
+Fill shapes ¦ Rellenar formas ¦ Remplir les formes ¦ Formen füllen ¦ Preencher formas ¦ シェイプを塗りつぶす ¦ 填充形状
+Fit in Window ¦ Ajustar a la ventana ¦ Adapter à la fenêtre ¦ An Fenster anpassen ¦ Ajustar à janela ¦ ウィンドウに合わせる ¦ 符合窗口大小
+Fit stage ¦ Ajustar escenario ¦ Adapter la scène ¦ Bühne einpassen ¦ Ajustar palco ¦ ステージに合わせる ¦ 适合舞台
+Flip Horizontal ¦ Voltear horizontal ¦ Retourner horizontalement ¦ Horizontal spiegeln ¦ Inverter horizontal ¦ 水平方向に反転 ¦ 水平翻转
+Flip Vertical ¦ Voltear vertical ¦ Retourner verticalement ¦ Vertikal spiegeln ¦ Inverter vertical ¦ 垂直方向に反転 ¦ 垂直翻转
+Fluid Brush ¦ Pincel fluido ¦ Pinceau fluide ¦ Fluid-Pinsel ¦ Pincel fluido ¦ 流体ブラシ ¦ 流畅画笔
+Font ¦ Fuente ¦ Police ¦ Schrift ¦ Fonte ¦ フォント ¦ 字体
+Format ¦ Formato ¦ Format ¦ Format ¦ Formato ¦ 形式 ¦ 格式
+Frame ¦ Fotograma ¦ Image ¦ Bild ¦ Quadro ¦ フレーム ¦ 帧
+Frame Label ¦ Etiqueta de fotograma ¦ Étiquette d'image ¦ Bildbezeichnung ¦ Rótulo do quadro ¦ フレームラベル ¦ 帧标签
+Frame Picker ¦ Selector de fotogramas ¦ Sélecteur d'images ¦ Bildauswahl ¦ Seletor de quadros ¦ フレームピッカー ¦ 帧选择器
+Frame rate ¦ Velocidad de fotogramas ¦ Cadence ¦ Bildrate ¦ Taxa de quadros ¦ フレームレート ¦ 帧速率
+Frames ¦ Fotogramas ¦ Images ¦ Bilder ¦ Quadros ¦ フレーム ¦ 帧
+Frames after ¦ Fotogramas posteriores ¦ Images après ¦ Bilder danach ¦ Quadros depois ¦ 後のフレーム ¦ 之后的帧
+Frames before ¦ Fotogramas anteriores ¦ Images avant ¦ Bilder davor ¦ Quadros antes ¦ 前のフレーム ¦ 之前的帧
+Frames in this timeline ¦ Fotogramas de esta línea de tiempo ¦ Images de ce scénario ¦ Bilder in dieser Zeitleiste ¦ Quadros nesta linha do tempo ¦ このタイムラインのフレーム ¦ 此时间轴中的帧
+Free Transform ¦ Transformación libre ¦ Transformation libre ¦ Frei transformieren ¦ Transformação livre ¦ 自由変形 ¦ 任意变形
+From frame ¦ Desde el fotograma ¦ De l'image ¦ Von Bild ¦ Do quadro ¦ 開始フレーム ¦ 起始帧
+Gap size ¦ Tamaño de hueco ¦ Taille des espaces ¦ Lückengröße ¦ Tamanho da lacuna ¦ 隙間のサイズ ¦ 空隙大小
+Getting Started ¦ Primeros pasos ¦ Prise en main ¦ Erste Schritte ¦ Primeiros passos ¦ はじめに ¦ 入门
+Go To ¦ Ir a ¦ Atteindre ¦ Gehe zu ¦ Ir para ¦ 移動 ¦ 转到
+Go to End ¦ Ir al final ¦ Aller à la fin ¦ Zum Ende ¦ Ir para o fim ¦ 最後に移動 ¦ 转到结尾
+GPU Rendering for Playback (PixiJS) ¦ Renderizado por GPU para la reproducción (PixiJS) ¦ Rendu GPU pour la lecture (PixiJS) ¦ GPU-Rendering für die Wiedergabe (PixiJS) ¦ Renderização por GPU na reprodução (PixiJS) ¦ 再生時の GPU レンダリング (PixiJS) ¦ 播放时使用 GPU 渲染 (PixiJS)
+Graphic ¦ Gráfico ¦ Graphique ¦ Grafik ¦ Gráfico ¦ グラフィック ¦ 图形
+Grid ¦ Cuadrícula ¦ Grille ¦ Raster ¦ Grade ¦ グリッド ¦ 网格
+Group ¦ Agrupar ¦ Grouper ¦ Gruppieren ¦ Agrupar ¦ グループ化 ¦ 组合
+Guides ¦ Guías ¦ Repères ¦ Hilfslinien ¦ Guias ¦ ガイド ¦ 辅助线
+Hand ¦ Mano ¦ Main ¦ Hand ¦ Mão ¦ 手のひら ¦ 手形
+Height ¦ Altura ¦ Hauteur ¦ Höhe ¦ Altura ¦ 高さ ¦ 高度
+Height % ¦ Altura % ¦ Hauteur % ¦ Höhe % ¦ Altura % ¦ 高さ % ¦ 高度 %
+Height (px) ¦ Altura (px) ¦ Hauteur (px) ¦ Höhe (px) ¦ Altura (px) ¦ 高さ (px) ¦ 高度 (像素)
+Help ¦ Ayuda ¦ Aide ¦ Hilfe ¦ Ajuda ¦ ヘルプ ¦ 帮助
+High ¦ Alta ¦ Élevée ¦ Hoch ¦ Alta ¦ 高 ¦ 高
+History ¦ Historial ¦ Historique ¦ Verlauf ¦ Histórico ¦ ヒストリー ¦ 历史记录
+Import ¦ Importar ¦ Importer ¦ Importieren ¦ Importar ¦ 読み込み ¦ 导入
+Import to Library ¦ Importar a la biblioteca ¦ Importer dans la bibliothèque ¦ In Bibliothek importieren ¦ Importar para a biblioteca ¦ ライブラリに読み込み ¦ 导入到库
+Import to Stage ¦ Importar al escenario ¦ Importer dans la scène ¦ Auf die Bühne importieren ¦ Importar para o palco ¦ ステージに読み込み ¦ 导入到舞台
+Include sound ¦ Incluir sonido ¦ Inclure le son ¦ Ton einschließen ¦ Incluir som ¦ サウンドを含める ¦ 包含声音
+Include sound (uncompressed PCM) ¦ Incluir sonido (PCM sin comprimir) ¦ Inclure le son (PCM non compressé) ¦ Ton einschließen (unkomprimiertes PCM) ¦ Incluir som (PCM sem compressão) ¦ サウンドを含める (非圧縮 PCM) ¦ 包含声音 (未压缩 PCM)
+Increase Brush Size ¦ Aumentar tamaño del pincel ¦ Augmenter la taille du pinceau ¦ Pinselgröße erhöhen ¦ Aumentar tamanho do pincel ¦ ブラシサイズを大きく ¦ 增大画笔大小
+Increase Size ¦ Aumentar tamaño ¦ Augmenter la taille ¦ Größe erhöhen ¦ Aumentar tamanho ¦ サイズを大きく ¦ 增大字号
+Info ¦ Información ¦ Infos ¦ Info ¦ Informações ¦ 情報 ¦ 信息
+Ink Bottle ¦ Bote de tinta ¦ Encrier ¦ Tintenfass ¦ Tinteiro ¦ インクボトル ¦ 墨水瓶
+Inner % ¦ Interior % ¦ Intérieur % ¦ Innen % ¦ Interno % ¦ 内側 % ¦ 内径 %
+Inner radius ¦ Radio interior ¦ Rayon intérieur ¦ Innenradius ¦ Raio interno ¦ 内側の半径 ¦ 内径
+Insert ¦ Insertar ¦ Insertion ¦ Einfügen ¦ Inserir ¦ 挿入 ¦ 插入
+Intersect ¦ Intersecar ¦ Intersection ¦ Schnittmenge ¦ Interseção ¦ 交差 ¦ 交集
+Italic ¦ Cursiva ¦ Italique ¦ Kursiv ¦ Itálico ¦ 斜体 ¦ 斜体
+Keyboard Shortcuts ¦ Métodos abreviados de teclado ¦ Raccourcis clavier ¦ Tastenkürzel ¦ Atalhos de teclado ¦ キーボードショートカット ¦ 键盘快捷键
+Keyframe ¦ Fotograma clave ¦ Image-clé ¦ Schlüsselbild ¦ Quadro-chave ¦ キーフレーム ¦ 关键帧
+Label ¦ Etiqueta ¦ Étiquette ¦ Bezeichnung ¦ Rótulo ¦ ラベル ¦ 标签
+Language ¦ Idioma ¦ Langue ¦ Sprache ¦ Idioma ¦ 言語 ¦ 语言
+Lasso ¦ Lazo ¦ Lasso ¦ Lasso ¦ Laço ¦ なげなわ ¦ 套索
+Layer ¦ Capa ¦ Calque ¦ Ebene ¦ Camada ¦ レイヤー ¦ 图层
+Layer Folder ¦ Carpeta de capas ¦ Dossier de calques ¦ Ebenenordner ¦ Pasta de camadas ¦ レイヤーフォルダー ¦ 图层文件夹
+Left ¦ Izquierda ¦ Gauche ¦ Links ¦ Esquerda ¦ 左 ¦ 左
+Library ¦ Biblioteca ¦ Bibliothèque ¦ Bibliothek ¦ Biblioteca ¦ ライブラリ ¦ 库
+Light ¦ Claro ¦ Clair ¦ Hell ¦ Claro ¦ ライト ¦ 浅色
+Line ¦ Línea ¦ Ligne ¦ Linie ¦ Linha ¦ 線 ¦ 线条
+Linear ¦ Lineal ¦ Linéaire ¦ Linear ¦ Linear ¦ リニア ¦ 线性
+Linear gradient ¦ Degradado lineal ¦ Dégradé linéaire ¦ Linearer Verlauf ¦ Gradiente linear ¦ 線形グラデーション ¦ 线性渐变
+Loop Playback ¦ Reproducir en bucle ¦ Lecture en boucle ¦ Wiedergabe in Schleife ¦ Repetir reprodução ¦ ループ再生 ¦ 循环播放
+Loop forever ¦ Repetir siempre ¦ Boucler indéfiniment ¦ Endlos wiederholen ¦ Repetir sempre ¦ 永久にループ ¦ 永远循环
+Low ¦ Baja ¦ Faible ¦ Niedrig ¦ Baixa ¦ 低 ¦ 低
+Magnification ¦ Aumento ¦ Agrandissement ¦ Vergrößerung ¦ Ampliação ¦ 拡大率 ¦ 缩放比率
+Match size ¦ Igualar tamaño ¦ Même taille ¦ Größe angleichen ¦ Igualar tamanho ¦ サイズを揃える ¦ 匹配大小
+Medium ¦ Media ¦ Moyenne ¦ Mittel ¦ Média ¦ 中 ¦ 中
+Merge Drawing ¦ Dibujo combinado ¦ Dessin fusionné ¦ Zusammenfügen-Zeichnung ¦ Desenho mesclado ¦ 結合描画 ¦ 合并绘制
+Mode ¦ Modo ¦ Mode ¦ Modus ¦ Modo ¦ モード ¦ 模式
+Modify ¦ Modificar ¦ Modification ¦ Modifizieren ¦ Modificar ¦ 修正 ¦ 修改
+Motion ¦ Movimiento ¦ Mouvement ¦ Bewegung ¦ Movimento ¦ モーション ¦ 动画
+Motion Editor ¦ Editor de movimiento ¦ Éditeur de mouvement ¦ Bewegungs-Editor ¦ Editor de movimento ¦ モーションエディター ¦ 动画编辑器
+Mouth poses ¦ Posiciones de boca ¦ Positions de bouche ¦ Mundstellungen ¦ Poses de boca ¦ 口の形 ¦ 口型
+Move Document to New Window ¦ Mover documento a una ventana nueva ¦ Déplacer le document dans une nouvelle fenêtre ¦ Dokument in neues Fenster verschieben ¦ Mover documento para nova janela ¦ ドキュメントを新規ウィンドウに移動 ¦ 将文档移至新窗口
+Movie Clip ¦ Clip de película ¦ Clip d'animation ¦ Movieclip ¦ Clipe de filme ¦ ムービークリップ ¦ 影片剪辑
+Mute Sounds ¦ Silenciar sonidos ¦ Couper les sons ¦ Töne stummschalten ¦ Silenciar sons ¦ サウンドをミュート ¦ 静音
+Name ¦ Nombre ¦ Nom ¦ Name ¦ Nome ¦ 名前 ¦ 名称
+New ¦ Nuevo ¦ Nouveau ¦ Neu ¦ Novo ¦ 新規 ¦ 新建
+New Command ¦ Comando nuevo ¦ Nouvelle commande ¦ Neuer Befehl ¦ Novo comando ¦ 新規コマンド ¦ 新建命令
+New Document ¦ Documento nuevo ¦ Nouveau document ¦ Neues Dokument ¦ Novo documento ¦ 新規ドキュメント ¦ 新建文档
+New Symbol ¦ Símbolo nuevo ¦ Nouveau symbole ¦ Neues Symbol ¦ Novo símbolo ¦ 新規シンボル ¦ 新建元件
+New Window ¦ Ventana nueva ¦ Nouvelle fenêtre ¦ Neues Fenster ¦ Nova janela ¦ 新規ウィンドウ ¦ 新建窗口
+Next Document ¦ Documento siguiente ¦ Document suivant ¦ Nächstes Dokument ¦ Próximo documento ¦ 次のドキュメント ¦ 下一个文档
+No ease ¦ Sin suavizado ¦ Sans accélération ¦ Keine Beschleunigung ¦ Sem atenuação ¦ イージングなし ¦ 无缓动
+No fill ¦ Sin relleno ¦ Aucun remplissage ¦ Keine Füllung ¦ Sem preenchimento ¦ 塗りなし ¦ 无填充
+None ¦ Ninguno ¦ Aucun ¦ Keine ¦ Nenhum ¦ なし ¦ 无
+Nudge Down ¦ Desplazar abajo ¦ Décaler vers le bas ¦ Nach unten verschieben ¦ Mover para baixo ¦ 下へ移動 ¦ 下移
+Nudge Down ×10 ¦ Desplazar abajo ×10 ¦ Décaler vers le bas ×10 ¦ Nach unten verschieben ×10 ¦ Mover para baixo ×10 ¦ 下へ移動 ×10 ¦ 下移 ×10
+Nudge Left ¦ Desplazar a la izquierda ¦ Décaler vers la gauche ¦ Nach links verschieben ¦ Mover para a esquerda ¦ 左へ移動 ¦ 左移
+Nudge Left ×10 ¦ Desplazar a la izquierda ×10 ¦ Décaler vers la gauche ×10 ¦ Nach links verschieben ×10 ¦ Mover para a esquerda ×10 ¦ 左へ移動 ×10 ¦ 左移 ×10
+Nudge Right ¦ Desplazar a la derecha ¦ Décaler vers la droite ¦ Nach rechts verschieben ¦ Mover para a direita ¦ 右へ移動 ¦ 右移
+Nudge Right ×10 ¦ Desplazar a la derecha ×10 ¦ Décaler vers la droite ×10 ¦ Nach rechts verschieben ×10 ¦ Mover para a direita ×10 ¦ 右へ移動 ×10 ¦ 右移 ×10
+Nudge Up ¦ Desplazar arriba ¦ Décaler vers le haut ¦ Nach oben verschieben ¦ Mover para cima ¦ 上へ移動 ¦ 上移
+Nudge Up ×10 ¦ Desplazar arriba ×10 ¦ Décaler vers le haut ×10 ¦ Nach oben verschieben ×10 ¦ Mover para cima ×10 ¦ 上へ移動 ×10 ¦ 上移 ×10
+OK ¦ Aceptar ¦ OK ¦ OK ¦ OK ¦ OK ¦ 确定
+Object ¦ Objeto ¦ Objet ¦ Objekt ¦ Objeto ¦ オブジェクト ¦ 对象
+Object Drawing ¦ Dibujo de objetos ¦ Dessin d'objet ¦ Objektzeichnung ¦ Desenho de objeto ¦ オブジェクト描画 ¦ 对象绘制
+Object Drawing Mode ¦ Modo de dibujo de objetos ¦ Mode Dessin d'objet ¦ Objektzeichnungsmodus ¦ Modo de desenho de objeto ¦ オブジェクト描画モード ¦ 对象绘制模式
+Object drawing (keep separate) ¦ Dibujo de objetos (mantener separados) ¦ Dessin d'objet (garder séparé) ¦ Objektzeichnung (getrennt halten) ¦ Desenho de objeto (manter separado) ¦ オブジェクト描画 (分けておく) ¦ 对象绘制 (保持独立)
+Onion Skin ¦ Papel cebolla ¦ Pelure d'oignon ¦ Zwiebelschale ¦ Papel de cebola ¦ オニオンスキン ¦ 绘图纸外观
+Onion Skin Settings ¦ Ajustes de papel cebolla ¦ Paramètres de pelure d'oignon ¦ Zwiebelschalen-Einstellungen ¦ Configurações de papel de cebola ¦ オニオンスキンの設定 ¦ 绘图纸外观设置
+Open ¦ Abrir ¦ Ouvrir ¦ Öffnen ¦ Abrir ¦ 開く ¦ 打开
+Open Align Panel ¦ Abrir panel Alinear ¦ Ouvrir le panneau Aligner ¦ Ausrichten-Bedienfeld öffnen ¦ Abrir painel Alinhar ¦ 整列パネルを開く ¦ 打开对齐面板
+Open Motion Editor ¦ Abrir editor de movimiento ¦ Ouvrir l'éditeur de mouvement ¦ Bewegungs-Editor öffnen ¦ Abrir editor de movimento ¦ モーションエディターを開く ¦ 打开动画编辑器
+Open Recent ¦ Abrir reciente ¦ Ouvrir un fichier récent ¦ Zuletzt verwendet öffnen ¦ Abrir recente ¦ 最近使用したファイルを開く ¦ 打开最近的文件
+Open Uncompressed Folder ¦ Abrir carpeta sin comprimir ¦ Ouvrir un dossier non compressé ¦ Unkomprimierten Ordner öffnen ¦ Abrir pasta descompactada ¦ 非圧縮フォルダーを開く ¦ 打开未压缩文件夹
+Optimize Curves ¦ Optimizar curvas ¦ Optimiser les courbes ¦ Kurven optimieren ¦ Otimizar curvas ¦ 曲線の最適化 ¦ 优化曲线
+Output ¦ Salida ¦ Sortie ¦ Ausgabe ¦ Saída ¦ 出力 ¦ 输出
+Output Panel ¦ Panel Salida ¦ Panneau Sortie ¦ Ausgabe-Bedienfeld ¦ Painel Saída ¦ 出力パネル ¦ 输出面板
+Oval ¦ Óvalo ¦ Ovale ¦ Ellipse ¦ Oval ¦ 楕円 ¦ 椭圆
+Oval options ¦ Opciones de óvalo ¦ Options d'ovale ¦ Ellipsenoptionen ¦ Opções de oval ¦ 楕円オプション ¦ 椭圆选项
+Paint Brush ¦ Pincel artístico ¦ Pinceau artistique ¦ Malpinsel ¦ Pincel artístico ¦ ペイントブラシ ¦ 艺术画笔
+Paint Bucket ¦ Bote de pintura ¦ Pot de peinture ¦ Farbeimer ¦ Balde de tinta ¦ バケツ ¦ 颜料桶
+Paste Frames ¦ Pegar fotogramas ¦ Coller les images ¦ Bilder einfügen ¦ Colar quadros ¦ フレームをペースト ¦ 粘贴帧
+Paste in Center ¦ Pegar en el centro ¦ Coller au centre ¦ In der Mitte einfügen ¦ Colar no centro ¦ 中央にペースト ¦ 粘贴到中心位置
+Paste in Place ¦ Pegar in situ ¦ Coller en place ¦ An Position einfügen ¦ Colar no lugar ¦ 同じ位置にペースト ¦ 粘贴到当前位置
+Pen ¦ Pluma ¦ Plume ¦ Zeichenstift ¦ Caneta ¦ ペン ¦ 钢笔
+Pencil ¦ Lápiz ¦ Crayon ¦ Buntstift ¦ Lápis ¦ 鉛筆 ¦ 铅笔
+Play ¦ Reproducir ¦ Lire ¦ Abspielen ¦ Reproduzir ¦ 再生 ¦ 播放
+Play button ¦ Botón de reproducción ¦ Bouton de lecture ¦ Abspielschaltfläche ¦ Botão de reprodução ¦ 再生ボタン ¦ 播放按钮
+Playhead ¦ Cabeza lectora ¦ Tête de lecture ¦ Abspielkopf ¦ Indicador de reprodução ¦ 再生ヘッド ¦ 播放头
+PolyStar ¦ Polígono/estrella ¦ PolyStar ¦ PolyStern ¦ Polígono/estrela ¦ 多角形 ¦ 多角星形
+Polygon ¦ Polígono ¦ Polygone ¦ Polygon ¦ Polígono ¦ 多角形 ¦ 多边形
+Position and size ¦ Posición y tamaño ¦ Position et taille ¦ Position und Größe ¦ Posição e tamanho ¦ 位置とサイズ ¦ 位置和大小
+Preset ¦ Ajuste preestablecido ¦ Préréglage ¦ Vorgabe ¦ Predefinição ¦ プリセット ¦ 预设
+Pressure (pen tablet) ¦ Presión (tableta) ¦ Pression (tablette) ¦ Druck (Grafiktablett) ¦ Pressão (mesa digitalizadora) ¦ 筆圧 (ペンタブレット) ¦ 压力 (数位板)
+Previous Document ¦ Documento anterior ¦ Document précédent ¦ Vorheriges Dokument ¦ Documento anterior ¦ 前のドキュメント ¦ 上一个文档
+Properties ¦ Propiedades ¦ Propriétés ¦ Eigenschaften ¦ Propriedades ¦ プロパティ ¦ 属性
+Property curves ¦ Curvas de propiedad ¦ Courbes de propriété ¦ Eigenschaftskurven ¦ Curvas de propriedade ¦ プロパティカーブ ¦ 属性曲线
+Publish ¦ Publicar ¦ Publier ¦ Veröffentlichen ¦ Publicar ¦ パブリッシュ ¦ 发布
+Publish HTML5 Canvas (CelLoop player) ¦ Publicar HTML5 Canvas (reproductor CelLoop) ¦ Publier en HTML5 Canvas (lecteur CelLoop) ¦ HTML5 Canvas veröffentlichen (CelLoop-Player) ¦ Publicar HTML5 Canvas (player CelLoop) ¦ HTML5 Canvas をパブリッシュ (CelLoop プレーヤー) ¦ 发布 HTML5 Canvas (CelLoop 播放器)
+Publish HTML5 Canvas (CreateJS) ¦ Publicar HTML5 Canvas (CreateJS) ¦ Publier en HTML5 Canvas (CreateJS) ¦ HTML5 Canvas veröffentlichen (CreateJS) ¦ Publicar HTML5 Canvas (CreateJS) ¦ HTML5 Canvas をパブリッシュ (CreateJS) ¦ 发布 HTML5 Canvas (CreateJS)
+Published with CreateJS ¦ Publicado con CreateJS ¦ Publié avec CreateJS ¦ Mit CreateJS veröffentlicht ¦ Publicado com CreateJS ¦ CreateJS でパブリッシュしました ¦ 已使用 CreateJS 发布
+Punch ¦ Perforar ¦ Perforer ¦ Stanzen ¦ Perfurar ¦ パンチ ¦ 打孔
+Quality ¦ Calidad ¦ Qualité ¦ Qualität ¦ Qualidade ¦ 品質 ¦ 品质
+Radial gradient ¦ Degradado radial ¦ Dégradé radial ¦ Radialer Verlauf ¦ Gradiente radial ¦ 放射状グラデーション ¦ 径向渐变
+Rectangle ¦ Rectángulo ¦ Rectangle ¦ Rechteck ¦ Retângulo ¦ 矩形 ¦ 矩形
+Rectangle options ¦ Opciones de rectángulo ¦ Options de rectangle ¦ Rechteckoptionen ¦ Opções de retângulo ¦ 矩形オプション ¦ 矩形选项
+Redo ¦ Rehacer ¦ Rétablir ¦ Wiederholen ¦ Refazer ¦ やり直し ¦ 重做
+Redo (alternate) ¦ Rehacer (alternativo) ¦ Rétablir (variante) ¦ Wiederholen (alternativ) ¦ Refazer (alternativo) ¦ やり直し (別のキー) ¦ 重做 (备用)
+Remove Frames ¦ Quitar fotogramas ¦ Supprimer des images ¦ Bilder entfernen ¦ Remover quadros ¦ フレームを削除 ¦ 删除帧
+Remove Transform ¦ Quitar transformación ¦ Supprimer la transformation ¦ Transformation entfernen ¦ Remover transformação ¦ 変形を取り消し ¦ 取消变形
+Remove Tween ¦ Quitar interpolación ¦ Supprimer l'interpolation ¦ Tween entfernen ¦ Remover interpolação ¦ トゥイーンを削除 ¦ 删除补间
+Reset ¦ Restablecer ¦ Réinitialiser ¦ Zurücksetzen ¦ Redefinir ¦ リセット ¦ 重置
+Reset View Rotation ¦ Restablecer rotación de vista ¦ Réinitialiser la rotation de la vue ¦ Ansichtsdrehung zurücksetzen ¦ Redefinir rotação da visualização ¦ 表示の回転をリセット ¦ 重置视图旋转
+Reset Workspace ¦ Restablecer espacio de trabajo ¦ Réinitialiser l'espace de travail ¦ Arbeitsbereich zurücksetzen ¦ Redefinir espaço de trabalho ¦ ワークスペースをリセット ¦ 重置工作区
+Reset all to defaults ¦ Restablecer todo ¦ Tout réinitialiser ¦ Alles zurücksetzen ¦ Redefinir tudo ¦ すべてをデフォルトに戻す ¦ 全部恢复默认
+Resolution ¦ Resolución ¦ Résolution ¦ Auflösung ¦ Resolução ¦ 解像度 ¦ 分辨率
+Reverse Frames ¦ Invertir fotogramas ¦ Inverser les images ¦ Bilder umkehren ¦ Inverter quadros ¦ フレームを反転 ¦ 翻转帧
+Revert ¦ Revertir ¦ Version précédente ¦ Zurück zur letzten Version ¦ Reverter ¦ 復帰 ¦ 还原
+Rewind ¦ Rebobinar ¦ Rembobiner ¦ Zurückspulen ¦ Retroceder ¦ 巻き戻し ¦ 后退
+Right ¦ Derecha ¦ Droite ¦ Rechts ¦ Direita ¦ 右 ¦ 右
+Rotate ¦ Rotar ¦ Rotation ¦ Drehen ¦ Girar ¦ 回転 ¦ 旋转
+Rotate (spins) ¦ Rotar (vueltas) ¦ Rotation (tours) ¦ Drehen (Umdrehungen) ¦ Girar (voltas) ¦ 回転 (回数) ¦ 旋转 (圈数)
+Rotate 90° CCW ¦ Rotar 90° a la izquierda ¦ Rotation 90° antihoraire ¦ 90° gegen UZS drehen ¦ Girar 90° anti-horário ¦ 90° 反時計回りに回転 ¦ 逆时针旋转 90°
+Rotate 90° CW ¦ Rotar 90° a la derecha ¦ Rotation 90° horaire ¦ 90° im UZS drehen ¦ Girar 90° horário ¦ 90° 時計回りに回転 ¦ 顺时针旋转 90°
+Rotate View ¦ Rotar vista ¦ Faire pivoter la vue ¦ Ansicht drehen ¦ Girar visualização ¦ 表示を回転 ¦ 旋转视图
+Rotate and skew ¦ Rotar y sesgar ¦ Rotation et inclinaison ¦ Drehen und neigen ¦ Girar e inclinar ¦ 回転と傾斜 ¦ 旋转与倾斜
+Rotate ° ¦ Rotar ° ¦ Rotation ° ¦ Drehen ° ¦ Girar ° ¦ 回転 ° ¦ 旋转 °
+Rough ¦ Rugosa ¦ Irrégulier ¦ Rau ¦ Áspero ¦ ラフ ¦ 粗糙
+Rulers ¦ Reglas ¦ Règles ¦ Lineale ¦ Réguas ¦ 定規 ¦ 标尺
+Run Command ¦ Ejecutar comando ¦ Exécuter une commande ¦ Befehl ausführen ¦ Executar comando ¦ コマンドを実行 ¦ 运行命令
+Save ¦ Guardar ¦ Enregistrer ¦ Speichern ¦ Salvar ¦ 保存 ¦ 保存
+Save As ¦ Guardar como ¦ Enregistrer sous ¦ Speichern unter ¦ Salvar como ¦ 別名で保存 ¦ 另存为
+Save as Uncompressed Folder ¦ Guardar como carpeta sin comprimir ¦ Enregistrer en dossier non compressé ¦ Als unkomprimierten Ordner speichern ¦ Salvar como pasta descompactada ¦ 非圧縮フォルダーとして保存 ¦ 另存为未压缩文件夹
+Saved Commands ¦ Comandos guardados ¦ Commandes enregistrées ¦ Gespeicherte Befehle ¦ Comandos salvos ¦ 保存したコマンド ¦ 已保存的命令
+Scale ¦ Escala ¦ Échelle ¦ Skalieren ¦ Escala ¦ 拡大・縮小 ¦ 缩放
+Scale X % ¦ Escala X % ¦ Échelle X % ¦ Skalierung X % ¦ Escala X % ¦ 拡大・縮小 X % ¦ 缩放 X %
+Scale Y % ¦ Escala Y % ¦ Échelle Y % ¦ Skalierung Y % ¦ Escala Y % ¦ 拡大・縮小 Y % ¦ 缩放 Y %
+Scale content with stage ¦ Escalar contenido con el escenario ¦ Mettre le contenu à l'échelle de la scène ¦ Inhalt mit Bühne skalieren ¦ Dimensionar conteúdo com o palco ¦ ステージに合わせて内容を拡大・縮小 ¦ 随舞台缩放内容
+Scene ¦ Escena ¦ Séquence ¦ Szene ¦ Cena ¦ シーン ¦ 场景
+Scenes ¦ Escenas ¦ Séquences ¦ Szenen ¦ Cenas ¦ シーン ¦ 场景
+Scenes play one after another in Test Movie and exports of the whole movie. ¦ Las escenas se reproducen una tras otra en Probar película y al exportar la película completa. ¦ Les séquences sont lues l'une après l'autre dans Tester l'animation et dans les exports de l'animation complète. ¦ Szenen werden in „Film testen“ und beim Export des ganzen Films nacheinander abgespielt. ¦ As cenas são reproduzidas uma após a outra em Testar filme e nas exportações do filme inteiro. ¦ シーンはムービープレビューとムービー全体の書き出しで順番に再生されます。 ¦ 在测试影片和导出整部影片时，场景依次播放。
+Script (app, doc, stage, trace) ¦ Script (app, doc, stage, trace) ¦ Script (app, doc, stage, trace) ¦ Skript (app, doc, stage, trace) ¦ Script (app, doc, stage, trace) ¦ スクリプト (app、doc、stage、trace) ¦ 脚本 (app、doc、stage、trace)
+Search commands or keys ¦ Buscar comandos o teclas ¦ Rechercher des commandes ou des touches ¦ Befehle oder Tasten suchen ¦ Pesquisar comandos ou teclas ¦ コマンドまたはキーを検索 ¦ 搜索命令或按键
+Select All ¦ Seleccionar todo ¦ Tout sélectionner ¦ Alles auswählen ¦ Selecionar tudo ¦ すべて選択 ¦ 全选
+Select All Frames ¦ Seleccionar todos los fotogramas ¦ Sélectionner toutes les images ¦ Alle Bilder auswählen ¦ Selecionar todos os quadros ¦ すべてのフレームを選択 ¦ 选择所有帧
+Select a symbol instance (movie clip, button or graphic) to give it filters and a blend mode. ¦ Selecciona una instancia de símbolo (clip de película, botón o gráfico) para darle filtros y un modo de fusión. ¦ Sélectionnez une occurrence de symbole (clip, bouton ou graphique) pour lui appliquer des filtres et un mode de fusion. ¦ Wählen Sie eine Symbolinstanz (Movieclip, Schaltfläche oder Grafik), um ihr Filter und einen Mischmodus zu geben. ¦ Selecione uma instância de símbolo (clipe de filme, botão ou gráfico) para aplicar filtros e um modo de mesclagem. ¦ シンボルインスタンス (ムービークリップ、ボタン、グラフィック) を選択すると、フィルターと描画モードを設定できます。 ¦ 选择一个元件实例 (影片剪辑、按钮或图形) 来为其添加滤镜和混合模式。
+Selection ¦ Selección ¦ Sélection ¦ Auswahl ¦ Seleção ¦ 選択 ¦ 选择
+Send Backward ¦ Enviar atrás ¦ Reculer ¦ Schrittweise nach hinten ¦ Enviar para trás ¦ 背面へ ¦ 下移一层
+Send to Back ¦ Enviar al fondo ¦ Mettre à l'arrière-plan ¦ In den Hintergrund ¦ Enviar para o plano de fundo ¦ 最背面へ ¦ 移至底层
+Shape ¦ Forma ¦ Forme ¦ Form ¦ Forma ¦ シェイプ ¦ 形状
+Show Grid ¦ Mostrar cuadrícula ¦ Afficher la grille ¦ Raster einblenden ¦ Mostrar grade ¦ グリッドを表示 ¦ 显示网格
+Show Guides ¦ Mostrar guías ¦ Afficher les repères ¦ Hilfslinien einblenden ¦ Mostrar guias ¦ ガイドを表示 ¦ 显示辅助线
+Show grid ¦ Mostrar cuadrícula ¦ Afficher la grille ¦ Raster einblenden ¦ Mostrar grade ¦ グリッドを表示 ¦ 显示网格
+Show onion skin ¦ Mostrar papel cebolla ¦ Afficher la pelure d'oignon ¦ Zwiebelschale einblenden ¦ Mostrar papel de cebola ¦ オニオンスキンを表示 ¦ 显示绘图纸外观
+Sides ¦ Lados ¦ Côtés ¦ Seiten ¦ Lados ¦ 辺の数 ¦ 边数
+Size ¦ Tamaño ¦ Taille ¦ Größe ¦ Tamanho ¦ サイズ ¦ 大小
+Skew ¦ Sesgar ¦ Inclinaison ¦ Neigen ¦ Inclinar ¦ 傾斜 ¦ 倾斜
+Skew H ° ¦ Sesgo H ° ¦ Inclinaison H ° ¦ Neigung H ° ¦ Inclinação H ° ¦ 傾斜 H ° ¦ 水平倾斜 °
+Skew V ° ¦ Sesgo V ° ¦ Inclinaison V ° ¦ Neigung V ° ¦ Inclinação V ° ¦ 傾斜 V ° ¦ 垂直倾斜 °
+Smooth ¦ Suavizar ¦ Lisser ¦ Glätten ¦ Suavizar ¦ スムーズ ¦ 平滑
+Smoothing ¦ Suavizado ¦ Lissage ¦ Glättung ¦ Suavização ¦ 滑らかさ ¦ 平滑度
+Snap to Grid ¦ Ajustar a la cuadrícula ¦ Magnétisme de la grille ¦ An Raster ausrichten ¦ Encaixar na grade ¦ グリッドにスナップ ¦ 贴紧网格
+Snap to Guides ¦ Ajustar a las guías ¦ Magnétisme des repères ¦ An Hilfslinien ausrichten ¦ Encaixar nas guias ¦ ガイドにスナップ ¦ 贴紧辅助线
+Snap to Objects ¦ Ajustar a los objetos ¦ Magnétisme des objets ¦ An Objekten ausrichten ¦ Encaixar nos objetos ¦ オブジェクトにスナップ ¦ 贴紧至对象
+Snap to grid ¦ Ajustar a la cuadrícula ¦ Magnétisme de la grille ¦ An Raster ausrichten ¦ Encaixar na grade ¦ グリッドにスナップ ¦ 贴紧网格
+Snapping ¦ Ajuste ¦ Magnétisme ¦ Ausrichten ¦ Encaixe ¦ スナップ ¦ 贴紧
+Solid ¦ Sólida ¦ Plein ¦ Durchgezogen ¦ Sólido ¦ 実線 ¦ 实线
+Solid colour ¦ Color sólido ¦ Couleur unie ¦ Volltonfarbe ¦ Cor sólida ¦ 単色 ¦ 纯色
+Sound ¦ Sonido ¦ Son ¦ Ton ¦ Som ¦ サウンド ¦ 声音
+Spacing (px) ¦ Espaciado (px) ¦ Espacement (px) ¦ Abstand (px) ¦ Espaçamento (px) ¦ 間隔 (px) ¦ 间距 (像素)
+Spinning star ¦ Estrella giratoria ¦ Étoile qui tourne ¦ Drehender Stern ¦ Estrela girando ¦ 回転する星 ¦ 旋转的星星
+Stage colour ¦ Color del escenario ¦ Couleur de la scène ¦ Bühnenfarbe ¦ Cor do palco ¦ ステージのカラー ¦ 舞台颜色
+Star ¦ Estrella ¦ Étoile ¦ Stern ¦ Estrela ¦ 星形 ¦ 星形
+Star point size ¦ Tamaño de las puntas ¦ Taille des pointes ¦ Sternspitzengröße ¦ Tamanho das pontas ¦ 星形の頂点サイズ ¦ 星形顶点大小
+Start ¦ Inicio ¦ Début ¦ Anfang ¦ Início ¦ 開始 ¦ 开始
+Start angle ¦ Ángulo inicial ¦ Angle de début ¦ Startwinkel ¦ Ângulo inicial ¦ 開始角度 ¦ 开始角度
+Static ¦ Estático ¦ Statique ¦ Statisch ¦ Estático ¦ 静止 ¦ 静态
+Step Backward One Frame ¦ Retroceder un fotograma ¦ Reculer d'une image ¦ Ein Bild zurück ¦ Voltar um quadro ¦ 1 フレーム戻る ¦ 后退一帧
+Step Forward One Frame ¦ Avanzar un fotograma ¦ Avancer d'une image ¦ Ein Bild vor ¦ Avançar um quadro ¦ 1 フレーム進む ¦ 前进一帧
+Straighten ¦ Enderezar ¦ Redresser ¦ Begradigen ¦ Endireitar ¦ ストレート ¦ 伸直
+Stroke ¦ Trazo ¦ Contour ¦ Strich ¦ Traçado ¦ 線 ¦ 笔触
+Stroke size ¦ Tamaño del trazo ¦ Épaisseur du contour ¦ Strichstärke ¦ Tamanho do traçado ¦ 線の太さ ¦ 笔触大小
+Style ¦ Estilo ¦ Style ¦ Stil ¦ Estilo ¦ スタイル ¦ 样式
+Subselection ¦ Subselección ¦ Sous-sélection ¦ Unterauswahl ¦ Subseleção ¦ 部分選択 ¦ 部分选取
+Swap Stroke and Fill ¦ Intercambiar trazo y relleno ¦ Permuter contour et remplissage ¦ Strich und Füllung vertauschen ¦ Trocar traçado e preenchimento ¦ 線と塗りを入れ替え ¦ 交换笔触和填充
+Swap Symbol ¦ Intercambiar símbolo ¦ Permuter le symbole ¦ Symbol austauschen ¦ Trocar símbolo ¦ シンボルを入れ替え ¦ 交换元件
+Swatches ¦ Muestras ¦ Nuancier ¦ Farbfelder ¦ Amostras ¦ スウォッチ ¦ 样本
+Talking head ¦ Cabeza parlante ¦ Tête qui parle ¦ Sprechender Kopf ¦ Cabeça falante ¦ 話す顔 ¦ 说话的头像
+Test Movie ¦ Probar película ¦ Tester l'animation ¦ Film testen ¦ Testar filme ¦ ムービープレビュー ¦ 测试影片
+Test Scene ¦ Probar escena ¦ Tester la séquence ¦ Szene testen ¦ Testar cena ¦ シーンをプレビュー ¦ 测试场景
+Text ¦ Texto ¦ Texte ¦ Text ¦ Texto ¦ テキスト ¦ 文本
+Theme ¦ Tema ¦ Thème ¦ Design ¦ Tema ¦ テーマ ¦ 主题
+Timeline ¦ Línea de tiempo ¦ Scénario ¦ Zeitleiste ¦ Linha do tempo ¦ タイムライン ¦ 时间轴
+To frame ¦ Hasta el fotograma ¦ À l'image ¦ Bis Bild ¦ Até o quadro ¦ 終了フレーム ¦ 结束帧
+Tool ¦ Herramienta ¦ Outil ¦ Werkzeug ¦ Ferramenta ¦ ツール ¦ 工具
+Tool settings ¦ Ajustes de la herramienta ¦ Paramètres de l'outil ¦ Werkzeugeinstellungen ¦ Configurações da ferramenta ¦ ツール設定 ¦ 工具设置
+Tools ¦ Herramientas ¦ Outils ¦ Werkzeuge ¦ Ferramentas ¦ ツール ¦ 工具
+Transform ¦ Transformar ¦ Transformer ¦ Transformieren ¦ Transformar ¦ 変形 ¦ 变形
+Transparent background ¦ Fondo transparente ¦ Arrière-plan transparent ¦ Transparenter Hintergrund ¦ Fundo transparente ¦ 透明な背景 ¦ 透明背景
+Transparent background (ProRes 4444, GIF) ¦ Fondo transparente (ProRes 4444, GIF) ¦ Arrière-plan transparent (ProRes 4444, GIF) ¦ Transparenter Hintergrund (ProRes 4444, GIF) ¦ Fundo transparente (ProRes 4444, GIF) ¦ 透明な背景 (ProRes 4444、GIF) ¦ 透明背景 (ProRes 4444、GIF)
+Transparent background (WebM, VP9/VP8) ¦ Fondo transparente (WebM, VP9/VP8) ¦ Arrière-plan transparent (WebM, VP9/VP8) ¦ Transparenter Hintergrund (WebM, VP9/VP8) ¦ Fundo transparente (WebM, VP9/VP8) ¦ 透明な背景 (WebM、VP9/VP8) ¦ 透明背景 (WebM、VP9/VP8)
+Tween ¦ Interpolación ¦ Interpolation ¦ Tween ¦ Interpolação ¦ トゥイーン ¦ 补间
+Tweening ¦ Interpolación ¦ Interpolation ¦ Tweening ¦ Interpolação ¦ トゥイーン ¦ 补间
+Type ¦ Tipo ¦ Type ¦ Typ ¦ Tipo ¦ 種類 ¦ 类型
+Undo ¦ Deshacer ¦ Annuler ¦ Rückgängig ¦ Desfazer ¦ 取り消し ¦ 撤销
+Ungroup ¦ Desagrupar ¦ Dissocier ¦ Gruppierung aufheben ¦ Desagrupar ¦ グループ解除 ¦ 取消组合
+Union ¦ Unión ¦ Union ¦ Vereinigung ¦ União ¦ 合体 ¦ 联合
+Very high ¦ Muy alta ¦ Très élevée ¦ Sehr hoch ¦ Muito alta ¦ 最高 ¦ 非常高
+Very low (smallest file) ¦ Muy baja (archivo más pequeño) ¦ Très faible (fichier le plus petit) ¦ Sehr niedrig (kleinste Datei) ¦ Muito baixa (menor arquivo) ¦ 最低 (最小のファイル) ¦ 非常低 (文件最小)
+View ¦ Ver ¦ Affichage ¦ Ansicht ¦ Exibir ¦ 表示 ¦ 视图
+Width ¦ Anchura ¦ Largeur ¦ Breite ¦ Largura ¦ 幅 ¦ 宽度
+Width % ¦ Anchura % ¦ Largeur % ¦ Breite % ¦ Largura % ¦ 幅 % ¦ 宽度 %
+Width (px) ¦ Anchura (px) ¦ Largeur (px) ¦ Breite (px) ¦ Largura (px) ¦ 幅 (px) ¦ 宽度 (像素)
+Window ¦ Ventana ¦ Fenêtre ¦ Fenster ¦ Janela ¦ ウィンドウ ¦ 窗口
+Workspaces ¦ Espacios de trabajo ¦ Espaces de travail ¦ Arbeitsbereiche ¦ Espaços de trabalho ¦ ワークスペース ¦ 工作区
+Zoom ¦ Zoom ¦ Zoom ¦ Zoom ¦ Zoom ¦ ズーム ¦ 缩放
+Zoom In ¦ Acercar ¦ Zoom avant ¦ Einzoomen ¦ Aumentar zoom ¦ ズームイン ¦ 放大
+Zoom Out ¦ Alejar ¦ Zoom arrière ¦ Auszoomen ¦ Diminuir zoom ¦ ズームアウト ¦ 缩小
+Magnification 100% ¦ Aumento 100% ¦ Agrandissement 100 % ¦ Vergrößerung 100 % ¦ Ampliação 100% ¦ 拡大率 100% ¦ 缩放比率 100%
+Shape tween ¦ Interpolación de forma ¦ Interpolation de forme ¦ Form-Tween ¦ Interpolação de forma ¦ シェイプトゥイーン ¦ 补间形状
+Very low ¦ Muy baja ¦ Très faible ¦ Sehr niedrig ¦ Muito baixa ¦ 最低 ¦ 非常低
+Recover Documents ¦ Recuperar documentos ¦ Récupérer les documents ¦ Dokumente wiederherstellen ¦ Recuperar documentos ¦ ドキュメントを復元 ¦ 恢复文档
+Recover ¦ Recuperar ¦ Récupérer ¦ Wiederherstellen ¦ Recuperar ¦ 復元 ¦ 恢复
+Distance (px) ¦ Distancia (px) ¦ Distance (px) ¦ Abstand (px) ¦ Distância (px) ¦ 距離 (px) ¦ 距离 (像素)
+Direction ¦ Dirección ¦ Direction ¦ Richtung ¦ Direção ¦ 方向 ¦ 方向
+Inset ¦ Contraer ¦ Rétrécir ¦ Einziehen ¦ Contrair ¦ 内側へ ¦ 插入
+Optimization strength (0–100) ¦ Intensidad de optimización (0–100) ¦ Force d'optimisation (0–100) ¦ Optimierungsstärke (0–100) ¦ Intensidade da otimização (0–100) ¦ 最適化の強さ (0–100) ¦ 优化强度 (0–100)
+Show totals message ¦ Mostrar mensaje de totales ¦ Afficher le message de totaux ¦ Summenmeldung anzeigen ¦ Mostrar mensagem de totais ¦ 合計メッセージを表示 ¦ 显示总计消息
+(no recent files) ¦ (sin archivos recientes) ¦ (aucun fichier récent) ¦ (keine zuletzt verwendeten Dateien) ¦ (nenhum arquivo recente) ¦ (最近使用したファイルはありません) ¦ (无最近的文件)
+(none yet) ¦ (ninguno todavía) ¦ (aucun pour l'instant) ¦ (noch keine) ¦ (nenhum ainda) ¦ (まだありません) ¦ (暂无)
+AVI (Motion JPEG) ¦ AVI (Motion JPEG) ¦ AVI (Motion JPEG) ¦ AVI (Motion JPEG) ¦ AVI (Motion JPEG) ¦ AVI (Motion JPEG) ¦ AVI (Motion JPEG)
+GIF (FFmpeg palette, best quality) ¦ GIF (paleta FFmpeg, máxima calidad) ¦ GIF (palette FFmpeg, meilleure qualité) ¦ GIF (FFmpeg-Palette, beste Qualität) ¦ GIF (paleta FFmpeg, melhor qualidade) ¦ GIF (FFmpeg パレット、最高品質) ¦ GIF (FFmpeg 调色板，最佳品质)
+ProRes 422 HQ (.mov) ¦ ProRes 422 HQ (.mov) ¦ ProRes 422 HQ (.mov) ¦ ProRes 422 HQ (.mov) ¦ ProRes 422 HQ (.mov) ¦ ProRes 422 HQ (.mov) ¦ ProRes 422 HQ (.mov)
+ProRes 4444 (.mov, keeps transparency) ¦ ProRes 4444 (.mov, conserva la transparencia) ¦ ProRes 4444 (.mov, conserve la transparence) ¦ ProRes 4444 (.mov, behält Transparenz) ¦ ProRes 4444 (.mov, mantém a transparência) ¦ ProRes 4444 (.mov、透明を保持) ¦ ProRes 4444 (.mov，保留透明度)
+
+Current frame ¦ Fotograma actual ¦ Image actuelle ¦ Aktuelles Bild ¦ Quadro atual ¦ 現在のフレーム ¦ 当前帧
+Stage size ¦ Tamaño del escenario ¦ Taille de la scène ¦ Bühnengröße ¦ Tamanho do palco ¦ ステージサイズ ¦ 舞台大小
+
+Test ¦ Probar ¦ Tester ¦ Testen ¦ Testar ¦ プレビュー ¦ 测试
+Test Movie (Ctrl+Enter) ¦ Probar película (Ctrl+Intro) ¦ Tester l'animation (Ctrl+Entrée) ¦ Film testen (Strg+Eingabe) ¦ Testar filme (Ctrl+Enter) ¦ ムービープレビュー (Ctrl+Enter) ¦ 测试影片 (Ctrl+Enter)
+Edit Scene ¦ Editar escena ¦ Modifier la séquence ¦ Szene bearbeiten ¦ Editar cena ¦ シーンを編集 ¦ 编辑场景
+Center Stage (Ctrl+0) ¦ Centrar escenario (Ctrl+0) ¦ Centrer la scène (Ctrl+0) ¦ Bühne zentrieren (Strg+0) ¦ Centralizar palco (Ctrl+0) ¦ ステージを中央に (Ctrl+0) ¦ 舞台居中 (Ctrl+0)
+Reset view rotation ¦ Restablecer rotación de vista ¦ Réinitialiser la rotation de la vue ¦ Ansichtsdrehung zurücksetzen ¦ Redefinir rotação da visualização ¦ 表示の回転をリセット ¦ 重置视图旋转
+Layers ¦ Capas ¦ Calques ¦ Ebenen ¦ Camadas ¦ レイヤー ¦ 图层
+
+# Eases: family names, then the endings.
+@ease Ease ¦ Suavizado ¦ Accélération ¦ Beschleunigung ¦ Atenuação ¦ イージング ¦ 缓动
+@ease Sine ¦ Seno ¦ Sinus ¦ Sinus ¦ Seno ¦ サイン ¦ 正弦
+@ease Quad ¦ Cuadrática ¦ Quadratique ¦ Quadratisch ¦ Quadrática ¦ 2 次 ¦ 二次方
+@ease Cubic ¦ Cúbica ¦ Cubique ¦ Kubisch ¦ Cúbica ¦ 3 次 ¦ 三次方
+@ease Quart ¦ Cuártica ¦ Quartique ¦ Quartisch ¦ Quártica ¦ 4 次 ¦ 四次方
+@ease Quint ¦ Quíntica ¦ Quintique ¦ Quintisch ¦ Quíntica ¦ 5 次 ¦ 五次方
+@ease Expo ¦ Exponencial ¦ Exponentielle ¦ Exponentiell ¦ Exponencial ¦ 指数 ¦ 指数
+@ease Circular ¦ Circular ¦ Circulaire ¦ Kreisförmig ¦ Circular ¦ 円 ¦ 圆形
+@ease Back ¦ Retroceso ¦ Recul ¦ Zurück ¦ Recuo ¦ バック ¦ 回退
+@ease Back (overshoot) ¦ Retroceso (rebasar) ¦ Recul (dépassement) ¦ Zurück (Überschwingen) ¦ Recuo (ultrapassar) ¦ バック (オーバーシュート) ¦ 回退 (过冲)
+@ease Elastic ¦ Elástica ¦ Élastique ¦ Elastisch ¦ Elástica ¦ エラスティック ¦ 弹性
+@ease Bounce ¦ Rebote ¦ Rebond ¦ Abprallen ¦ Quique ¦ バウンス ¦ 弹跳
+@end in ¦ de entrada ¦ en entrée ¦ (Anfang) ¦ de entrada ¦ (イン) ¦ 缓入
+@end out ¦ de salida ¦ en sortie ¦ (Ende) ¦ de saída ¦ (アウト) ¦ 缓出
+@end in & out ¦ de entrada y salida ¦ en entrée et sortie ¦ (Anfang und Ende) ¦ de entrada e saída ¦ (イン・アウト) ¦ 缓入缓出
+@end in-out ¦ de entrada y salida ¦ en entrée et sortie ¦ (Anfang und Ende) ¦ de entrada e saída ¦ (イン・アウト) ¦ 缓入缓出

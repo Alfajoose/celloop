@@ -35,6 +35,10 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
   - **Convert Lines to Fills** turns a stroke into a filled shape; a shape with a fill becomes its fill plus the stroke shape on top.
   - **Expand Fill** grows or insets a filled shape by a distance.
 
+**Languages**
+- Window › Language: English, Español, Français, Deutsch, Português (Brasil), 日本語 and 简体中文. The menus, commands, tool names, panel tabs and panel controls, dialogs and the shortcut editor switch at once, without restarting. Longer help text and messages are still in English.
+- Translations live in `scripts/locales.txt` (one line per string, all languages side by side); `node scripts/locales.cjs` rebuilds `src/locales/`.
+
 **Panels**
 - Properties, with Tool, Object, Frame and Doc tabs.
 - Library, Assets, Color (solid and gradients), Swatches, Align, Transform and Info.
@@ -172,6 +176,7 @@ Pushing a tag such as `v0.6.0` also publishes a GitHub Release with the installe
 | `src/gpu.ts`, `src/gpuPref.ts` | GPU renderer with PixiJS for playback and Test Movie, and its View menu setting. |
 | `src/ffmpegExport.ts` | Export with FFmpeg (ffmpeg.wasm): ProRes, AVI and palette GIF. |
 | `src/boolean.ts` | Combine Objects (Union, Intersect, Punch, Crop, Exclude) with Paper.js. |
+| `src/i18n.ts`, `src/locales/` | Interface languages (built from `scripts/locales.txt`). |
 | `src/shapeOps.ts` | Modify › Shape: Optimize Curves, Smooth, Straighten, Convert Lines to Fills, Expand Fill. |
 | `src/svg.ts` | SVG export, walking the timeline like the renderer. |
 | `src/svgImport.ts` | SVG import: parses the file with Paper.js and turns it into editable shapes. |

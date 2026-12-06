@@ -2,6 +2,7 @@
 // Debug Movie window, progress overlay and toasts.
 
 import { warmGpu } from './gpuPref';
+import { t } from './i18n';
 import type { App } from './app';
 import { displayShortcut, eventShortcut, type Commands } from './commands';
 import { clone, type Doc } from './model';
@@ -53,9 +54,9 @@ export function progressOverlay(title: string, cancellable = false): { update(p:
 
 export function shortcutEditor(commands: Commands): void {
   const dlg = h('dialog', { class: 'form-dialog shortcuts-dialog' });
-  const filter = h('input', { type: 'search', placeholder: 'Search commands or keys', class: 'field' });
+  const filter = h('input', { type: 'search', placeholder: t('Search commands or keys'), class: 'field' });
   const list = h('div', { class: 'sc-list' });
-  const note = h('p', { class: 'muted sc-note' }, 'Click a shortcut, then press the new key combination. Backspace clears it, Esc cancels.');
+  const note = h('p', { class: 'muted sc-note' }, t('Click a shortcut, then press the new key combination. Backspace clears it, Esc cancels.'));
   let recording: { id: string; cell: HTMLElement } | null = null;
 
   const build = () => {
@@ -64,12 +65,12 @@ export function shortcutEditor(commands: Commands): void {
     const byCat = new Map<string, ReturnType<Commands['all']>>();
     for (const c of commands.all()) {
       const sc = commands.shortcut(c.id) ?? '';
-      if (q && !c.label.toLowerCase().includes(q) && !sc.toLowerCase().includes(q) && !c.category.toLowerCase().includes(q)) continue;
+      if (q && !c.label.toLowerCase().includes(q) && !t(c.label).toLowerCase().includes(q) && !sc.toLowerCase().includes(q) && !c.category.toLowerCase().includes(q)) continue;
       if (!byCat.has(c.category)) byCat.set(c.category, []);
       byCat.get(c.category)?.push(c);
     }
     for (const [cat, cmds] of byCat) {
-      list.append(h('div', { class: 'sc-cat' }, cat));
+      list.append(h('div', { class: 'sc-cat' }, t(cat)));
       for (const c of cmds) {
         const sc = commands.shortcut(c.id);
         const clash = sc ? commands.boundTo(sc).filter((x) => x.id !== c.id) : [];
@@ -81,7 +82,7 @@ export function shortcutEditor(commands: Commands): void {
           cell.textContent = 'Press keys…';
         });
         const reset = h('button', { class: 'icon-btn small', title: 'Restore default', onclick: () => (commands.setShortcut(c.id, c.shortcut ?? null), build()) }, '↺');
-        list.append(h('div', { class: 'sc-row' }, h('span', { class: 'sc-label' }, c.label), cell, commands.isCustom(c.id) ? reset : h('span')));
+        list.append(h('div', { class: 'sc-row' }, h('span', { class: 'sc-label' }, t(c.label)), cell, commands.isCustom(c.id) ? reset : h('span')));
       }
     }
   };
@@ -112,15 +113,15 @@ export function shortcutEditor(commands: Commands): void {
   );
   filter.addEventListener('input', build);
   dlg.append(
-    h('h2', {}, 'Keyboard Shortcuts'),
+    h('h2', {}, t('Keyboard Shortcuts')),
     filter,
     note,
     list,
     h(
       'div',
       { class: 'form-buttons' },
-      h('button', { class: 'btn', type: 'button', onclick: () => (commands.resetAll(), build()) }, 'Reset all to defaults'),
-      h('button', { class: 'btn primary', type: 'button', onclick: () => dlg.close() }, 'Done'),
+      h('button', { class: 'btn', type: 'button', onclick: () => (commands.resetAll(), build()) }, t('Reset all to defaults')),
+      h('button', { class: 'btn primary', type: 'button', onclick: () => dlg.close() }, t('Done')),
     ),
   );
   dlg.addEventListener('close', () => dlg.remove());

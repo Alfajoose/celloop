@@ -15,8 +15,8 @@
         <div class="brand"><img src="./icon.svg" alt="" /><span>CelLoop</span></div>
         <nav class="menubar" id="menubar"></nav>
         <div class="drag-region"><span class="title-doc" id="title-doc"></span></div>
-        <button class="title-btn" id="btn-test" title="Test Movie (Ctrl+Enter)">
-          <svg viewBox="0 0 24 24" width="14" height="14"><path d="M7 5l12 7-12 7z" fill="currentColor" /></svg><span>Test</span>
+        <button class="title-btn" id="btn-test" title="Test Movie (Ctrl+Enter)" data-i18n-title>
+          <svg viewBox="0 0 24 24" width="14" height="14"><path d="M7 5l12 7-12 7z" fill="currentColor" /></svg><span data-i18n>Test</span>
         </button>
       </header>
 
@@ -28,21 +28,21 @@
         <div class="editbar">
           <div class="crumbs" id="crumbs"></div>
           <div class="spacer"></div>
-          <button class="icon-btn" id="btn-scene" title="Edit Scene">
+          <button class="icon-btn" id="btn-scene" title="Edit Scene" data-i18n-title>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="1.5" /><path d="M3 9h18" /></svg>
           </button>
-          <button class="icon-btn" id="btn-symbol" title="Edit Symbols">
+          <button class="icon-btn" id="btn-symbol" title="Edit Symbols" data-i18n-title>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="9" cy="10" r="5" /><rect x="11" y="11" width="9" height="9" rx="1" /></svg>
           </button>
-          <button class="icon-btn" id="btn-camera" title="Camera View">
+          <button class="icon-btn" id="btn-camera" title="Camera View" data-i18n-title>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="7" width="13" height="10" rx="1.5" /><path d="M16 11l5-3v8l-5-3z" /></svg>
           </button>
-          <button class="icon-btn" id="btn-center" title="Center Stage (Ctrl+0)">
+          <button class="icon-btn" id="btn-center" title="Center Stage (Ctrl+0)" data-i18n-title>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3" /><path d="M12 2v5M12 17v5M2 12h5M17 12h5" /></svg>
           </button>
-          <button class="rotation-chip" id="rotation" title="Reset view rotation" hidden></button>
-          <select id="zoom" title="Zoom">
-            <option value="fit">Fit in Window</option>
+          <button class="rotation-chip" id="rotation" title="Reset view rotation" data-i18n-title hidden></button>
+          <select id="zoom" title="Zoom" data-i18n-title>
+            <option value="fit" data-i18n>Fit in Window</option>
             <option value="0.25">25%</option>
             <option value="0.5">50%</option>
             <option value="1">100%</option>

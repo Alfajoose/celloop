@@ -2,6 +2,7 @@
 // parenting) and the frame grid (scrubbing, keyframes, exposures, tween spans,
 // onion skin range, labels, scripts, sound waveforms).
 
+import { t } from './i18n';
 import { tc } from './theme';
 import type { App } from './app';
 import { layerLocked, layerVisible } from './evaluate';
@@ -78,7 +79,7 @@ export class TimelinePanel {
       <div class="tl-body">
         <div class="tl-heads">
           <div class="tl-heads-top">
-            <span class="tl-heads-title">${icon('layers', 14)} Layers</span>
+            <span class="tl-heads-title">${icon('layers', 14)} ${t('Layers')}</span>
             <button class="tl-col" data-all="visible" title="Show/hide all layers">${icon('eye', 14)}</button>
             <button class="tl-col" data-all="locked" title="Lock/unlock all layers">${icon('lock', 14)}</button>
             <button class="tl-col" data-all="outline" title="Outlines for all layers">${icon('outline', 14)}</button>

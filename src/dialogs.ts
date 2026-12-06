@@ -1,5 +1,7 @@
 // Modal dialogs built from simple field descriptions.
 
+import { t } from './i18n';
+
 export type Field =
   | { key: string; label: string; type: 'text'; value: string }
   | { key: string; label: string; type: 'number'; value: number; min?: number; max?: number; step?: number }
@@ -25,17 +27,17 @@ export function showForm(title: string, fields: Field[], ok = 'OK', note?: strin
     form.method = 'dialog';
     // Values are clamped on submit; browser step validation would silently block it.
     form.noValidate = true;
-    form.append(el('h2', '', title));
+    form.append(el('h2', '', t(title)));
     if (note) form.append(el('p', 'muted', note));
     const inputs = new Map<string, HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>();
     for (const f of fields) {
       const row = el('label', `form-row ${f.type}`);
-      row.append(el('span', '', f.label));
+      row.append(el('span', '', t(f.label)));
       let input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
       if (f.type === 'select') {
         const s = el('select');
         for (const [v, l] of f.options) {
-          const o = el('option', '', l);
+          const o = el('option', '', t(l));
           o.value = v;
           s.append(o);
         }
@@ -64,10 +66,10 @@ export function showForm(title: string, fields: Field[], ok = 'OK', note?: strin
       form.append(row);
     }
     const buttons = el('div', 'form-buttons');
-    const cancel = el('button', 'btn', 'Cancel');
+    const cancel = el('button', 'btn', t('Cancel'));
     cancel.type = 'button';
     cancel.value = 'cancel';
-    const okBtn = el('button', 'btn primary', ok);
+    const okBtn = el('button', 'btn primary', t(ok));
     okBtn.value = 'ok';
     buttons.append(cancel, okBtn);
     form.append(buttons);

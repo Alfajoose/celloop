@@ -2,6 +2,7 @@
 // collapsed, regrouped by dragging tabs, torn off into floating windows,
 // or shrunk to an icon strip. The layout is remembered between sessions.
 
+import { t as tr } from './i18n';
 import { icon } from './icons';
 
 export interface PanelDef {
@@ -146,6 +147,11 @@ export class Dock {
     localStorage.setItem(`${STORE}.hidden`, JSON.stringify(hidden));
   }
 
+  /** Redraw tabs and titles (after the interface language changes). */
+  relabel(): void {
+    this.build();
+  }
+
   /** Update visible panels. */
   refresh(): void {
     for (const g of this.layout.groups) {
@@ -162,7 +168,7 @@ export class Dock {
     strip.className = 'dock-top';
     const collapseBtn = document.createElement('button');
     collapseBtn.className = 'icon-btn small';
-    collapseBtn.title = this.layout.icons ? 'Expand panels' : 'Collapse to icons';
+    collapseBtn.title = tr(this.layout.icons ? 'Expand panels' : 'Collapse to icons');
     collapseBtn.innerHTML = icon(this.layout.icons ? 'expand' : 'collapse', 14);
     collapseBtn.addEventListener('click', () => this.setIconMode(!this.layout.icons));
     strip.append(collapseBtn);
@@ -177,7 +183,7 @@ export class Dock {
           if (!p) continue;
           const b = document.createElement('button');
           b.className = 'dock-icon';
-          b.title = p.title;
+          b.title = tr(p.title);
           b.innerHTML = icon(p.icon, 18);
           b.addEventListener('click', () => this.popout(t, b));
           col.append(b);
@@ -204,7 +210,7 @@ export class Dock {
     fly.style.right = `${window.innerWidth - r.left + 4}px`;
     const head = document.createElement('div');
     head.className = 'dock-tabs';
-    head.innerHTML = `<span class="dock-tab active">${p.title}</span>`;
+    head.innerHTML = `<span class="dock-tab active">${tr(p.title)}</span>`;
     fly.append(head, p.el);
     document.body.append(fly);
     p.update();
@@ -236,7 +242,7 @@ export class Dock {
       if (!p) continue;
       const b = document.createElement('button');
       b.className = `dock-tab${t === g.active ? ' active' : ''}`;
-      b.textContent = p.title;
+      b.textContent = tr(p.title);
       b.dataset.panel = t;
       b.addEventListener('click', () => {
         if (g.active === t && !g.collapsed) return;
@@ -250,7 +256,7 @@ export class Dock {
     }
     const spacer = document.createElement('div');
     spacer.className = 'dock-tabs-space';
-    spacer.title = g.float ? 'Drag to move · double-click to collapse' : 'Double-click to collapse';
+    spacer.title = tr(g.float ? 'Drag to move · double-click to collapse' : 'Double-click to collapse');
     spacer.addEventListener('dblclick', () => {
       g.collapsed = !g.collapsed;
       this.save();
@@ -260,7 +266,7 @@ export class Dock {
     tabs.append(spacer);
     const menu = document.createElement('button');
     menu.className = 'icon-btn small';
-    menu.title = g.float ? 'Dock this group' : g.collapsed ? 'Expand' : 'Collapse';
+    menu.title = tr(g.float ? 'Dock this group' : g.collapsed ? 'Expand' : 'Collapse');
     menu.innerHTML = icon(g.float ? 'collapse' : g.collapsed ? 'down' : 'up', 12);
     menu.addEventListener('click', () => {
       if (g.float) {
@@ -312,7 +318,7 @@ export class Dock {
         started = true;
         const ghost = document.createElement('div');
         ghost.className = 'dock-ghost';
-        ghost.textContent = this.panels.get(id)?.title ?? id;
+        ghost.textContent = tr(this.panels.get(id)?.title ?? id);
         document.body.append(ghost);
         this.dragTab = { id, ghost };
       }

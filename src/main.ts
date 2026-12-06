@@ -25,6 +25,7 @@ import { createDoc, findSymbol, normalizeDoc, uid, type Doc, type ShapeEl, type 
 import { alignPanel, colorPanel, infoPanel, propertiesPanel, swatchesPanel, TOOL_TITLES, transformPanel, type Services } from './panels';
 import { actionsPanel, assetsPanel, framePickerPanel, importFiles, libraryPanel, motionEditorPanel, pickFiles } from './panels2';
 import { sampleDoc } from './sample';
+import { language, LANGUAGES, onLanguage, setLanguage, t } from './i18n';
 import { progressOverlay, shortcutEditor, testMovie, toast } from './shell';
 import { isTyping, Stage } from './stage';
 import { clearRecovery, desktop, download, packDoc, safeName, saveBytes, type UpdateStatus, writeRecovery, openProject, openProjectFolder, readRecovery, saveProject, saveUncompressed, unpackDoc } from './storage';
@@ -924,7 +925,7 @@ const menus: Menu[] = [
   {
     label: 'Text',
     items: () => [
-      { label: 'Font', submenu: ['Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New', 'Comic Sans MS', 'Impact'].map((f) => ({ label: f, checked: () => app.opts.font === f, action: () => textEdit('Font', () => (app.opts.font = f), (t) => (t.font = f)) })) },
+      { label: 'Font', submenu: ['Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Trebuchet MS', 'Courier New', 'Comic Sans MS', 'Impact'].map((f) => ({ label: f, raw: true, checked: () => app.opts.font === f, action: () => textEdit('Font', () => (app.opts.font = f), (t) => (t.font = f)) })) },
       { label: 'Size', submenu: [10, 12, 14, 18, 24, 36, 48, 72, 96].map((s) => ({ label: `${s}`, checked: () => app.opts.fontSize === s, action: () => textEdit('Text Size', () => (app.opts.fontSize = s), (t) => (t.size = s)) })) },
       { label: 'Style', submenu: [mi('text.bold'), mi('text.italic')] },
       { label: 'Align', submenu: [mi('text.align.left'), mi('text.align.center'), mi('text.align.right')] },
@@ -981,13 +982,29 @@ const menus: Menu[] = [
       ...dock.panelIds().map((p) => mi(`window.${p.id}`, p.title)),
       S,
       { label: 'Workspaces', submenu: [mi('window.iconPanels'), mi('window.resetWorkspace')] },
+      { label: 'Language', submenu: LANGUAGES.map(([l, name]) => ({ label: name, raw: true, checked: () => language() === l, action: () => setLanguage(l) })) },
       S,
-      ...app.sessions.map((s, i) => ({ label: `${s.doc.name}${s.dirty ? ' *' : ''}`, checked: () => i === app.active, action: () => app.switchTo(i) })),
+      ...app.sessions.map((s, i) => ({ label: `${s.doc.name}${s.dirty ? ' *' : ''}`, raw: true, checked: () => i === app.active, action: () => app.switchTo(i) })),
     ],
   },
   { label: 'Help', items: () => [mi('help.guide'), mi('help.shortcuts'), S, mi('help.updates'), mi('help.about')] },
 ];
-new MenuBar($('menubar'), menus);
+const menubar = new MenuBar($('menubar'), menus);
+// Text in index.html marked data-i18n / data-i18n-title (the English is kept in data-en).
+function translateStatic(): void {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-i18n]')) el.textContent = t((el.dataset.en ??= el.textContent ?? ''));
+  for (const el of document.querySelectorAll<HTMLElement>('[data-i18n-title]')) el.title = t((el.dataset.enTitle ??= el.title));
+}
+translateStatic();
+// A new interface language redraws everything that shows interface text.
+onLanguage(() => {
+  translateStatic();
+  menubar.relabel();
+  dock.relabel();
+  dock.refresh();
+  updateToolbar();
+  app.emit('ui');
+});
 
 // Recent files (desktop paths, or names in the browser)
 const RECENT = 'celloop.recent.v1';
@@ -1005,7 +1022,7 @@ function rememberRecent(path: string | null): void {
 function recentItems(): MenuEntry[] {
   const list = recent();
   if (!list.length || !desktop) return [{ label: '(no recent files)', enabled: () => false }];
-  return list.map((p) => ({ label: p, action: () => void open() }));
+  return list.map((p) => ({ label: p, raw: true, action: () => void open() }));
 }
 
 // ---------------------------------------------------------------------------
@@ -1030,7 +1047,7 @@ function buildToolbar(): void {
       b.className = 'tool-btn';
       b.dataset.tool = id;
       const sc = commands.shortcut(`tool.${id}`);
-      b.title = `${TOOL_TITLES[id]}${sc ? ` (${displayShortcut(sc)})` : ''}`;
+      b.title = `${t(TOOL_TITLES[id])}${sc ? ` (${displayShortcut(sc)})` : ''}`;
       b.innerHTML = icon(id, 20);
       b.addEventListener('click', () => app.setTool(id));
       g.append(b);
@@ -1435,7 +1452,7 @@ async function startup(): Promise<void> {
 void startup();
 
 // Expose for scripting, automated checks and the Commands menu.
-(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc, inspectMedia: async (d: Uint8Array) => (await import('./encode')).inspectMedia(d), createJS: async (d: Doc) => (await import('./createjs')).createJSFiles(d), importSVG: async (t: string) => (await import('./svgImport')).importSVGText(t), gpuFrame: async (d: Doc, i: number, transparent = false) => {
+(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, i18n: async () => { const m = await import('./i18n'); return m; }, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc, inspectMedia: async (d: Uint8Array) => (await import('./encode')).inspectMedia(d), createJS: async (d: Doc) => (await import('./createjs')).createJSFiles(d), importSVG: async (t: string) => (await import('./svgImport')).importSVGText(t), gpuFrame: async (d: Doc, i: number, transparent = false) => {
     const { gpuRenderer, gpuScene } = await import('./gpu');
     const g = await gpuRenderer();
     if (!g) return null;

@@ -2,12 +2,13 @@
 // and class names, so React panels look exactly like the others.
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { t } from '../i18n';
 import { toHex6 } from '../ui';
 
 export function Section({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <details className="section" open>
-      <summary>{title}</summary>
+      <summary>{t(title)}</summary>
       <div className="section-body">{children}</div>
     </details>
   );
@@ -16,18 +17,18 @@ export function Section({ title, children }: { title: string; children?: ReactNo
 export function Row({ label, children }: { label: string; children?: ReactNode }) {
   return (
     <label className="field">
-      <span>{label}</span>
+      <span>{t(label)}</span>
       {children}
     </label>
   );
 }
 
-export const Hint = ({ children }: { children: ReactNode }) => <p className="hint">{children}</p>;
+export const Hint = ({ children }: { children: ReactNode }) => <p className="hint">{typeof children === 'string' ? t(children) : children}</p>;
 
 export function Button({ children, onClick, title }: { children: ReactNode; onClick: () => void; title?: string }) {
   return (
     <button className="btn" title={title ?? ''} onClick={onClick}>
-      {children}
+      {typeof children === 'string' ? t(children) : children}
     </button>
   );
 }
@@ -37,7 +38,7 @@ export function Select<T extends string>({ value, options, onChange }: { value: 
     <select value={value} onChange={(e) => onChange(e.target.value as T)}>
       {options.map(([v, l]) => (
         <option key={v} value={v}>
-          {l}
+          {t(l)}
         </option>
       ))}
     </select>
@@ -48,7 +49,7 @@ export function Check({ label, value, onChange }: { label: string; value: boolea
   return (
     <label className="check">
       <input type="checkbox" checked={value} onChange={(e) => onChange(e.target.checked)} />
-      <span>{label}</span>
+      <span>{t(label)}</span>
     </label>
   );
 }
@@ -77,7 +78,7 @@ export function Slider({ label, value, min, max, step = 1, unit = '', onChange }
   return (
     <div className="slider">
       <div className="slider-head">
-        <span>{label}</span>
+        <span>{t(label)}</span>
         <b>
           {live}
           {unit}

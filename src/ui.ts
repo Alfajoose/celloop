@@ -1,5 +1,7 @@
 // Small DOM helpers for panels.
 
+import { t } from './i18n';
+
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   props: Partial<Record<string, unknown>> = {},
@@ -20,13 +22,13 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 }
 
 export function section(title: string, ...children: (Node | null | false)[]): HTMLElement {
-  const d = h('details', { class: 'section', open: true }, h('summary', {}, title));
+  const d = h('details', { class: 'section', open: true }, h('summary', {}, t(title)));
   d.append(h('div', { class: 'section-body' }, ...children));
   return d;
 }
 
 export function row(label: string, ...children: Node[]): HTMLElement {
-  return h('label', { class: 'field' }, h('span', {}, label), ...children);
+  return h('label', { class: 'field' }, h('span', {}, t(label)), ...children);
 }
 
 export function num(value: number, onChange: (v: number) => void, opts: { min?: number; max?: number; step?: number; title?: string } = {}): HTMLInputElement {
@@ -63,7 +65,7 @@ export function color(value: string, onChange: (v: string) => void, onInput?: (v
 
 export function select<T extends string>(value: T, options: [T, string][], onChange: (v: T) => void): HTMLSelectElement {
   const s = h('select');
-  for (const [v, l] of options) s.append(h('option', { value: v }, l));
+  for (const [v, l] of options) s.append(h('option', { value: v }, t(l)));
   s.value = value;
   s.addEventListener('change', () => onChange(s.value as T));
   return s;
@@ -73,7 +75,7 @@ export function check(label: string, value: boolean, onChange: (v: boolean) => v
   const i = h('input', { type: 'checkbox' });
   i.checked = value;
   i.addEventListener('change', () => onChange(i.checked));
-  return h('label', { class: 'check', title }, i, h('span', {}, label));
+  return h('label', { class: 'check', title }, i, h('span', {}, t(label)));
 }
 
 export function slider(label: string, value: number, min: number, max: number, onChange: (v: number) => void, step = 1, unit = ''): HTMLElement {
@@ -81,13 +83,13 @@ export function slider(label: string, value: number, min: number, max: number, o
   const i = h('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(value) });
   i.addEventListener('input', () => (b.textContent = `${i.value}${unit}`));
   i.addEventListener('change', () => onChange(Number(i.value)));
-  return h('div', { class: 'slider' }, h('div', { class: 'slider-head' }, h('span', {}, label), b), i);
+  return h('div', { class: 'slider' }, h('div', { class: 'slider-head' }, h('span', {}, t(label)), b), i);
 }
 
 export function button(label: string, onClick: () => void, opts: { title?: string; cls?: string; html?: string } = {}): HTMLButtonElement {
   const b = h('button', { class: opts.cls ?? 'btn', title: opts.title ?? '' });
   if (opts.html) b.innerHTML = opts.html;
-  else b.textContent = label;
+  else b.textContent = t(label);
   b.addEventListener('click', onClick);
   return b;
 }
@@ -95,7 +97,7 @@ export function button(label: string, onClick: () => void, opts: { title?: strin
 export function segmented<T extends string>(value: T, options: [T, string][], onChange: (v: T) => void): HTMLElement {
   const d = h('div', { class: 'segmented' });
   for (const [v, l] of options) {
-    const b = h('button', { class: v === value ? 'active' : '' }, l);
+    const b = h('button', { class: v === value ? 'active' : '' }, t(l));
     b.addEventListener('click', () => onChange(v));
     d.append(b);
   }

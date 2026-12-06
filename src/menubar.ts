@@ -1,7 +1,11 @@
 // Desktop-style menu bar and context menus with submenus.
 
+import { t } from './i18n';
+
 export interface MenuItem {
   label: string;
+  /** Show the label as it is (document names, file paths): never translated. */
+  raw?: boolean;
   shortcut?: string;
   action?: () => void;
   enabled?: () => boolean;
@@ -69,7 +73,7 @@ class PopupStack {
       check.textContent = entry.checked?.() ? '✓' : '';
       const label = document.createElement('span');
       label.className = 'menu-label';
-      label.textContent = entry.label;
+      label.textContent = entry.raw ? entry.label : t(entry.label);
       const sc = document.createElement('span');
       sc.className = 'menu-shortcut';
       sc.textContent = entry.submenu ? '▸' : (entry.shortcut ?? '');
@@ -133,7 +137,7 @@ export class MenuBar {
     menus.forEach((menu, i) => {
       const b = document.createElement('button');
       b.className = 'menubar-item';
-      b.textContent = menu.label;
+      b.textContent = t(menu.label);
       b.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         if (this.openIndex === i) popups().close();
@@ -145,6 +149,11 @@ export class MenuBar {
       this.buttons.push(b);
       bar.append(b);
     });
+  }
+
+  /** Redraw the menu titles (after the interface language changes). */
+  relabel(): void {
+    this.buttons.forEach((b, i) => (b.textContent = t(this.menus[i].label)));
   }
 
   private show(index: number): void {

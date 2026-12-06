@@ -1,6 +1,7 @@
 // Panels: Properties (Tool / Object / Frame / Doc), Color, Swatches, Align,
 // Transform, Info, History, Output and Scene.
 
+import { t as tr } from './i18n';
 import { NAMED_EASES, namedEaseLabel } from './eases';
 import type { App, ToolId } from './app';
 import { elementMatrix, layerMatrix, resolveLayer, setMatrix } from './evaluate';
@@ -147,7 +148,7 @@ function drawingMode(app: App): HTMLElement {
 function toolProps(app: App, el: HTMLElement): void {
   const o = app.opts;
   const t = app.tool;
-  el.append(h('div', { class: 'tool-head' }, h('span', { html: icon(t, 18) }), h('b', {}, TOOL_TITLES[t])));
+  el.append(h('div', { class: 'tool-head' }, h('span', { html: icon(t, 18) }), h('b', {}, tr(TOOL_TITLES[t]))));
   switch (t) {
     case 'brush':
       el.append(
