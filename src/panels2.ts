@@ -91,7 +91,9 @@ async function importSvgFile(app: App, file: File, base: string, toStage: boolea
   const tl = createTimeline(1, 'Artwork');
   tl.layers[0].keyframes[0].elements = res.elements;
   const sym: SymbolItem = { id: uid('sym'), kind: 'symbol', name: uniqueName(app.doc, base), type: 'graphic', folder: '', timeline: tl };
-  app.edit(`Import ${file.name}`, () => app.doc.library.push(...res.bitmaps, sym));
+  // Effect symbols get names after the main one, so they sort beside it.
+  for (const s of res.symbols) s.name = uniqueName(app.doc, `${sym.name} ${s.name.toLowerCase()}`);
+  app.edit(`Import ${file.name}`, () => app.doc.library.push(...res.bitmaps, ...res.symbols, sym));
   if (toStage) {
     const layer = app.layer;
     const id = uid('i');
@@ -110,8 +112,8 @@ async function importSvgFile(app: App, file: File, base: string, toStage: boolea
     });
     app.selection = [{ layerId: layer.id, id }];
   }
-  const shapes = res.elements.filter((e) => e.kind === 'bezier').length;
-  app.notify(`Imported ${file.name}: ${shapes} shape${shapes === 1 ? '' : 's'}${res.bitmaps.length ? `, ${res.bitmaps.length} image(s)` : ''} as symbol “${sym.name}”${res.notes.length ? `. Not imported: ${res.notes.join(', ')}` : ''}`);
+  const shapes = [...res.elements, ...res.symbols.flatMap((s) => s.timeline.layers[0].keyframes[0].elements)].filter((e) => e.kind === 'bezier').length;
+  app.notify(`Imported ${file.name}: ${shapes} shape${shapes === 1 ? '' : 's'}${res.bitmaps.length ? `, ${res.bitmaps.length} image(s)` : ''}${res.symbols.length ? `, ${res.symbols.length} with effects` : ''} as symbol “${sym.name}”${res.notes.length ? `. Not imported: ${res.notes.join(', ')}` : ''}`);
 }
 
 export function pickFiles(accept: string, multiple = true): Promise<File[]> {

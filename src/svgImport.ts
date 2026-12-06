@@ -6,11 +6,14 @@
 import Paper from 'paper/dist/paper-core';
 import { setMatrix } from './evaluate';
 import { mul, type Mat } from './geometry';
-import { etf, uid, type BezierEl, type BezierNode, type BitmapItem, type Element, type Fill, type Gradient, type StrokeStyle, type TextEl } from './model';
+import { normBlend, type BlendMode, type Filter } from './effects';
+import { createTimeline, defaultFx, etf, uid, type BezierEl, type BezierNode, type BitmapItem, type Element, type Fill, type Gradient, type InstanceEl, type StrokeStyle, type SymbolItem, type TextEl } from './model';
 
 export interface SvgImport {
   elements: Element[];
   bitmaps: BitmapItem[];
+  /** Nested graphic symbols made for SVG filters, blend modes and group opacity. */
+  symbols: SymbolItem[];
   width: number;
   height: number;
   /** SVG features that were left out or simplified. */
@@ -78,6 +81,112 @@ function globalCopy(item: paper.PathItem): paper.PathItem {
  * SVG's user space (after the viewBox), so an SVG exported from CelLoop comes
  * back where it was drawn.
  */
+
+// ---------------------------------------------------------------------------
+// SVG filters, mix-blend-mode and group opacity become instance effects: the
+// affected artwork goes into its own graphic symbol, placed with the filter.
+
+interface SvgFx {
+  filters: Filter[];
+  blend?: BlendMode;
+  alpha: number;
+}
+
+const num = (v: string | null | undefined, d = 0) => {
+  const x = parseFloat(v ?? '');
+  return Number.isFinite(x) ? x : d;
+};
+
+/** "red", "#f00", "rgb(…)" → #rrggbb plus alpha, via the canvas parser. */
+function colour(v: string | null | undefined, alpha = 1): { color: string; alpha: number } {
+  const c = String(v ?? '#000000').trim();
+  const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?\s*\)$/i.exec(c);
+  const h2 = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+  if (m) {
+    const a = m[4] ? (m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4])) : 1;
+    return { color: `#${h2(+m[1])}${h2(+m[2])}${h2(+m[3])}`, alpha: alpha * a };
+  }
+  if (/^#[0-9a-f]{3}$/i.test(c)) return { color: `#${[...c.slice(1)].map((x) => x + x).join('')}`.toLowerCase(), alpha };
+  if (/^#[0-9a-f]{6}$/i.test(c)) return { color: c.toLowerCase(), alpha };
+  const named: Record<string, string> = { black: '#000000', white: '#ffffff', red: '#ff0000', green: '#008000', blue: '#0000ff', yellow: '#ffff00', gray: '#808080', grey: '#808080', orange: '#ffa500', purple: '#800080' };
+  return { color: named[c.toLowerCase()] ?? '#000000', alpha };
+}
+
+function styleProp(el: globalThis.Element, name: string): string | null {
+  const st = el.getAttribute('style') ?? '';
+  const m = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`, 'i').exec(st);
+  return (m?.[1] ?? el.getAttribute(name))?.trim() ?? null;
+}
+
+/** An SVG <filter> as CelLoop filters, or null when it uses primitives CelLoop can't match. */
+function svgFilter(f: globalThis.Element): Filter[] | null {
+  const prims = [...f.children].filter((c) => c.nodeName.startsWith('fe'));
+  const by = (n: string) => prims.filter((p) => p.nodeName === n);
+  const names = new Set(prims.map((p) => p.nodeName));
+  const allowed = ['feGaussianBlur', 'feOffset', 'feFlood', 'feComposite', 'feMerge', 'feColorMatrix', 'feDropShadow', 'feBlend', 'feComponentTransfer', 'feFuncA'];
+  if (![...names].every((n) => allowed.includes(n))) return null;
+  const std = (el: globalThis.Element | undefined) => {
+    const v = (el?.getAttribute('stdDeviation') ?? '0').split(/[\s,]+/).map(Number);
+    return Math.max(v[0] || 0, v[1] ?? v[0] ?? 0);
+  };
+  const out: Filter[] = [];
+  const shadow = (dx: number, dy: number, blur: number, c: { color: string; alpha: number }) => {
+    const dist = Math.hypot(dx, dy);
+    if (dist < 1e-6) out.push({ kind: 'glow', on: true, blur: blur * 2, color: c.color, alpha: c.alpha, strength: 1 });
+    else out.push({ kind: 'shadow', on: true, angle: Math.round((Math.atan2(dy, dx) * 180) / Math.PI * 100) / 100, distance: r4(dist), blur: r4(blur * 2), color: c.color, alpha: r4(c.alpha) });
+  };
+  for (const d of by('feDropShadow')) shadow(num(d.getAttribute('dx'), 2), num(d.getAttribute('dy'), 2), std(d) || 2, colour(d.getAttribute('flood-color') ?? 'black', num(d.getAttribute('flood-opacity'), 1)));
+  const blurs = by('feGaussianBlur');
+  const usesAlpha = blurs.some((b) => b.getAttribute('in') === 'SourceAlpha') || names.has('feOffset') || names.has('feFlood');
+  if (!names.has('feDropShadow') && usesAlpha && blurs.length) {
+    // The classic shadow recipe: blur SourceAlpha, offset, colour it, merge under SourceGraphic.
+    const off = by('feOffset')[0];
+    const flood = by('feFlood')[0];
+    let c = colour(flood?.getAttribute('flood-color') ?? 'black', num(flood?.getAttribute('flood-opacity'), flood ? 1 : 0.5));
+    const cm = by('feColorMatrix').find((m) => (m.getAttribute('type') ?? 'matrix') === 'matrix');
+    if (!flood && cm) {
+      const v = (cm.getAttribute('values') ?? '').trim().split(/[\s,]+/).map(Number);
+      if (v.length === 20) c = { color: `#${[v[4], v[9], v[14]].map((x) => Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16).padStart(2, '0')).join('')}`, alpha: Math.max(0, Math.min(1, v[18] || v[19] || 0.5)) };
+    }
+    const fa = prims.flatMap((p) => [...p.children]).find((x) => x.nodeName === 'feFuncA');
+    if (fa?.getAttribute('type') === 'linear') c.alpha *= num(fa.getAttribute('slope'), 1);
+    shadow(num(off?.getAttribute('dx')), num(off?.getAttribute('dy')), std(blurs[0]), c);
+    if (!names.has('feMerge') && !names.has('feComposite') && !names.has('feBlend')) return null; // a bare shadow with no artwork on top
+  } else if (blurs.length) out.push({ kind: 'blur', on: true, amount: r4(std(blurs[0])) });
+  for (const m of by('feColorMatrix')) {
+    const type = m.getAttribute('type') ?? 'matrix';
+    const v = num(m.getAttribute('values'), type === 'saturate' ? 1 : 0);
+    if (type === 'saturate') out.push({ kind: 'adjust', on: true, brightness: 0, contrast: 0, saturation: Math.max(-100, Math.min(100, Math.round((v - 1) * 100))), hue: 0 });
+    else if (type === 'hueRotate') out.push({ kind: 'adjust', on: true, brightness: 0, contrast: 0, saturation: 0, hue: ((Math.round(v) + 540) % 360) - 180 });
+    else if (type === 'matrix' && !usesAlpha) return null;
+  }
+  return out;
+}
+
+/** CSS filter functions (style="filter: blur(4px) drop-shadow(…)"). */
+function cssFilter(v: string): Filter[] | null {
+  const out: Filter[] = [];
+  const re = /([a-z-]+)\(([^()]*(?:\([^()]*\)[^()]*)*)\)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(v))) {
+    const fn = m[1].toLowerCase();
+    const arg = m[2].trim();
+    if (fn === 'blur') out.push({ kind: 'blur', on: true, amount: r4(num(arg)) });
+    else if (fn === 'drop-shadow') {
+      const col = /(#[0-9a-f]{3,8}|rgba?\([^)]*\)|[a-z]+)\s*$/i.exec(arg);
+      const lens = arg.replace(col?.[0] ?? '', '').trim().split(/\s+/).map((x) => num(x));
+      const c = colour(col?.[0] ?? 'black');
+      const dist = Math.hypot(lens[0] ?? 0, lens[1] ?? 0);
+      out.push({ kind: 'shadow', on: true, angle: r4((Math.atan2(lens[1] ?? 0, lens[0] ?? 0) * 180) / Math.PI), distance: r4(dist), blur: r4(lens[2] ?? 0), color: c.color, alpha: r4(c.alpha) });
+    } else if (fn === 'saturate') out.push({ kind: 'adjust', on: true, brightness: 0, contrast: 0, saturation: Math.max(-100, Math.min(100, Math.round(((/%$/.test(arg) ? num(arg) / 100 : num(arg, 1)) - 1) * 100))), hue: 0 });
+    else if (fn === 'hue-rotate') out.push({ kind: 'adjust', on: true, brightness: 0, contrast: 0, saturation: 0, hue: ((Math.round(num(arg)) + 540) % 360) - 180 });
+    else return null;
+  }
+  return out;
+}
+
+const BLEND_ALIASES: Record<string, BlendMode> = { 'plus-lighter': 'add' };
+
 export function importSVGText(text: string): SvgImport {
   const P = scope();
   const dom = new DOMParser().parseFromString(text, 'image/svg+xml');
@@ -143,8 +252,65 @@ export function importSVGText(text: string): SvgImport {
       'data-paper-data',
       JSON.stringify({ clTop: /text-before-edge|hanging|text-top/.test(t.getAttribute('dominant-baseline') ?? ''), clItalic: /italic|oblique/.test(t.getAttribute('font-style') ?? '') }),
     );
-  for (const tag of ['filter', 'mask', 'pattern', 'foreignObject']) if (root.getElementsByTagName(tag).length) notes.add(`SVG ${tag} elements`);
-  if (/mix-blend-mode/.test(text)) notes.add('Blend modes');
+  // Pattern paints become the pattern's first colour.
+  const firstColour = (pat: globalThis.Element): string | null => {
+    for (const c of pat.querySelectorAll('*')) {
+      const f = styleProp(c, 'fill');
+      if (f && f !== 'none' && !/^url\(/.test(f)) return f;
+    }
+    return null;
+  };
+  for (const el of [...root.querySelectorAll('*')])
+    for (const prop of ['fill', 'stroke']) {
+      const v = styleProp(el, prop);
+      const ref = v && /^url\(\s*['"]?#([^'")]+)/.exec(v)?.[1];
+      const pat = ref ? dom.getElementById(ref) : null;
+      if (pat?.nodeName !== 'pattern') continue;
+      el.setAttribute(prop, firstColour(pat) ?? 'none');
+      if (el.getAttribute('style')) el.setAttribute('style', (el.getAttribute('style') ?? '').replace(new RegExp(`(^|;)\\s*${prop}\\s*:[^;]*`, 'i'), '$1'));
+      notes.add('Pattern fills (first colour used)');
+    }
+  // Filters, blend modes and group opacity: tag the element so the walk wraps its artwork in a symbol.
+  const fxList: SvgFx[] = [];
+  const tag = (el: globalThis.Element, fx: SvgFx) => {
+    const data = (() => {
+      try {
+        return JSON.parse(el.getAttribute('data-paper-data') ?? '{}') as Record<string, unknown>;
+      } catch {
+        return {};
+      }
+    })();
+    data.clFx = fxList.length;
+    fxList.push(fx);
+    el.setAttribute('data-paper-data', JSON.stringify(data));
+  };
+  for (const el of [...root.querySelectorAll('g, path, rect, circle, ellipse, polygon, polyline, line, text, image')]) {
+    if (el.closest('defs, clipPath, mask, pattern, symbol')) continue;
+    const fx: SvgFx = { filters: [], alpha: 1 };
+    const f = styleProp(el, 'filter');
+    if (f && f !== 'none') {
+      const ref = /^url\(\s*['"]?#([^'")]+)/.exec(f)?.[1];
+      const def = ref ? dom.getElementById(ref) : null;
+      const list = def?.nodeName === 'filter' ? svgFilter(def) : ref ? null : cssFilter(f);
+      if (list) fx.filters = list;
+      else notes.add('SVG filters CelLoop has no match for');
+    }
+    const b = styleProp(el, 'mix-blend-mode');
+    if (b && b !== 'normal') {
+      const mode = BLEND_ALIASES[b] ?? normBlend(b);
+      if (mode) fx.blend = mode;
+      else notes.add(`Blend mode ${b}`);
+    }
+    // Group opacity fades the group as one picture (overlaps don't show through each other).
+    const op = num(styleProp(el, 'opacity'), 1);
+    if (el.nodeName === 'g' && op < 1 && el.children.length > 1) fx.alpha = op;
+    if (fx.filters.length || fx.blend || fx.alpha < 1) {
+      tag(el, fx);
+      if (fx.alpha < 1) el.setAttribute('opacity', '1');
+      if (el.getAttribute('style')) el.setAttribute('style', (el.getAttribute('style') ?? '').replace(/(^|;)\s*opacity\s*:[^;]*/i, '$1'));
+    }
+  }
+  for (const tag of ['mask', 'foreignObject']) if (root.getElementsByTagName(tag).length) notes.add(`SVG ${tag} elements`);
 
   const saved = P.settings.applyMatrix;
   P.settings.applyMatrix = false;
@@ -157,6 +323,7 @@ export function importSVGText(text: string): SvgImport {
 
   const elements: Element[] = [];
   const bitmaps: BitmapItem[] = [];
+  const symbols: SymbolItem[] = [];
   const bitmapFor = new Map<number, BitmapItem>();
 
   const opacityOf = (it: paper.Item) => {
@@ -169,8 +336,39 @@ export function importSVGText(text: string): SvgImport {
   const cutsNothing = (clip: paper.PathItem, b: paper.Rectangle) =>
     Math.abs(Math.abs((clip as paper.Path).area) - clip.bounds.area) < 1e-6 * Math.max(1, clip.bounds.area) && clip.bounds.contains(b);
 
-  const walk = (it: paper.Item, clip: paper.PathItem | null) => {
+  const walk = (it: paper.Item, clip: paper.PathItem | null, out: Element[] = elements, skipFx = false) => {
     if (!it.visible) return;
+    const fx = !skipFx && typeof it.data?.clFx === 'number' ? fxList[it.data.clFx as number] : undefined;
+    if (fx) {
+      const inner: Element[] = [];
+      walk(it, clip, inner, true);
+      if (!inner.length) return;
+      // Filter sizes are in the element's own user space; the artwork is in the root's.
+      const gm = toMat(it.globalMatrix);
+      const k = Math.sqrt(Math.abs(gm[0] * gm[3] - gm[1] * gm[2])) || 1;
+      const filters = fx.filters.map((f): Filter => {
+        if (f.kind === 'blur') return { ...f, amount: r4(f.amount * k) };
+        if (f.kind === 'glow') return { ...f, blur: r4(f.blur * k) };
+        if (f.kind === 'shadow') {
+          const a = (f.angle * Math.PI) / 180;
+          const dx = Math.cos(a) * f.distance;
+          const dy = Math.sin(a) * f.distance;
+          const gx = gm[0] * dx + gm[2] * dy;
+          const gy = gm[1] * dx + gm[3] * dy;
+          return { ...f, angle: r4((Math.atan2(gy, gx) * 180) / Math.PI), distance: r4(Math.hypot(gx, gy)), blur: r4(f.blur * k) };
+        }
+        return f;
+      });
+      const tl = createTimeline(1, 'Artwork');
+      tl.layers[0].keyframes[0].elements = inner;
+      const sym: SymbolItem = { id: uid('sym'), kind: 'symbol', name: `Effect ${symbols.length + 1}`, type: 'graphic', folder: '', timeline: tl };
+      symbols.push(sym);
+      const inst: InstanceEl = { id: uid('e'), kind: 'instance', symbolId: sym.id, loop: 'single', firstFrame: 0, fx: { ...defaultFx(), alpha: fx.alpha } };
+      if (filters.length) inst.filters = filters;
+      if (fx.blend) inst.blend = fx.blend;
+      out.push(inst);
+      return;
+    }
     if (it instanceof P.Group) {
       let mask = clip;
       const kids = [...it.children];
@@ -180,7 +378,7 @@ export function importSVGText(text: string): SvgImport {
         if (src.fillRule === 'evenodd' && m instanceof P.CompoundPath) m.reorient(false, true);
         mask = clip ? clip.intersect(m, { insert: false }) : m;
       }
-      for (const k of kids) walk(k, mask);
+      for (const k of kids) walk(k, mask, out);
       return;
     }
     if (it.data?.clImage !== undefined) {
@@ -204,7 +402,7 @@ export function importSVGText(text: string): SvgImport {
         return;
       }
       if (opacityOf(it) < 1) notes.add('Image opacity');
-      elements.push({ id: uid('e'), kind: 'bitmap', assetId: bmp.id, w: img.w, h: img.h, tf, object: true });
+      out.push({ id: uid('e'), kind: 'bitmap', assetId: bmp.id, w: img.w, h: img.h, tf, object: true });
       return;
     }
     if (it instanceof P.PointText) {
@@ -235,7 +433,7 @@ export function importSVGText(text: string): SvgImport {
         t.x = r4(tf.x);
         t.y = r4(tf.y + t.y);
       }
-      elements.push(t);
+      out.push(t);
       return;
     }
     if (!(it instanceof P.PathItem)) return;
@@ -252,13 +450,14 @@ export function importSVGText(text: string): SvgImport {
     const style = { fill, stroke: typeof stroke === 'string' ? stroke : stroke ? stroke.stops[0]?.color ?? '#000000' : '#000000', strokeWidth: stroke ? r4(strokeW) : 0, dash: undefined as StrokeStyle | undefined };
     if (stroke && typeof stroke !== 'string') notes.add('Gradient strokes (first colour used)');
     if (path.dashArray?.length) style.dash = path.dashArray[0] < 0.5 ? 'dotted' : 'dashed';
+    const elementsOut = out;
     const push = (g: paper.PathItem, st: typeof style) => {
       const paths = (g instanceof P.CompoundPath ? (g.children as paper.Path[]) : [g as paper.Path]).filter((p) => p.segments.length > 1);
       if (!paths.length) return;
       const out: BezierEl = { id: uid('e'), kind: 'bezier', nodes: nodesOf(paths[0]), closed: paths[0].closed || paths.length > 1, style: { ...st }, object: true };
       if (!out.style.dash) delete out.style.dash;
       if (paths.length > 1) out.contours = paths.slice(1).map(nodesOf);
-      elements.push(out);
+      elementsOut.push(out);
     };
     const cuts = clip && !cutsNothing(clip, geo.bounds.expand(strokeW + 1));
     if (cuts && clip) {
@@ -280,5 +479,5 @@ export function importSVGText(text: string): SvgImport {
     push(geo, style);
   };
   walk(item, null);
-  return { elements, bitmaps, width, height, notes: [...notes] };
+  return { elements, bitmaps, symbols, width, height, notes: [...notes] };
 }
