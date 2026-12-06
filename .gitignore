@@ -6,3 +6,4 @@ release
 dist-player
 acceptance-out
 release-win
+.ffmpeg-build/

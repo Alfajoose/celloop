@@ -19,7 +19,7 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
 - Every menu item is a command. You can change any shortcut in **Edit › Keyboard Shortcuts**.
 
 **Tools**
-- Selection (move, or bend raw edges to reshape them), Subselection (points and handles), Lasso and Free Transform.
+- Selection (move, or bend raw edges to reshape them), Subselection (points and handles on every contour, holes included; double-click the outline to add a point), Lasso and Free Transform.
 - Drawing: Pen, Pencil and Line, plus Classic, Fluid and Paint brushes. The brushes are pressure-sensitive with a pen tablet such as XP-Pen or Wacom.
 - Shapes: Rectangle and Oval primitives, and PolyStar.
 - Paint Bucket with gap closing, Ink Bottle, Eyedropper, Eraser and Text.
@@ -29,6 +29,11 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
   - **Union**, **Intersect** and **Exclude** make one shape with the top shape's fill and stroke.
   - **Punch** cuts the top shape out of the shapes below it; **Crop** keeps only the parts under it. Those shapes keep their own fill and stroke.
   - Results keep their curves, and islands and holes stay part of one shape.
+- **Modify › Shape:**
+  - **Optimize Curves** (Ctrl+Alt+Shift+C) refits outlines with fewer points, keeps sharp corners, and reports how many points it removed.
+  - **Smooth** and **Straighten**.
+  - **Convert Lines to Fills** turns a stroke into a filled shape; a shape with a fill becomes its fill plus the stroke shape on top.
+  - **Expand Fill** grows or insets a filled shape by a distance.
 
 **Panels**
 - Properties, with Tool, Object, Frame and Doc tabs.
@@ -62,12 +67,13 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
   - Settings: resolution (stage size, 720p, 1080p, 1440p or 4K), output frame rate, quality level or an exact bitrate, frame range, and sound on or off.
   - Transparent video: WebM (VP9) can keep the stage transparent.
 - **SVG export** (File › Export › Export SVG): the current frame, or every frame as numbered SVGs in a zip. Shapes, gradients, text, bitmaps, masks, the eraser, colour effects, filters and blend modes become real SVG. Rasterised, it matches the stage on 98% or more of pixels; the rest are antialiased edges.
-- **SVG import** (File › Import, or drag an `.svg` onto the stage): paths, basic shapes, groups, transforms, `<use>`, gradients, dashes, clip paths, text and embedded images become editable CelLoop shapes inside a new graphic symbol, placed at the SVG's own coordinates. Anything it can't bring in (SVG filters, masks, blend modes, patterns, linked images) is listed when the import finishes.
+- **SVG import** (File › Import, or drag an `.svg` onto the stage): paths, basic shapes, groups, transforms, `<use>`, gradients, dashes, clip paths, text and embedded images become editable CelLoop shapes inside a new graphic symbol, placed at the SVG's own coordinates. Filters (blur, drop shadow, glow, saturate, hue-rotate, including CSS `filter:`), `mix-blend-mode` and group opacity become instance effects on a nested symbol; patterns use their first colour. Anything it can't bring in (other filter primitives, masks, linked images) is listed when the import finishes.
 - **Export with FFmpeg** (File › Export): FFmpeg runs inside CelLoop, offline, for formats the built-in encoder can't make:
   - ProRes 4444 (.mov), with optional transparency, and ProRes 422 HQ, for video editing software.
   - AVI (Motion JPEG).
   - GIF with an optimised palette.
   - Sound is included as uncompressed PCM. It's slower than Export Video, which stays the quick choice for MP4 and WebM.
+  - The FFmpeg inside CelLoop is an LGPL build (no GPL parts), made by `scripts/build-ffmpeg-lgpl.sh`. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **Other exports:** PNG sequence (with an optional transparent background), animated GIF, a single PNG, or a sprite sheet.
 - **Publish HTML5 Canvas** (File › Publish), two ways:
   - **CelLoop player** (Shift+F12): one self-contained `.html` file. It uses the same renderer as the editor, so every frame matches it pixel for pixel.
@@ -166,6 +172,7 @@ Pushing a tag such as `v0.6.0` also publishes a GitHub Release with the installe
 | `src/gpu.ts`, `src/gpuPref.ts` | GPU renderer with PixiJS for playback and Test Movie, and its View menu setting. |
 | `src/ffmpegExport.ts` | Export with FFmpeg (ffmpeg.wasm): ProRes, AVI and palette GIF. |
 | `src/boolean.ts` | Combine Objects (Union, Intersect, Punch, Crop, Exclude) with Paper.js. |
+| `src/shapeOps.ts` | Modify › Shape: Optimize Curves, Smooth, Straighten, Convert Lines to Fills, Expand Fill. |
 | `src/svg.ts` | SVG export, walking the timeline like the renderer. |
 | `src/svgImport.ts` | SVG import: parses the file with Paper.js and turns it into editable shapes. |
 | `src/theme.ts` | Dark and light themes, including colours for the canvas-drawn UI. |
@@ -180,11 +187,11 @@ Pushing a tag such as `v0.6.0` also publishes a GitHub Release with the installe
 | Electron + TypeScript | Desktop app. The editor is served from `app://celloop/`, so workers and WebAssembly load as they would from a web server. |
 | React | Panels in the dock (Effects, History, Output, Scene). Other panels still use small DOM helpers, and React panels can sit alongside them. |
 | CelLoop's own engine | Document model, timelines, symbols, keyframes, tweens and easing, undo/redo, and the Canvas 2D renderer shared by the editor and every export. |
-| Paper.js | Vector geometry: Combine Objects and SVG import. |
+| Paper.js | Vector geometry: Combine Objects, Modify › Shape and SVG import. |
 | PixiJS | GPU playback on the stage and in Test Movie. |
 | Easing | CelLoop's own code, with GSAP-style named eases. GSAP itself isn't used because its free licence doesn't allow visual animation tools that compete with Webflow. |
 | WebCodecs + Mediabunny | Fast, frame-exact MP4, MOV and WebM export. |
-| FFmpeg (ffmpeg.wasm) | ProRes, AVI and palette GIF export. |
+| FFmpeg (LGPL WebAssembly build) | ProRes, AVI and palette GIF export. |
 | CreateJS | Editable HTML5 Canvas publish. |
 
 Licences for the bundled libraries are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

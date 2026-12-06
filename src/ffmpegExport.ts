@@ -4,8 +4,9 @@
 // Frames come from the same renderer as every other export.
 
 import { FFmpeg } from '@ffmpeg/ffmpeg';
-import coreURL from '@ffmpeg/core?url';
-import wasmURL from '@ffmpeg/core/wasm?url';
+// LGPL build of FFmpeg 5.1.4 made by scripts/build-ffmpeg-lgpl.sh (see THIRD_PARTY_NOTICES.md).
+import coreURL from '../vendor/ffmpeg-core/ffmpeg-core.js?url';
+import wasmURL from '../vendor/ffmpeg-core/ffmpeg-core.wasm?url';
 import { mixSoundtrack, presetSize } from './encode';
 import { drawMovieFrame, movieFrames, type Progress } from './export';
 import { preloadImages } from './media';

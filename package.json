@@ -1,7 +1,7 @@
 {
   "name": "celloop",
   "version": "0.6.0",
-  "description": "CelLoop \u2014 a free 2D animation studio for the desktop",
+  "description": "CelLoop — a free 2D animation studio for the desktop",
   "scripts": {
     "build:player": "vite build --config vite.player.config.ts",
     "predev": "npm run build:player",
@@ -26,7 +26,6 @@
   },
   "homepage": "https://github.com/Alfajoose/celloop#readme",
   "devDependencies": {
-    "@ffmpeg/core": "^0.12.10",
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@ffmpeg/util": "^0.12.2",
     "@types/react": "^19.3.3",
