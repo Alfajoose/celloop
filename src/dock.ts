@@ -33,7 +33,7 @@ export const DEFAULT_LAYOUT: Layout = {
   icons: false,
   groups: [
     { id: 'g1', tabs: ['properties', 'library', 'assets'], active: 'properties', collapsed: false, flex: 3 },
-    { id: 'g2', tabs: ['color', 'swatches', 'align', 'transform', 'info'], active: 'color', collapsed: false, flex: 2 },
+    { id: 'g2', tabs: ['color', 'swatches', 'align', 'transform', 'effects', 'info'], active: 'color', collapsed: false, flex: 2 },
     { id: 'g3', tabs: ['framepicker', 'motion', 'actions', 'output', 'history', 'scene'], active: 'history', collapsed: false, flex: 2 },
   ],
 };

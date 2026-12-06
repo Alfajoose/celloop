@@ -2,6 +2,7 @@
 // parenting) and the frame grid (scrubbing, keyframes, exposures, tween spans,
 // onion skin range, labels, scripts, sound waveforms).
 
+import { tc } from './theme';
 import type { App } from './app';
 import { layerLocked, layerVisible } from './evaluate';
 import * as F from './frames';
@@ -672,7 +673,7 @@ export class TimelinePanel {
     }
     const ctx = this.ctx;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = '#262626';
+    ctx.fillStyle = tc('tl-bg');
     ctx.fillRect(0, 0, w, h);
     const fw = app.frameWidth;
     const sx = wrap.scrollLeft;
@@ -694,20 +695,20 @@ export class TimelinePanel {
       const y = RULER_H + ri * ROW - sy;
       if (y > h || y + ROW < RULER_H) return;
       const active = layer.id === app.layerId;
-      ctx.fillStyle = active ? '#33363b' : ri % 2 ? '#2a2a2a' : '#2d2d2d';
+      ctx.fillStyle = active ? tc('tl-row-active') : ri % 2 ? tc('tl-row-alt') : tc('tl-row');
       ctx.fillRect(0, y, w, ROW);
       // Frame cells beyond the end are empty.
       for (let f = f0; f <= f1; f++) {
         if (f >= tl.frameCount) {
-          ctx.fillStyle = (f + 1) % 5 === 0 ? '#242424' : '#262626';
+          ctx.fillStyle = (f + 1) % 5 === 0 ? tc('tl-empty-5') : tc('tl-bg');
           ctx.fillRect(X(f), y, fw, ROW - 1);
         } else if ((f + 1) % 5 === 0) {
-          ctx.fillStyle = 'rgba(255,255,255,0.03)';
+          ctx.fillStyle = tc('tl-tick-5');
           ctx.fillRect(X(f), y, fw, ROW - 1);
         }
       }
       if (layer.type === 'folder') {
-        ctx.fillStyle = '#3b3b3b';
+        ctx.fillStyle = tc('tl-folder');
         ctx.fillRect(X(0), y + 1, tl.frameCount * fw, ROW - 3);
       } else this.drawSpans(ctx, tl, layer, y, X, f0, f1, active);
       // Selection
@@ -715,7 +716,7 @@ export class TimelinePanel {
         ctx.fillStyle = 'rgba(45,140,235,0.45)';
         ctx.fillRect(X(selA), y, (selB - selA + 1) * fw, ROW - 1);
       }
-      ctx.fillStyle = '#1e1e1e';
+      ctx.fillStyle = tc('tl-divider');
       ctx.fillRect(0, y + ROW - 1, w, 1);
     });
     // Drag previews
@@ -741,10 +742,10 @@ export class TimelinePanel {
     ctx.restore();
 
     // Ruler
-    ctx.fillStyle = '#202020';
+    ctx.fillStyle = tc('ruler-bg');
     ctx.fillRect(0, 0, w, RULER_H);
-    ctx.fillStyle = '#8a8a8a';
-    ctx.strokeStyle = '#4a4a4a';
+    ctx.fillStyle = tc('ruler-text');
+    ctx.strokeStyle = tc('ruler-line');
     ctx.font = '10px system-ui, sans-serif';
     ctx.beginPath();
     for (let f = f0; f <= f1; f++) {
@@ -754,9 +755,9 @@ export class TimelinePanel {
       ctx.lineTo(x + 0.5, RULER_H - (major ? 8 : 4));
       if (major && fw * 5 >= 30) ctx.fillText(String(f + 1), x + 2, 11);
       if ((f + 1) % app.doc.fps === 0) {
-        ctx.fillStyle = '#c6a15b';
+        ctx.fillStyle = tc('ruler-sec');
         ctx.fillText(`${(f + 1) / app.doc.fps}s`, x + 2, 21);
-        ctx.fillStyle = '#8a8a8a';
+        ctx.fillStyle = tc('ruler-text');
       }
     }
     ctx.stroke();
@@ -770,7 +771,7 @@ export class TimelinePanel {
       ctx.fillRect(X(app.frame + 1), 14, (b - app.frame) * fw, 8);
     }
     // End of timeline
-    ctx.fillStyle = '#5a5a5a';
+    ctx.fillStyle = tc('tl-end');
     ctx.fillRect(X(tl.frameCount), 0, 1, h);
     // Playhead
     const px = X(app.frame) + fw / 2;
@@ -796,7 +797,7 @@ export class TimelinePanel {
       const hasNext = !!keys[i + 1];
       const tw = k.tween && hasNext ? k.tween : null;
       const camera = layer.type === 'camera';
-      const base = tw ? TWEEN_COLORS[tw.type] : camera ? '#6b5440' : layer.type === 'audio' ? '#3c4a5c' : k.elements.length || k.sound ? (active ? '#8a8a8a' : '#7a7a7a') : active ? '#4a4a4a' : '#424242';
+      const base = tw ? TWEEN_COLORS[tw.type] : camera ? '#6b5440' : layer.type === 'audio' ? '#3c4a5c' : k.elements.length || k.sound ? (active ? tc('tl-key-active') : tc('tl-key')) : active ? tc('tl-blank-active') : tc('tl-blank');
       ctx.fillStyle = base;
       ctx.fillRect(x0, y + 1, x1 - x0 - 1, ROW - 3);
       // Frame separators inside the span

@@ -778,6 +778,37 @@ export class App {
     this.breakApart(true);
   }
 
+  /**
+   * Modify › Combine Objects. `combine` gets the selected filled shapes bottom to
+   * top and returns their replacements (see boolean.ts).
+   */
+  combineObjects(label: string, combine: (shapes: ShapeEl[], newId: () => string) => ShapeEl[] | null, usable: (el: Element) => boolean): void {
+    const items = this.selectedElements();
+    const layer = items[0]?.layer;
+    if (!layer) return;
+    if (items.some((i) => i.layer !== layer)) return this.notify(`${label} works on shapes on one layer`);
+    const kf0 = keyframeAt(layer, this.frame);
+    const ordered = (kf0?.elements ?? []).filter((e) => items.some((i) => i.el.id === e.id));
+    if (ordered.length < 2 || !ordered.every(usable)) return this.notify(`${label} needs two or more filled shapes (not lines, text, symbols or groups)`);
+    let result: ShapeEl[] | null = null;
+    this.edit(label, () => {
+      const kf = this.editTarget(layer);
+      if (!kf) return;
+      const ids = new Set(ordered.map((e) => e.id));
+      const shapes = kf.elements.filter((e) => ids.has(e.id)) as ShapeEl[];
+      result = combine(shapes, () => uid('e'));
+      if (!result) return;
+      const at = kf.elements.findIndex((e) => ids.has(e.id));
+      kf.elements = kf.elements.filter((e) => !ids.has(e.id));
+      kf.elements.splice(at, 0, ...result);
+    });
+    const res = result as ShapeEl[] | null;
+    if (!res) return;
+    if (!res.length) this.notify(`${label}: nothing is left`);
+    this.selection = res.map((e) => ({ layerId: layer.id, id: e.id }));
+    this.emit('ui');
+  }
+
   /** Break apart instances/groups/text into their parts (Ctrl+B); groups only when `groupsOnly`. */
   breakApart(groupsOnly = false): void {
     const items = this.selectedElements();

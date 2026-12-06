@@ -94,6 +94,24 @@ export async function exportPNGSequence(doc: Doc, opts: { transparent?: boolean;
   return saveBytes(await writeZip(files, false), `${base}-png-sequence.zip`, 'ZIP archive', ['zip'], 'application/zip');
 }
 
+/** Export one frame as SVG, or every frame as numbered SVGs in a zip. */
+export async function exportSVG(doc: Doc, opts: { frame?: { tl: Timeline; frame: number }; scene?: number; transparent?: boolean }, progress: Progress): Promise<boolean> {
+  const { frameSVG } = await import('./svg');
+  const base = safeName(doc.name);
+  if (opts.frame) {
+    const svg = frameSVG(doc, opts.frame.tl, opts.frame.frame, { transparent: opts.transparent });
+    return saveBytes(textBytes(svg), `${base}-${String(opts.frame.frame + 1).padStart(4, '0')}.svg`, 'SVG image', ['svg'], 'image/svg+xml');
+  }
+  const frames = movieFrames(doc, opts.scene);
+  const files: ZipEntry[] = [];
+  for (let i = 0; i < frames.length; i++) {
+    files.push({ path: `${base}_${String(i + 1).padStart(4, '0')}.svg`, data: textBytes(frameSVG(doc, frames[i].tl, frames[i].frame, { transparent: opts.transparent })) });
+    progress((i + 1) / frames.length, `Frame ${i + 1} of ${frames.length}`);
+    if (i % 8 === 0) await new Promise((r) => setTimeout(r));
+  }
+  return saveBytes(await writeZip(files, true), `${base}-svg-sequence.zip`, 'ZIP archive', ['zip'], 'application/zip');
+}
+
 export async function exportGIF(doc: Doc, opts: { transparent?: boolean; scale?: number; loop?: boolean; scene?: number }, progress: Progress): Promise<boolean> {
   await ready(doc);
   const s = opts.scale ?? 1;

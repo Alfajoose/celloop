@@ -1,6 +1,7 @@
 // Rendering of timelines and elements. The same code draws the editor stage,
 // exports and the published player, so the picture always matches.
 
+import { compositeOp, filterCSS } from './effects';
 import {
   cameraMatrix,
   elementMatrix,
@@ -28,7 +29,7 @@ import {
   type TextEl,
   type Timeline,
 } from './model';
-import { buildShape, isFilledStroke, shapeOutline } from './shapes';
+import { buildShape, isFilledStroke, outlinePoints } from './shapes';
 
 export interface RenderOptions {
   doc: Doc;
@@ -67,6 +68,7 @@ function offscreen(
   ctx: CanvasRenderingContext2D,
   fn: (o: CanvasRenderingContext2D) => void,
   post?: (o: CanvasRenderingContext2D) => void,
+  composite?: { filter: string; op: GlobalCompositeOperation },
 ): void {
   const { width, height } = ctx.canvas;
   const c = borrow(width, height);
@@ -79,6 +81,10 @@ function offscreen(
   }
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  if (composite) {
+    if (composite.filter) ctx.filter = composite.filter;
+    ctx.globalCompositeOperation = composite.op;
+  }
   ctx.drawImage(c, 0, 0);
   ctx.restore();
   giveBack(c);
@@ -88,7 +94,7 @@ function offscreen(
 // Paints
 
 function localBounds(s: ShapeEl): Rect {
-  return boundsOfPoints(shapeOutline(s).pts) ?? { x: 0, y: 0, w: 1, h: 1 };
+  return boundsOfPoints(outlinePoints(s)) ?? { x: 0, y: 0, w: 1, h: 1 };
 }
 
 function paint(ctx: CanvasRenderingContext2D, fill: Fill, bounds: Rect): string | CanvasGradient {
@@ -292,22 +298,36 @@ function drawInstance(ctx: CanvasRenderingContext2D, el: InstanceEl, elapsed: nu
   const needsFx = !env.opts.outline && ((fx.tint && fx.tintAmount > 0) || fx.brightness !== 0);
   ctx.save();
   ctx.globalAlpha *= env.opts.outline ? 1 : fx.alpha;
-  if (!needsFx) draw(ctx);
+  let composite: { filter: string; op: GlobalCompositeOperation } | undefined;
+  if (!env.opts.outline && (el.filters || el.blend)) {
+    const t = ctx.getTransform();
+    const filter = filterCSS(el.filters, Math.sqrt(Math.abs(t.a * t.d - t.b * t.c)));
+    const op = compositeOp(el.blend);
+    if (filter || op !== 'source-over') composite = { filter, op };
+  }
+  if (!needsFx && !composite) draw(ctx);
   else
-    offscreen(ctx, draw, (o) => {
-      o.setTransform(1, 0, 0, 1, 0, 0);
-      o.globalCompositeOperation = 'source-atop';
-      if (fx.tint && fx.tintAmount > 0) {
-        o.globalAlpha = fx.tintAmount;
-        o.fillStyle = fx.tint;
-        o.fillRect(0, 0, o.canvas.width, o.canvas.height);
-      }
-      if (fx.brightness !== 0) {
-        o.globalAlpha = Math.min(1, Math.abs(fx.brightness));
-        o.fillStyle = fx.brightness > 0 ? '#ffffff' : '#000000';
-        o.fillRect(0, 0, o.canvas.width, o.canvas.height);
-      }
-    });
+    offscreen(
+      ctx,
+      draw,
+      needsFx
+        ? (o) => {
+            o.setTransform(1, 0, 0, 1, 0, 0);
+            o.globalCompositeOperation = 'source-atop';
+            if (fx.tint && fx.tintAmount > 0) {
+              o.globalAlpha = fx.tintAmount;
+              o.fillStyle = fx.tint;
+              o.fillRect(0, 0, o.canvas.width, o.canvas.height);
+            }
+            if (fx.brightness !== 0) {
+              o.globalAlpha = Math.min(1, Math.abs(fx.brightness));
+              o.fillStyle = fx.brightness > 0 ? '#ffffff' : '#000000';
+              o.fillRect(0, 0, o.canvas.width, o.canvas.height);
+            }
+          }
+        : undefined,
+      composite,
+    );
   ctx.restore();
 }
 
@@ -481,8 +501,7 @@ export function elementBounds(el: Element, doc: Doc, elapsed = 0, depth = 0): Re
   const m = elementMatrix(el.tf);
   let local: Rect | null = null;
   if (isShape(el)) {
-    const pts = shapeOutline(el).pts;
-    const b = boundsOfPoints(pts);
+    const b = boundsOfPoints(outlinePoints(el));
     const pad = isFilledStroke(el) ? Math.max(...(el.kind === 'path' && el.widths ? el.widths : [0])) / 2 : el.style.strokeWidth / 2;
     local = b ? { x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 } : null;
   } else if (el.kind === 'text') local = textMetrics(el);

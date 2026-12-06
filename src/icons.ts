@@ -1,5 +1,6 @@
 // Stroke icons (24×24 viewBox), drawn for CelLoop.
 const PATHS: Record<string, string> = {
+  effects: '<path d="M10 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M18 14l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/>',
   select: '<path d="M5 3l14 8-6 1.5L10 19z"/>',
   subselect: '<path d="M5 3l14 8-6 1.5L10 19z" fill="currentColor" fill-opacity=".25"/><rect x="16" y="16" width="5" height="5"/>',
   lasso: '<ellipse cx="13" cy="9" rx="8" ry="5"/><path d="M7 12c-2 2-1 4 1 4s2 3 0 5"/>',

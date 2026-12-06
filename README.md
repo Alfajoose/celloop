@@ -11,6 +11,7 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
 - Document tabs, and an edit bar that shows your path (`Scene 1 › Head › Mouth`) as you go into symbols.
 - Docked panels. You can regroup them by dragging tabs, tear them off into floating windows, collapse them, or shrink them to icons. CelLoop remembers the layout.
 - Resizable timeline and dock, plus rulers, draggable guides and a grid. Snapping works to the grid, guides, objects and the stage.
+- Dark and light themes (**View › Theme**). CelLoop remembers your choice.
 
 **Menus**
 - File, Edit, View, Insert, Modify, Text, Commands, Control, Debug, Window and Help.
@@ -23,10 +24,18 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
 - Paint Bucket with gap closing, Ink Bottle, Eyedropper, Eraser and Text.
 - Bone (IK), Asset Warp, Hand, Zoom, Rotate View and Camera.
 - Merge Drawing and Object Drawing modes (switch with J).
+- **Modify › Combine Objects** (Boolean operations, computed with Paper.js) on two or more filled shapes on one layer:
+  - **Union**, **Intersect** and **Exclude** make one shape with the top shape's fill and stroke.
+  - **Punch** cuts the top shape out of the shapes below it; **Crop** keeps only the parts under it. Those shapes keep their own fill and stroke.
+  - Results keep their curves, and islands and holes stay part of one shape.
 
 **Panels**
 - Properties, with Tool, Object, Frame and Doc tabs.
 - Library, Assets, Color (solid and gradients), Swatches, Align, Transform and Info.
+- **Effects:** filters and blend modes for symbol instances.
+  - Filters: Blur, Drop Shadow, Glow and Adjust Colour (brightness, contrast, saturation and hue). You can stack them, reorder them and turn each one on or off.
+  - Blend modes: Multiply, Screen, Overlay, Darken, Lighten, Add, Difference and the rest of the standard set.
+  - Filters tween when both keyframes have the same filters in the same order.
 - Frame Picker, Motion Editor (easing curves), Actions, Output, History and Scene.
 
 **Timeline**
@@ -48,8 +57,10 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
 **Test and publish**
 - **Test Movie** (Ctrl+Enter) runs frame scripts, buttons, movie clips and sound. **Debug Movie** (Ctrl+Shift+Enter) adds a live clip tree and a trace output.
 - **Video export:** every frame is rendered and encoded exactly, so no frames drop and it's usually much faster than real time. The soundtrack is mixed offline to the exact sample.
-  - Formats: MP4 (H.264) or WebM (VP9). Sound is AAC where the system has an encoder, otherwise Opus.
-  - Settings: resolution (stage size, 720p, 1080p, 1440p or 4K), quality level or an exact bitrate, frame range, and sound on or off.
+  - Formats: MP4 (H.264), MOV (H.264, with uncompressed PCM sound for editing software) or WebM (VP9). MP4 sound is AAC where the system has an encoder, otherwise Opus.
+  - Settings: resolution (stage size, 720p, 1080p, 1440p or 4K), output frame rate, quality level or an exact bitrate, frame range, and sound on or off.
+  - Transparent video: WebM (VP9) can keep the stage transparent.
+- **SVG export** (File › Export › Export SVG): the current frame, or every frame as numbered SVGs in a zip. Shapes, gradients, text, bitmaps, masks, the eraser, colour effects, filters and blend modes become real SVG. Rasterised, it matches the stage on 98% or more of pixels; the rest are antialiased edges.
 - **Other exports:** PNG sequence (with an optional transparent background), animated GIF, a single PNG, or a sprite sheet.
 - **Publish HTML5 Canvas** (File › Publish), two ways:
   - **CelLoop player** (Shift+F12): one self-contained `.html` file. It uses the same renderer as the editor, so every frame matches it pixel for pixel.
@@ -57,6 +68,7 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
     - Classic tweens become real `Tween.to()` calls with matching eases. Graphic symbols play synched, and buttons use `ButtonHelper` with their Hit frame.
     - Frame scripts and button actions keep the CelLoop script API, with frame numbers starting at 1.
     - Anything CreateJS can't express exactly (shape tweens, motion paths, camera moves, parented layers) is baked frame by frame. Tint, the eraser and Merge Drawing cut-outs are drawn through cached bitmaps.
+    - Filters and blend modes are drawn with the canvas `filter` and composite properties. Browsers without canvas filters show the movie with filters off.
     - The output is close but not pixel-identical: in testing, 99.5% or more of pixels match the editor on every frame. Every approximation is listed in `compatibility-report.txt` and shown when you publish.
 
 **Files**
@@ -103,8 +115,10 @@ The acceptance run drives the real UI from start to finish:
 6. Plays the published HTML5 page.
 7. Publishes with CreateJS and compares the same middle frame.
 8. Publishes a document that uses nearly every feature with CreateJS, compares all of its frames during playback, and clicks its button.
-9. Exports an MP4 with a soundtrack and reads it back, checking frame count, length and audio.
-10. Opens Test Movie.
+9. Adds a filter and blend mode in the Effects panel, punches a hole with Combine Objects, exports SVG and checks that it renders like the stage, and switches to the light theme.
+10. Exports an MP4 with a soundtrack and reads it back, checking frame count, length and audio.
+11. Exports a MOV at 30 fps (PCM sound) and a transparent WebM, and reads them back.
+12. Opens Test Movie.
 
 ## Building installers
 
@@ -118,7 +132,7 @@ The simplest way to get a Windows installer is GitHub Actions:
 1. Open **Actions → Desktop builds → Run workflow**.
 2. When it finishes, download the `CelLoop-Windows` artifact.
 
-Pushing a tag such as `v0.3.0` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
+Pushing a tag such as `v0.4.0` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
 
 ## Project layout
 
@@ -135,6 +149,10 @@ Pushing a tag such as `v0.3.0` also publishes a GitHub Release with the installe
 | `src/audio.ts`, `src/lipsync.ts`, `src/assets.ts` | Editor sound, Auto Lip-Sync, built-in assets. |
 | `src/export.ts`, `src/encode.ts`, `src/gif.ts` | Export and publish; frame-exact video encoder (WebCodecs + Mediabunny); GIF encoder. |
 | `src/createjs.ts` | HTML5 Canvas publish through CreateJS: translates the document into `lib.*` MovieClip classes and TweenJS timelines. |
+| `src/effects.ts`, `src/effectsPanel.ts` | Instance filters and blend modes, and the Effects panel. |
+| `src/boolean.ts` | Combine Objects (Union, Intersect, Punch, Crop, Exclude) with Paper.js. |
+| `src/svg.ts` | SVG export, walking the timeline like the renderer. |
+| `src/theme.ts` | Dark and light themes, including colours for the canvas-drawn UI. |
 | `src/storage.ts`, `src/zip.ts` | Project packages, folders and crash recovery. |
 | `electron/` | Desktop shell: window, native dialogs, recovery file, file associations, safe preload bridge. |
 | `scripts/acceptance.cjs`, `scripts/createjs-*.cjs` | End-to-end acceptance shot; CreateJS publish checks and their test document. |
@@ -142,5 +160,5 @@ Pushing a tag such as `v0.3.0` also publishes a GitHub Release with the installe
 ## Roadmap
 
 - [ ] Code-signed installers and auto-update
-- [ ] SVG import and export
+- [ ] SVG import
 - [ ] Multiple document windows

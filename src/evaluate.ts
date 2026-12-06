@@ -2,6 +2,7 @@
 // deterministic, so jumping straight from frame 200 to 48 gives the same
 // picture as playing up to it, and export matches the editor.
 
+import { lerpFilters } from './effects';
 import { cubicBezierEase, decompose, invert, mul, quadPoint, resample, rotate, scale, skew, translate, type Mat, type Point } from './geometry';
 import {
   clamp,
@@ -202,9 +203,12 @@ export function lerpElement(a: Element, b: Element, t: number, spins = 0): Eleme
       Object.assign(out, { x: lerp(a.x, bb.x, t), y: lerp(a.y, bb.y, t), size: lerp(a.size, bb.size, t), color: lerpColor(a.color, bb.color, t) });
       break;
     }
-    case 'instance':
+    case 'instance': {
       Object.assign(out, { fx: lerpFx(a.fx, (b as InstanceEl).fx, t) });
+      const filters = lerpFilters(a.filters, (b as InstanceEl).filters, t);
+      if (filters) Object.assign(out, { filters });
       break;
+    }
     case 'bitmap': {
       const bb = b as typeof a;
       if (a.mesh && bb.mesh && a.mesh.pts.length === bb.mesh.pts.length)

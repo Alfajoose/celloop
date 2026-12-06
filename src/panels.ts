@@ -438,7 +438,7 @@ function instanceProps(app: App, el: HTMLElement, e: InstanceEl, _layerId: strin
       row('Tint colour', color(fx.tint ?? '#ff7a59', (v) => app.editSelection('Tint', (x) => x.kind === 'instance' && (x.fx.tint = v)))),
       slider('Tint amount', Math.round(fx.tintAmount * 100), 0, 100, (v) => app.editSelection('Tint', (x) => x.kind === 'instance' && (x.fx.tintAmount = v / 100)), 1, '%'),
     );
-  el.append(effect, button('Edit symbol', () => app.enterSymbol(e.symbolId, null)), button('Edit in place', () => {
+  el.append(effect, section('Filters and blending', hint(e.filters?.length || e.blend ? `${e.filters?.length ?? 0} filter(s)${e.blend ? `, ${e.blend} blend` : ''}.` : 'No filters.'), button('Open Effects panel', () => svc.showPanel('effects'))), button('Edit symbol', () => app.enterSymbol(e.symbolId, null)), button('Edit in place', () => {
     const it = app.selectedElements()[0];
     if (it && it.el.kind === 'instance') app.editInstanceInPlace(it.layer, it.el);
   }));

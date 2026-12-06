@@ -9,6 +9,8 @@
 //
 // Frames are 0-based internally and shown 1-based in the UI.
 
+import { normBlend, normFilters, type BlendMode, type Filter } from './effects';
+
 // ---------------------------------------------------------------------------
 // Styles
 
@@ -89,6 +91,8 @@ export interface BezierEl extends Base {
   nodes: BezierNode[];
   closed: boolean;
   style: Style;
+  /** More closed sub-paths (islands and holes from Combine Objects), filled non-zero with the first. */
+  contours?: BezierNode[][];
 }
 
 export interface RectEl extends Base {
@@ -168,6 +172,10 @@ export interface InstanceEl extends Base {
   instanceName?: string;
   /** Action script run when a button instance is clicked. */
   onClick?: string;
+  /** Effects panel: filters, applied in order. */
+  filters?: Filter[];
+  /** Effects panel: how the instance blends with what is below it. */
+  blend?: BlendMode;
 }
 
 export interface BitmapEl extends Base {
@@ -614,6 +622,9 @@ function normElement(raw: unknown): Element | null {
     case 'bezier':
       if (!Array.isArray(e.nodes)) return null;
       e.closed = e.closed === true;
+      if (Array.isArray(e.contours) && e.contours.every((c) => Array.isArray(c))) e.contours = (e.contours as unknown[][]).filter((c) => c.length > 1);
+      else delete e.contours;
+      if (Array.isArray(e.contours) && !e.contours.length) delete e.contours;
       break;
     case 'rect':
       e.radius = num(e.radius, 0, 0);
@@ -645,6 +656,10 @@ function normElement(raw: unknown): Element | null {
       e.loop = ['loop', 'once', 'single', 'reverse'].includes(e.loop as string) ? e.loop : 'loop';
       e.firstFrame = num(e.firstFrame, 0, 0);
       e.fx = { ...defaultFx(), ...(isObj(e.fx) ? e.fx : {}) };
+      e.filters = normFilters(e.filters);
+      e.blend = normBlend(e.blend);
+      if (!e.filters) delete e.filters;
+      if (!e.blend) delete e.blend;
       break;
     case 'bitmap':
       if (typeof e.assetId !== 'string') return null;
@@ -786,3 +801,4 @@ export function normalizeDoc(raw: unknown): Doc {
   }
   return doc;
 }
+

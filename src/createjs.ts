@@ -11,6 +11,7 @@
 // paths, skew tweens, camera moves, parented layers) is baked frame by frame
 // instead of drifting.
 
+import { compositeOp, filterCSS } from './effects';
 import createjsSource from 'createjs/builds/1.0.0/createjs.min.js?raw';
 import {
   cameraMatrix,
@@ -44,7 +45,7 @@ import {
   type Tween,
 } from './model';
 import { elementBounds, meshGrid, timelineBounds } from './render';
-import { buildShape, isFilledStroke, shapeOutline, type PathSink } from './shapes';
+import { buildShape, isFilledStroke, outlinePoints, type PathSink } from './shapes';
 
 export interface PublishFile {
   path: string;
@@ -151,7 +152,7 @@ function withAlpha(color: string, alpha: number): string {
 }
 
 function localBounds(s: ShapeEl): Rect {
-  return boundsOfPoints(shapeOutline(s).pts) ?? { x: 0, y: 0, w: 1, h: 1 };
+  return boundsOfPoints(outlinePoints(s)) ?? { x: 0, y: 0, w: 1, h: 1 };
 }
 
 /** EaselJS Graphics source for a shape, drawn like render.ts drawShape. */
@@ -758,13 +759,16 @@ class Translator {
           Object.assign(p, { clTr: t[0], clTg: t[1], clTb: t[2], clTa: fx.tint ? fx.tintAmount : 0, clBr: fx.brightness });
         }
         const c: Record<string, string> = {};
+        const use = this.effectUse(el);
+        if (use.filters) c.clFx = js(filterCSS(el.filters, 1));
+        if (use.blend) c.compositeOperation = js(compositeOp(el.blend));
         let sf: number | undefined;
         if (sym.type === 'graphic') {
           sf = symbolFrame(el, sym, elapsed);
           c.startPosition = String(sf);
         }
         const mode = sym.type === 'graphic' ? (el.loop === 'single' || el.loop === 'reverse' ? 'single' : `synched:${el.loop}`) : 'independent';
-        return { ident: `instance:${sym.id}:${mode}:${el.instanceName ?? ''}:${el.onClick ?? ''}:${live ? 'fx' : ''}`, state: { p, c, sf } };
+        return { ident: `instance:${sym.id}:${mode}:${el.instanceName ?? ''}:${el.onClick ?? ''}:${live ? 'fx' : ''}${use.filters || use.blend ? ':flat' : ''}`, state: { p, c, sf } };
       }
     }
     return null;
@@ -786,6 +790,27 @@ class Translator {
     for (const it of this.doc.library) if (it.kind === 'symbol') visit(it.timeline);
     this.fxCache.set(el.id, any);
     return any;
+  }
+
+  private effectCache = new Map<string, { filters: boolean; blend: boolean }>();
+  /** Whether this element id ever carries filters or a blend mode (decided per element id). */
+  private effectUse(el: InstanceEl): { filters: boolean; blend: boolean } {
+    const known = this.effectCache.get(el.id);
+    if (known) return known;
+    const use = { filters: false, blend: false };
+    const visit = (tl: Timeline) => {
+      for (const l of tl.layers)
+        for (const k of l.keyframes)
+          for (const e of walkElements(k.elements))
+            if (e.kind === 'instance' && e.id === el.id) {
+              if (filterCSS(e.filters)) use.filters = true;
+              if (e.blend) use.blend = true;
+            }
+    };
+    for (const s of this.doc.scenes) visit(s.timeline);
+    for (const it of this.doc.library) if (it.kind === 'symbol') visit(it.timeline);
+    this.effectCache.set(el.id, use);
+    return use;
   }
 
   private createObject(el: Element, ident: string, where: string): Obj {
@@ -836,10 +861,14 @@ class Translator {
             `cl.button(this, this.${o.name}, new lib.${cls}("independent", 0, -1), ${hasHit ? 3 : 0}, ${n}${click ? `, function(owner) {\n\t${click.replace(/\n/g, '\n\t')}\n}` : ''});`,
           );
         }
-        if (ident.endsWith(':fx')) {
+        if (ident.includes(':fx')) {
           this.report.add('Tint and brightness effects use a ColorFilter on a cached bitmap', where);
           const b = this.symbolBounds(sym.timeline, false) ?? { x: 0, y: 0, w: 1, h: 1 };
           after.push(`cl.live(this.${o.name}, ${num(b.x - 4)}, ${num(b.y - 4)}, ${num(b.w + 8)}, ${num(b.h + 8)}, true);`);
+        }
+        if (ident.endsWith(':flat')) {
+          this.report.add('Filters and blend modes are drawn with the canvas filter and composite properties (browsers without canvas filters show filters off)', where);
+          after.push(`cl.fx(this.${o.name});`);
         }
         break;
       }
@@ -1205,6 +1234,27 @@ const RUNTIME = String.raw`var cl = window.cl = {
 				o.updateCache();
 			}
 			return draw.call(this, ctx, ignoreCache);
+		};
+		return o;
+	},
+	/** Draw an object flattened, then filter it (clFx, a CSS filter in stage pixels) and blend it as one image. */
+	pool: [],
+	fx: function(o) {
+		var draw = o.draw;
+		o.draw = function(ctx, ignoreCache) {
+			var t = ctx.getTransform(), k = Math.sqrt(Math.abs(t.a * t.d - t.b * t.c));
+			var c = cl.pool.pop() || document.createElement("canvas");
+			if (c.width !== ctx.canvas.width || c.height !== ctx.canvas.height) { c.width = ctx.canvas.width; c.height = ctx.canvas.height; }
+			var x = c.getContext("2d");
+			x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.setTransform(t);
+			var r = draw.call(this, x, ignoreCache);
+			ctx.save();
+			ctx.setTransform(1, 0, 0, 1, 0, 0);
+			if (o.clFx && "filter" in ctx) ctx.filter = o.clFx.replace(/(-?[\d.]+)px/g, function(m, v) { return (v * k) + "px"; });
+			ctx.drawImage(c, 0, 0);
+			ctx.restore();
+			cl.pool.push(c);
+			return r;
 		};
 		return o;
 	},

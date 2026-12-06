@@ -2,7 +2,8 @@
 // draw with a (simulated) pen tablet, convert the head to a symbol, add mouth
 // poses and a blink, extend a pause, move the camera, undo, save and reopen,
 // jump to a middle frame and compare it with the exported frame, then check
-// both HTML5 publishes (CelLoop player and CreateJS).
+// both HTML5 publishes (CelLoop player and CreateJS), effects, Combine
+// Objects, SVG, MOV and transparent video export, and the light theme.
 //
 //   npm run build && node scripts/acceptance.cjs [outDir]
 //
@@ -280,14 +281,97 @@ async function main() {
     const played = await cjs.compare(fxPage, fxRefs, fxFrames, 'play');
     const worst = played.reduce((a, b) => (b.within < a.within ? b : a));
     check(worst.within >= 0.98, `all ${fxFrames.length} frames match while playing (worst: frame ${worst.frame + 1}, ${(worst.within * 100).toFixed(2)}%)`);
-    check(fxReport.length > 0 && fxReport.every((l) => /baked|cached|ColorFilter|triangles/.test(l)), `compatibility report lists ${fxReport.length} approximations`);
+    check(fxReport.length > 0 && fxReport.every((l) => /baked|cached|ColorFilter|triangles|Filters and blend/.test(l)), `compatibility report lists ${fxReport.length} approximations`);
     const btn = await cjs.clickButton(fxPage, 'goBtn');
     check(btn.up === 0 && btn.over === 1 && btn.down === 2, 'published button shows Up, Over and Down');
     check(btn.after === 23 && fxPage.traces.includes('clicked'), 'button click runs its script (root.gotoAndStop("end"))');
     check(fxPage.errors.length === 0, 'no errors in the CreateJS page');
     await fxPage.close();
 
-    console.log('12. Export video with sound (frame-exact encoder)');
+    console.log('12. Effects panel, Combine Objects, SVG export and the light theme');
+    const mainTab = await ed(() => globalThis.celloop_editor.app.active);
+    await ed((d) => globalThis.celloop_editor.openDoc(globalThis.celloop_editor.normalizeDoc(d)), fixture);
+    await page.waitForTimeout(300);
+    const pixelsOf = () => ed(async () => {
+      const e = globalThis.celloop_editor;
+      const px = await e.framePixels(e.app.doc, e.movieFrames(e.app.doc)[0]);
+      return Array.from(px.data.filter((_, i) => i % 4 !== 3 && i % 16 === 0));
+    });
+    const fxBefore = await pixelsOf();
+    await ed(() => {
+      const { app, dock } = globalThis.celloop_editor;
+      app.layerId = 'l_clip';
+      app.selection = [{ layerId: 'l_clip', id: 'spin1' }];
+      dock.show('effects');
+      app.emit('ui');
+    });
+    await page.waitForTimeout(200);
+    await page.locator('.panel-effects button', { hasText: 'Drop Shadow' }).click();
+    await page.locator('.panel-effects select').first().selectOption('screen');
+    await page.waitForTimeout(200);
+    const fxEl = await ed(() => globalThis.celloop_editor.app.selectedElements()[0].el);
+    check(fxEl.filters?.[0]?.kind === 'shadow' && fxEl.blend === 'screen', 'Effects panel adds a Drop Shadow and sets the Screen blend mode');
+    const fxAfter = await pixelsOf();
+    check(fxAfter.some((v, i) => v !== fxBefore[i]), 'the filter changes the rendered frame');
+    await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      const layer = app.addLayer('normal', 'Combine');
+      app.layerId = layer.id;
+      app.edit('Shapes', () => layer.keyframes[0].elements.push(
+        { id: 'big', kind: 'rect', x: 500, y: 300, w: 100, h: 100, radius: 0, style: { stroke: '#000000', strokeWidth: 0, fill: '#ff0000' } },
+        { id: 'hole', kind: 'oval', x: 525, y: 325, w: 50, h: 50, start: 0, end: 360, inner: 0, style: { stroke: '#000000', strokeWidth: 0, fill: '#0000ff' } },
+      ));
+      app.selection = [{ layerId: layer.id, id: 'big' }, { layerId: layer.id, id: 'hole' }];
+    });
+    await page.locator('.menubar-item', { hasText: 'Modify' }).dispatchEvent('pointerdown');
+    await page.locator('.menu-popup .menu-item', { hasText: 'Combine Objects' }).hover();
+    await page.locator('.menu-popup .menu-item', { hasText: 'Punch' }).click();
+    await page.waitForTimeout(200);
+    const punched = await ed(() => globalThis.celloop_editor.app.layer.keyframes[0].elements.map((e) => ({ kind: e.kind, contours: e.contours?.length ?? 0 })));
+    check(punched.length === 1 && punched[0].kind === 'bezier' && punched[0].contours === 1, 'Modify › Combine Objects › Punch cuts a hole (one shape, one inner contour)');
+    const holePx = await ed(async () => {
+      const e = globalThis.celloop_editor;
+      const px = await e.framePixels(e.app.doc, e.movieFrames(e.app.doc)[0]);
+      const at = (x, y) => Array.from(px.data.slice((y * px.width + x) * 4, (y * px.width + x) * 4 + 3));
+      return { hole: at(550, 350), ring: at(510, 310) };
+    });
+    check(holePx.ring[0] > 200 && holePx.ring[2] < 60 && !(holePx.hole[0] > 200 && holePx.hole[2] < 60), 'the punched hole shows what is behind it');
+    await ed(() => globalThis.celloop_editor.commands.run('file.exportSvg'));
+    await page.waitForSelector('dialog.form-dialog');
+    const [svgDl] = await Promise.all([page.waitForEvent('download'), page.locator('dialog.form-dialog button', { hasText: 'Export' }).click()]);
+    const svgPath = path.join(OUT, svgDl.suggestedFilename());
+    await svgDl.saveAs(svgPath);
+    const svgText = fs.readFileSync(svgPath, 'utf8');
+    const svgMatch = await ed(async (svg) => {
+      const e = globalThis.celloop_editor;
+      const doc = e.app.doc;
+      const ref = await e.framePixels(doc, e.movieFrames(doc)[0]);
+      const img = new Image();
+      img.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = doc.width;
+      c.height = doc.height;
+      const x = c.getContext('2d');
+      x.drawImage(img, 0, 0);
+      const a = x.getImageData(0, 0, doc.width, doc.height).data;
+      let ok = 0;
+      for (let p = 0; p < a.length; p += 4) if (Math.max(...[0, 1, 2, 3].map((k) => Math.abs(a[p + k] - ref.data[p + k]))) <= 16) ok++;
+      return ok / (doc.width * doc.height);
+    }, svgText);
+    check(svgText.includes('<filter') && svgText.includes('mix-blend-mode:screen') && svgText.includes('<mask'), `${svgDl.suggestedFilename()}: vector SVG with filters, blend modes and masks (${(svgText.length / 1024).toFixed(0)} KB)`);
+    check(svgMatch >= 0.95, `the SVG renders like the stage (${(svgMatch * 100).toFixed(2)}% of pixels within 16/255)`);
+    await ed(() => globalThis.celloop_editor.commands.run('view.themeLight'));
+    await page.waitForTimeout(200);
+    const light = await ed(() => ({ cls: document.documentElement.classList.contains('theme-light'), bg: getComputedStyle(document.querySelector('.timeline')).backgroundColor, saved: localStorage.getItem('celloop.theme') }));
+    await page.screenshot({ path: path.join(OUT, 'light-theme.png') });
+    const lum = (light.bg.match(/\d+/g) || []).slice(0, 3).map(Number);
+    check(light.cls && light.saved === 'light' && lum.every((v) => v > 180), `View › Theme › Light applies and is remembered (timeline background ${light.bg})`);
+    await ed(() => globalThis.celloop_editor.commands.run('view.themeDark'));
+    await ed((i) => globalThis.celloop_editor.app.switchTo(i), mainTab);
+    await page.waitForTimeout(200);
+
+    console.log('13. Export video with sound (frame-exact encoder)');
     // A 1 s 440 Hz tone on its own audio layer, starting at frame 7.
     await ed(() => {
       const rate = 48000, n = rate;
@@ -319,7 +403,35 @@ async function main() {
     check(!!info.audioCodec && info.sampleRate === 48000, `soundtrack encoded (${info.audioCodec}, ${info.sampleRate} Hz)`);
     check(secs < total / 24, `encoded faster than real time (${secs.toFixed(1)} s for ${(total / 24).toFixed(1)} s of movie)`);
 
-    console.log('13. Test Movie');
+    console.log('14. Export MOV at another frame rate, and transparent WebM');
+    const exportWith = async (container, fps, transparent) => {
+      await ed(() => globalThis.celloop_editor.commands.run('file.exportVideo'));
+      await page.waitForSelector('dialog.form-dialog');
+      const sel = page.locator('dialog.form-dialog select');
+      const options = await sel.nth(0).locator('option').evaluateAll((o) => o.map((x) => x.value));
+      if (!options.includes(container)) {
+        await page.locator('dialog.form-dialog button', { hasText: 'Cancel' }).click();
+        return null;
+      }
+      await sel.nth(0).selectOption(container);
+      await sel.nth(2).selectOption('doc');
+      await sel.nth(3).selectOption(fps);
+      await page.locator('dialog.form-dialog input[type=checkbox]').nth(0).setChecked(transparent);
+      const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), page.locator('dialog.form-dialog button', { hasText: 'Export' }).click()]);
+      const file = path.join(OUT, `${container}-${fps}-${dl.suggestedFilename()}`);
+      await dl.saveAs(file);
+      return { name: dl.suggestedFilename(), info: await ed((bytes) => globalThis.celloop_editor.inspectMedia(new Uint8Array(bytes)), [...fs.readFileSync(file)]) };
+    };
+    const mov = await exportWith('mov', '30', false);
+    if (mov) {
+      const want = Math.round((total / 24) * 30);
+      check(mov.name.endsWith('.mov') && /mov|quicktime/i.test(mov.info.format) && mov.info.frames === want, `${mov.name}: ${mov.info.format}, ${mov.info.videoCodec}, ${mov.info.frames} frames at 30 fps (${want} expected)`);
+      check(mov.info.audioCodec === 'pcm-s16' && Math.abs(mov.info.duration - total / 24) < 0.1, `MOV sound is uncompressed PCM and the duration is kept (${mov.info.duration.toFixed(2)} s)`);
+    } else console.log('  - no MOV encoder on this machine (H.264/H.265); skipped');
+    const alpha = await exportWith('webm', 'doc', true);
+    if (alpha) check(alpha.info.transparent && alpha.info.cornerAlpha !== null && alpha.info.cornerAlpha <= 8 && alpha.info.frames === total, `${alpha.name}: transparent ${alpha.info.videoCodec} WebM, ${alpha.info.frames} frames, background alpha ${alpha.info.cornerAlpha}`);
+
+    console.log('15. Test Movie');
     await page.keyboard.press('Control+Enter');
     await page.waitForTimeout(500);
     check(await page.locator('.test-movie canvas').isVisible(), 'Test Movie window open');

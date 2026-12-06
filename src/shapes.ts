@@ -2,7 +2,7 @@
 // fills, lasso) and construction into canvas paths (rendering).
 
 import { cubicPoint, type Point, type Rect } from './geometry';
-import type { BezierEl, ShapeEl, StarEl, OvalEl, RectEl } from './model';
+import type { BezierEl, BezierNode, ShapeEl, StarEl, OvalEl, RectEl } from './model';
 
 const TAU = Math.PI * 2;
 
@@ -122,6 +122,60 @@ export interface PathSink {
   closePath(): void;
 }
 
+function nodesTo(p: PathSink, nodes: BezierNode[], closed: boolean): void {
+  const n = nodes.length;
+  if (!n) return;
+  p.moveTo(nodes[0].x, nodes[0].y);
+  const segs = closed ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const a = nodes[i];
+    const c = nodes[(i + 1) % n];
+    p.bezierCurveTo(a.ox, a.oy, c.ix, c.iy, c.x, c.y);
+  }
+  if (closed) p.closePath();
+}
+
+/** Every outline point of a shape, including extra contours (for bounds). */
+export function outlinePoints(s: ShapeEl): Point[] {
+  const pts = [...shapeOutline(s).pts];
+  if (s.kind === 'bezier' && s.contours) for (const c of s.contours) pts.push(...bezierPoints({ ...s, nodes: c, closed: true, contours: undefined }));
+  return pts;
+}
+
+/** A path sink that writes SVG path data, optionally through a matrix. */
+export class PathData implements PathSink {
+  d: string[] = [];
+  constructor(
+    private readonly m: [number, number, number, number, number, number] | null = null,
+    private readonly digits = 3,
+  ) {}
+  private pt(x: number, y: number): string {
+    const m = this.m;
+    const X = m ? m[0] * x + m[2] * y + m[4] : x;
+    const Y = m ? m[1] * x + m[3] * y + m[5] : y;
+    const k = 10 ** this.digits;
+    return `${Math.round(X * k) / k} ${Math.round(Y * k) / k}`;
+  }
+  moveTo(x: number, y: number): void {
+    this.d.push(`M${this.pt(x, y)}`);
+  }
+  lineTo(x: number, y: number): void {
+    this.d.push(`L${this.pt(x, y)}`);
+  }
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void {
+    this.d.push(`Q${this.pt(cx, cy)} ${this.pt(x, y)}`);
+  }
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void {
+    this.d.push(`C${this.pt(c1x, c1y)} ${this.pt(c2x, c2y)} ${this.pt(x, y)}`);
+  }
+  closePath(): void {
+    this.d.push('Z');
+  }
+  toString(): string {
+    return this.d.join('');
+  }
+}
+
 function polyTo(p: PathSink, pts: Point[], closed: boolean): void {
   pts.forEach((q, i) => (i ? p.lineTo(q.x, q.y) : p.moveTo(q.x, q.y)));
   if (closed) p.closePath();
@@ -197,16 +251,8 @@ export function buildShape(p: PathSink, s: ShapeEl): void {
       else smoothTo(p, s.pts, s.closed);
       break;
     case 'bezier': {
-      const n = s.nodes.length;
-      if (!n) break;
-      p.moveTo(s.nodes[0].x, s.nodes[0].y);
-      const segs = s.closed ? n : n - 1;
-      for (let i = 0; i < segs; i++) {
-        const a = s.nodes[i];
-        const c = s.nodes[(i + 1) % n];
-        p.bezierCurveTo(a.ox, a.oy, c.ix, c.iy, c.x, c.y);
-      }
-      if (s.closed) p.closePath();
+      nodesTo(p, s.nodes, s.closed);
+      for (const c of s.contours ?? []) nodesTo(p, c, true);
       break;
     }
     case 'line':

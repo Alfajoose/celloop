@@ -3,6 +3,8 @@
 // exporting, Test Movie and the desktop shell.
 
 import './style.css';
+import { effectsPanel } from './effectsPanel';
+import { initTheme, setTheme, theme } from './theme';
 import { App, type ToolId } from './app';
 import { ASSETS } from './assets';
 import { EditorAudio } from './audio';
@@ -10,7 +12,7 @@ import type { Container, QualityLevel } from './encode';
 import { Commands, displayShortcut, type Command } from './commands';
 import { confirmDialog, prompt, showForm } from './dialogs';
 import { Dock } from './dock';
-import { exportGIF, framePixels, movieFrames, exportPNG, exportPNGSequence, exportSpriteSheet, exportVideo, publishHTML, videoFormats, type Progress } from './export';
+import { exportGIF, framePixels, movieFrames, exportPNG, exportPNGSequence, exportSVG, exportSpriteSheet, exportVideo, publishHTML, videoFormats, type Progress } from './export';
 import * as F from './frames';
 import { rotate, scale } from './geometry';
 import { icon } from './icons';
@@ -26,6 +28,8 @@ import { clearRecovery, desktop, download, safeName, saveBytes, writeRecovery, o
 import { TimelinePanel } from './timeline';
 import { readZip, writeZip } from './zip';
 import { cameraLayer } from './tools';
+
+initTheme();
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -51,6 +55,7 @@ for (const p of [
   swatchesPanel(app),
   alignPanel(app),
   transformPanel(app),
+  effectsPanel(app),
   infoPanel(app, stage),
   framePickerPanel(app, svc),
   motionEditorPanel(app),
@@ -213,6 +218,17 @@ async function exportSequence(): Promise<void> {
   if (v) await withProgress('Export PNG Sequence', (p) => exportPNGSequence(app.doc, { scene: sceneArg(v.scene), scale: Number(v.scale), transparent: !!v.transparent }, p));
 }
 
+async function exportSvg(): Promise<void> {
+  const v = await showForm('Export SVG', [
+    { key: 'what', label: 'Frames', type: 'select', value: 'frame', options: [['frame', `Current frame (${app.frame + 1})`], ['all', 'Every frame (zip)']] },
+    { key: 'scene', label: 'Scenes', type: 'select', value: 'all', options: sceneOptions() },
+    { key: 'transparent', label: 'Transparent background', type: 'checkbox', value: false },
+  ], 'Export', 'Vector shapes, gradients, text, bitmaps, masks and effects as SVG (scenes apply to every-frame export).');
+  if (!v) return;
+  const frame = v.what === 'frame' ? { tl: app.scene.timeline, frame: app.level.kind === 'scene' ? app.frame : app.s.levels[0].frame } : undefined;
+  await withProgress('Export SVG', (p) => exportSVG(app.doc, { frame, scene: sceneArg(v.scene), transparent: !!v.transparent }, p));
+}
+
 async function exportAnimatedGif(): Promise<void> {
   const v = await showForm('Export Animated GIF', [
     { key: 'scene', label: 'Scenes', type: 'select', value: 'all', options: sceneOptions() },
@@ -223,7 +239,7 @@ async function exportAnimatedGif(): Promise<void> {
   if (v) await withProgress('Export GIF', (p) => exportGIF(app.doc, { scene: sceneArg(v.scene), scale: Number(v.scale), transparent: !!v.transparent, loop: !!v.loop }, p));
 }
 
-const CODEC_NAMES: Record<string, string> = { avc: 'H.264', hevc: 'H.265', vp9: 'VP9', vp8: 'VP8', av1: 'AV1', aac: 'AAC', opus: 'Opus', vorbis: 'Vorbis' };
+const CODEC_NAMES: Record<string, string> = { avc: 'H.264', hevc: 'H.265', vp9: 'VP9', vp8: 'VP8', av1: 'AV1', aac: 'AAC', opus: 'Opus', vorbis: 'Vorbis', 'pcm-s16': 'PCM' };
 const VIDEO_PREFS = 'celloop.videoExport.v1';
 
 async function exportMovie(): Promise<void> {
@@ -232,7 +248,7 @@ async function exportMovie(): Promise<void> {
   // The encoder (and its muxer) loads only when a video is exported.
   const { encodeMovie, encoderSupport, presetSize } = await import('./encode');
   const support = await encoderSupport(doc.width - (doc.width % 2), doc.height - (doc.height % 2));
-  const containers = (['mp4', 'webm'] as Container[]).filter((c) => support[c].video);
+  const containers = (['mp4', 'mov', 'webm'] as Container[]).filter((c) => support[c].video);
   if (!containers.length) return exportMovieRealtime();
   const total = movieFrames(doc).length;
   let prefs: Record<string, string | number | boolean> = {};
@@ -247,6 +263,8 @@ async function exportMovie(): Promise<void> {
     { key: 'container', label: 'Format', type: 'select', value: containers.includes(prefs.container as Container) ? String(prefs.container) : containers[0], options: containers.map((c): [string, string] => [c, label(c)]) },
     { key: 'scene', label: 'Scenes', type: 'select', value: 'all', options: sceneOptions() },
     { key: 'size', label: 'Resolution', type: 'select', value: String(prefs.size ?? 'doc'), options: sizes },
+    { key: 'fps', label: 'Frame rate', type: 'select', value: String(prefs.fps ?? 'doc'), options: [['doc', `Document (${doc.fps} fps)`], ...[12, 15, 23.976, 24, 25, 29.97, 30, 50, 60].filter((f) => f !== doc.fps).map((f): [string, string] => [String(f), `${f} fps`])] },
+    { key: 'transparent', label: 'Transparent background (WebM, VP9/VP8)', type: 'checkbox', value: prefs.transparent === true },
     { key: 'quality', label: 'Quality', type: 'select', value: String(prefs.quality ?? 'high'), options: [['very-low', 'Very low (smallest file)'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['very-high', 'Very high'], ['custom', 'Custom bitrate']] },
     { key: 'mbps', label: 'Custom bitrate (Mbit/s)', type: 'number', value: Number(prefs.mbps ?? 8), min: 0.2, max: 200, step: 0.5 },
     { key: 'from', label: 'From frame', type: 'number', value: 1, min: 1, max: total },
@@ -254,7 +272,8 @@ async function exportMovie(): Promise<void> {
     { key: 'audio', label: 'Include sound', type: 'checkbox', value: prefs.audio !== false },
   ], 'Export', `Every frame is encoded exactly; this is usually faster than playing the movie. ${total} frames at ${doc.fps} fps (${(total / doc.fps).toFixed(1)} s). Frame numbers count across scenes; with one scene chosen they count within it.`);
   if (!v) return;
-  localStorage.setItem(VIDEO_PREFS, JSON.stringify({ container: v.container, size: v.size, quality: v.quality, mbps: v.mbps, audio: v.audio }));
+  localStorage.setItem(VIDEO_PREFS, JSON.stringify({ container: v.container, size: v.size, fps: v.fps, transparent: v.transparent, quality: v.quality, mbps: v.mbps, audio: v.audio }));
+  if (v.transparent && v.container !== 'webm') return void toast('Transparent video needs the WebM format');
   const container = v.container as Container;
   const { width, height } = presetSize(doc, v.size === 'doc' ? 'doc' : Number(v.size));
   const quality = v.quality === 'custom' ? Math.round(Number(v.mbps) * 1e6) : (v.quality as QualityLevel);
@@ -262,10 +281,10 @@ async function exportMovie(): Promise<void> {
   const to = Math.max(Number(v.from), Number(v.to)) - 1;
   const t0 = performance.now();
   await withProgress('Export Video', async (p, signal) => {
-    const res = await encodeMovie(doc, { container, width, height, quality, start: from, end: to, audio: !!v.audio, scene: sceneArg(v.scene) }, p, signal);
+    const res = await encodeMovie(doc, { container, width, height, quality, start: from, end: to, audio: !!v.audio, scene: sceneArg(v.scene), fps: v.fps === 'doc' ? undefined : Number(v.fps), transparent: !!v.transparent }, p, signal);
     const secs = (performance.now() - t0) / 1000;
     app.log(`Video: ${res.frames} frames, ${width}×${height}, ${CODEC_NAMES[res.videoCodec]}${res.audioCodec ? ` + ${CODEC_NAMES[res.audioCodec]}` : ''}, ${(res.data.length / 1e6).toFixed(1)} MB, encoded in ${secs.toFixed(1)} s`);
-    return saveBytes(res.data, `${safeName(doc.name)}.${container}`, 'Video', [container], res.mime);
+    return saveBytes(res.data, `${safeName(doc.name)}.${container}`, container === 'mov' ? 'QuickTime movie' : 'Video', [container], res.mime);
   }, true);
 }
 
@@ -431,6 +450,7 @@ commands.register([
   { id: 'file.importLibrary', label: 'Import to Library…', category: 'File', run: () => void importToStage(false) },
   { id: 'file.exportImage', label: 'Export Image (PNG)…', category: 'File', run: () => void exportImage() },
   { id: 'file.exportSequence', label: 'Export PNG Sequence…', category: 'File', run: () => void exportSequence() },
+  { id: 'file.exportSvg', label: 'Export SVG…', category: 'File', run: () => void exportSvg() },
   { id: 'file.exportGif', label: 'Export Animated GIF…', category: 'File', run: () => void exportAnimatedGif() },
   { id: 'file.exportVideo', label: 'Export Video (with sound)…', category: 'File', shortcut: 'Ctrl+Alt+Shift+S', run: () => void exportMovie() },
   { id: 'file.exportSheet', label: 'Export Sprite Sheet…', category: 'File', run: () => void exportSheet() },
@@ -467,6 +487,8 @@ commands.register([
   { id: 'edit.nudgeDown10', label: 'Nudge Down ×10', category: 'Edit', shortcut: 'Shift+ArrowDown', run: nudge(0, 10), enabled: hasSel },
 
   // View
+  { id: 'view.themeDark', label: 'Dark', category: 'View', run: () => (setTheme('dark'), app.emit('ui')), checked: () => theme() === 'dark' },
+  { id: 'view.themeLight', label: 'Light', category: 'View', run: () => (setTheme('light'), app.emit('ui')), checked: () => theme() === 'light' },
   { id: 'view.zoomIn', label: 'Zoom In', category: 'View', shortcut: 'Ctrl+=', run: zoomBy(1.25) },
   { id: 'view.zoomOut', label: 'Zoom Out', category: 'View', shortcut: 'Ctrl+-', run: zoomBy(0.8) },
   { id: 'view.zoom100', label: 'Magnification 100%', category: 'View', shortcut: 'Ctrl+1', run: () => stage.setZoom(1) },
@@ -519,6 +541,25 @@ commands.register([
   { id: 'modify.convert', label: 'Convert to Symbol…', category: 'Modify', shortcut: 'F8', run: () => void convertToSymbol(), enabled: hasSel },
   { id: 'modify.breakApart', label: 'Break Apart', category: 'Modify', shortcut: 'Ctrl+B', run: () => app.breakApart(), enabled: hasSel },
   { id: 'modify.group', label: 'Group', category: 'Modify', shortcut: 'Ctrl+G', run: () => app.group(), enabled: hasSel },
+  ...(
+    [
+      ['union', 'Union'],
+      ['intersect', 'Intersect'],
+      ['punch', 'Punch'],
+      ['crop', 'Crop'],
+      ['exclude', 'Exclude'],
+    ] as const
+  ).map(([op, label]): Command => ({
+    id: `modify.combine.${op}`,
+    label,
+    category: 'Modify',
+    run: () =>
+      void guard(label, async () => {
+        const b = await import('./boolean');
+        app.combineObjects(label, (shapes, newId) => b.combineShapes(op, shapes, newId), b.combinable);
+      }),
+    enabled: () => app.selection.length > 1,
+  })),
   { id: 'modify.ungroup', label: 'Ungroup', category: 'Modify', shortcut: 'Ctrl+Shift+G', run: () => app.ungroup(), enabled: hasSel },
   { id: 'modify.flipH', label: 'Flip Horizontal', category: 'Modify', run: () => app.transformSelection('Flip Horizontal', scale(-1, 1)), enabled: hasSel },
   { id: 'modify.flipV', label: 'Flip Vertical', category: 'Modify', run: () => app.transformSelection('Flip Vertical', scale(1, -1)), enabled: hasSel },
@@ -566,6 +607,7 @@ commands.register([
   panelCmd('swatches', 'Swatches', 'Ctrl+F9'),
   panelCmd('align', 'Align', 'Ctrl+K'),
   panelCmd('transform', 'Transform', 'Ctrl+T'),
+  panelCmd('effects', 'Effects'),
   panelCmd('info', 'Info', 'Ctrl+I'),
   panelCmd('framepicker', 'Frame Picker'),
   panelCmd('motion', 'Motion Editor'),
@@ -741,7 +783,7 @@ const menus: Menu[] = [
       mi('file.revert'),
       S,
       { label: 'Import', submenu: [mi('file.importStage'), mi('file.importLibrary')] },
-      { label: 'Export', submenu: [mi('file.exportImage'), mi('file.exportSequence'), mi('file.exportGif'), mi('file.exportVideo'), mi('file.exportSheet')] },
+      { label: 'Export', submenu: [mi('file.exportImage'), mi('file.exportSequence'), mi('file.exportSvg'), mi('file.exportGif'), mi('file.exportVideo'), mi('file.exportSheet')] },
       { label: 'Publish', submenu: [mi('file.publish'), mi('file.publishCreateJS')] },
       S,
       mi('file.settings'),
@@ -791,6 +833,8 @@ const menus: Menu[] = [
       mi('view.onion'),
       mi('view.onionSettings'),
       mi('view.camera'),
+      S,
+      { label: 'Theme', submenu: [mi('view.themeDark'), mi('view.themeLight')] },
     ],
   },
   {
@@ -819,6 +863,7 @@ const menus: Menu[] = [
       { label: 'Timeline', submenu: [mi('timeline.distribute'), mi('timeline.convertToKeyframes'), mi('timeline.convertToBlank'), mi('timeline.label'), mi('timeline.reverseFrames')] },
       { label: 'Transform', submenu: [mi('tool.transform', 'Free Transform'), S, mi('modify.rotateCW'), mi('modify.rotateCCW'), mi('modify.flipH'), mi('modify.flipV'), S, mi('modify.removeTransform')] },
       { label: 'Arrange', submenu: [mi('modify.front'), mi('modify.forward'), mi('modify.backward'), mi('modify.back')] },
+      { label: 'Combine Objects', submenu: [mi('modify.combine.union'), mi('modify.combine.intersect'), mi('modify.combine.punch'), mi('modify.combine.crop'), S, mi('modify.combine.exclude')] },
       { label: 'Align', submenu: [{ label: 'Open Align Panel', shortcut: displayShortcut(commands.shortcut('window.align')), action: () => dock.show('align') }] },
       S,
       mi('modify.group'),
@@ -1246,4 +1291,7 @@ async function startup(): Promise<void> {
 void startup();
 
 // Expose for scripting, automated checks and the Commands menu.
-(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc, inspectMedia: async (d: Uint8Array) => (await import('./encode')).inspectMedia(d), createJS: async (d: Doc) => (await import('./createjs')).createJSFiles(d) };
+(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc, inspectMedia: async (d: Uint8Array) => (await import('./encode')).inspectMedia(d), createJS: async (d: Doc) => (await import('./createjs')).createJSFiles(d), svg: async (d: Doc, f: number) => {
+  const mf = movieFrames(d)[f];
+  return (await import('./svg')).frameSVG(d, mf.tl, mf.frame);
+} };

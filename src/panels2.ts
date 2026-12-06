@@ -1,5 +1,6 @@
 // Panels: Library, Assets, Frame Picker, Motion Editor and Actions.
 
+import { tc } from './theme';
 import type { App } from './app';
 import { addAsset, ASSETS } from './assets';
 import { resolveLayer } from './evaluate';
@@ -385,9 +386,9 @@ export function motionEditorPanel(app: App): PanelDef {
     const toY = (y: number) => H - pad - y * (H - pad * 2);
     const draw = () => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#1f1f1f';
+      ctx.fillStyle = tc('graph-bg');
       ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = '#333';
+      ctx.strokeStyle = tc('graph-grid');
       for (let i = 0; i <= 4; i++) {
         ctx.beginPath();
         ctx.moveTo(toX(i / 4), toY(0));
@@ -396,7 +397,7 @@ export function motionEditorPanel(app: App): PanelDef {
         ctx.lineTo(toX(1), toY(i / 4));
         ctx.stroke();
       }
-      ctx.strokeStyle = '#666';
+      ctx.strokeStyle = tc('graph-axis');
       ctx.beginPath();
       ctx.moveTo(toX(0), toY(0));
       ctx.lineTo(toX(curve[0]), toY(curve[1]));
@@ -415,7 +416,7 @@ export function motionEditorPanel(app: App): PanelDef {
       ctx.stroke();
       ctx.lineWidth = 1;
       for (const [x, y] of [[curve[0], curve[1]], [curve[2], curve[3]]]) {
-        ctx.fillStyle = '#fff';
+        ctx.fillStyle = '#7d6ad6';
         ctx.beginPath();
         ctx.arc(toX(x), toY(y), 5, 0, Math.PI * 2);
         ctx.fill();
@@ -427,7 +428,7 @@ export function motionEditorPanel(app: App): PanelDef {
       ctx.moveTo(toX(p), toY(0));
       ctx.lineTo(toX(p), toY(1));
       ctx.stroke();
-      ctx.fillStyle = '#888';
+      ctx.fillStyle = tc('graph-text');
       ctx.font = '10px system-ui';
       ctx.fillText('time →', W - pad - 30, H - 10);
       ctx.fillText('progress', 4, pad - 8);
@@ -483,7 +484,7 @@ export function motionEditorPanel(app: App): PanelDef {
     graph.style.height = '90px';
     const g = graph.getContext('2d') as CanvasRenderingContext2D;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = '#1f1f1f';
+    g.fillStyle = tc('graph-bg');
     g.fillRect(0, 0, W, 90);
     const id = kf.elements[0]?.id;
     const series: Record<string, number[]> = { x: [], y: [], rotation: [], scale: [] };

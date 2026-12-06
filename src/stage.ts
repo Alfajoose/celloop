@@ -1,6 +1,7 @@
 // The stage view: pasteboard, zoom/pan/rotate, onion skin, in-place symbol
 // editing, camera, rulers & guides, grid, snapping and tool overlays.
 
+import { tc } from './theme';
 import type { App, ToolId } from './app';
 import { cameraMatrix, elementMatrix, layerLocked, layerMatrix, layerVisible, resolveLayer } from './evaluate';
 import { apply, invert, mul, rotate, scale, translate, type Mat, type Point, type Rect } from './geometry';
@@ -193,7 +194,7 @@ export class Stage implements StageApi {
     const dpr = window.devicePixelRatio || 1;
     const { w, h } = this.size();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#4a4a4a';
+    ctx.fillStyle = tc('pasteboard');
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     const base = mul([dpr, 0, 0, dpr, 0, 0], this.view());
     const levels = app.s.levels;
@@ -408,11 +409,11 @@ export class Stage implements StageApi {
   private drawRulers(w: number, h: number): void {
     const { ctx } = this;
     const v = this.view();
-    ctx.fillStyle = '#262626';
+    ctx.fillStyle = tc('stage-ruler');
     ctx.fillRect(0, 0, w, RULER);
     ctx.fillRect(0, 0, RULER, h);
-    ctx.strokeStyle = '#555';
-    ctx.fillStyle = '#9a9a9a';
+    ctx.strokeStyle = tc('stage-ruler-line');
+    ctx.fillStyle = tc('stage-ruler-text');
     ctx.font = '9px system-ui, sans-serif';
     const k = this.zoom;
     const steps = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
@@ -453,7 +454,7 @@ export class Stage implements StageApi {
       ctx.lineTo(RULER, this.cursor.y + 0.5);
       ctx.stroke();
     }
-    ctx.fillStyle = '#1d1d1d';
+    ctx.fillStyle = tc('stage-ruler-corner');
     ctx.fillRect(0, 0, RULER, RULER);
   }
 
