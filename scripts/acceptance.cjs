@@ -361,6 +361,56 @@ async function main() {
     }, svgText);
     check(svgText.includes('<filter') && svgText.includes('mix-blend-mode:screen') && svgText.includes('<mask'), `${svgDl.suggestedFilename()}: vector SVG with filters, blend modes and masks (${(svgText.length / 1024).toFixed(0)} KB)`);
     check(svgMatch >= 0.95, `the SVG renders like the stage (${(svgMatch * 100).toFixed(2)}% of pixels within 16/255)`);
+    // SVG import: a hand-written SVG through File › Import to Stage becomes editable shapes.
+    const extSvgPath = path.join(OUT, 'import-test.svg');
+    fs.writeFileSync(extSvgPath, `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 200 150">
+  <defs>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#ff0000"/><stop offset="1" stop-color="#0000ff"/></linearGradient>
+    <clipPath id="cp"><circle cx="150" cy="40" r="25"/></clipPath>
+  </defs>
+  <rect x="0" y="0" width="200" height="150" fill="#fffbe6"/>
+  <g transform="translate(20 20) rotate(10)">
+    <rect width="60" height="40" rx="6" fill="url(#lg)" stroke="#222" stroke-width="2"/>
+    <circle cx="30" cy="70" r="15" fill="#4caf50" opacity="0.6"/>
+  </g>
+  <path d="M100 100 h60 v40 h-60 z M115 110 h30 v20 h-30 z" fill="#9c27b0" fill-rule="evenodd"/>
+  <polyline points="10,140 40,110 70,140" fill="none" stroke="#ff9800" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <g clip-path="url(#cp)"><rect x="120" y="10" width="60" height="60" fill="#03a9f4"/><rect x="150" y="10" width="30" height="60" fill="#e91e63"/></g>
+  <ellipse cx="100" cy="40" rx="20" ry="10" fill="none" stroke="#333" stroke-width="1.5" stroke-dasharray="4 3"/>
+</svg>`);
+    const [svgChooser] = await Promise.all([page.waitForEvent("filechooser"), ed(() => globalThis.celloop_editor.commands.run("file.importStage"))]);
+    await svgChooser.setFiles(extSvgPath);
+    await page.waitForFunction(() => globalThis.celloop_editor.app.doc.library.some((i) => i.kind === 'symbol' && i.name === 'import-test'), null, { timeout: 10000 });
+    const svgIn = await ed(async (svg) => {
+      const e = globalThis.celloop_editor;
+      const sym = e.app.doc.library.find((i) => i.kind === 'symbol' && i.name === 'import-test');
+      const els = sym.timeline.layers[0].keyframes[0].elements;
+      const sel = e.app.selection[0];
+      const placed = e.app.layer.keyframes.some((k) => k.elements.some((el) => el.id === sel?.id && el.kind === 'instance' && el.symbolId === sym.id));
+      const d = JSON.parse(JSON.stringify(e.app.doc));
+      d.width = 400;
+      d.height = 300;
+      d.background = '#ffffff';
+      d.scenes = [{ id: 's1', name: 'Scene 1', timeline: { frameCount: 1, layers: [{ ...d.scenes[0].timeline.layers[0], keyframes: [{ frame: 0, elements: els, transform: { x: 0, y: 0, rotation: 0, scale: 1, alpha: 1, px: 0, py: 0 }, tween: null }] }] } }];
+      const doc = e.normalizeDoc(d);
+      const mine = await e.framePixels(doc, e.movieFrames(doc)[0]);
+      const img = new Image();
+      img.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = 400;
+      c.height = 300;
+      const x = c.getContext('2d');
+      x.fillStyle = '#ffffff';
+      x.fillRect(0, 0, 400, 300);
+      x.drawImage(img, 0, 0, 400, 300);
+      const a = x.getImageData(0, 0, 400, 300).data;
+      let ok = 0;
+      for (let p = 0; p < a.length; p += 4) if (Math.max(...[0, 1, 2].map((k) => Math.abs(a[p + k] - mine.data[p + k]))) <= 24) ok++;
+      return { n: els.length, shapes: els.filter((el) => el.kind === 'bezier').length, holes: els.some((el) => el.contours?.length), placed, within: ok / (400 * 300) };
+    }, fs.readFileSync(extSvgPath, 'utf8'));
+    check(svgIn.placed && svgIn.shapes === svgIn.n && svgIn.n >= 7 && svgIn.holes, `File › Import to Stage: SVG becomes a graphic symbol of ${svgIn.n} editable shapes, placed and selected`);
+    check(svgIn.within >= 0.97, `the imported shapes draw like the browser's SVG (${(svgIn.within * 100).toFixed(2)}% of pixels within 24/255)`);
     await ed(() => globalThis.celloop_editor.commands.run('view.themeLight'));
     await page.waitForTimeout(200);
     const light = await ed(() => ({ cls: document.documentElement.classList.contains('theme-light'), bg: getComputedStyle(document.querySelector('.timeline')).backgroundColor, saved: localStorage.getItem('celloop.theme') }));

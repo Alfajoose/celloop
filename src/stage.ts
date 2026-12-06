@@ -779,12 +779,19 @@ export class Stage implements StageApi {
 
   private bindDrop(): void {
     this.wrap.addEventListener('dragover', (e) => {
-      if (e.dataTransfer?.types.includes('application/x-celloop-item')) {
+      if (e.dataTransfer?.types.includes('application/x-celloop-item') || e.dataTransfer?.types.includes('Files')) {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
       }
     });
     this.wrap.addEventListener('drop', (e) => {
+      const files = [...(e.dataTransfer?.files ?? [])].filter((f) => /^(image|audio)\//.test(f.type) || /\.svg$/i.test(f.name));
+      if (files.length) {
+        // Images, SVGs and sounds dragged in from the desktop.
+        e.preventDefault();
+        void import('./panels2').then((m) => m.importFiles(this.app, files, true)).catch((err) => this.app.notify(`Import failed: ${err instanceof Error ? err.message : err}`));
+        return;
+      }
       const id = e.dataTransfer?.getData('application/x-celloop-item');
       if (!id) return;
       e.preventDefault();

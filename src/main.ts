@@ -309,7 +309,7 @@ async function exportSheet(): Promise<void> {
 }
 
 async function importToStage(toStage: boolean): Promise<void> {
-  const files = await pickFiles('image/*,audio/*,.celloop', true);
+  const files = await pickFiles('image/*,.svg,audio/*,.celloop', true);
   const projects = files.filter((f) => f.name.endsWith('.celloop'));
   for (const f of projects) {
     // Import a project's library into this document.
@@ -1291,7 +1291,7 @@ async function startup(): Promise<void> {
 void startup();
 
 // Expose for scripting, automated checks and the Commands menu.
-(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc, inspectMedia: async (d: Uint8Array) => (await import('./encode')).inspectMedia(d), createJS: async (d: Doc) => (await import('./createjs')).createJSFiles(d), svg: async (d: Doc, f: number) => {
+(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc, inspectMedia: async (d: Uint8Array) => (await import('./encode')).inspectMedia(d), createJS: async (d: Doc) => (await import('./createjs')).createJSFiles(d), importSVG: async (t: string) => (await import('./svgImport')).importSVGText(t), svg: async (d: Doc, f: number) => {
   const mf = movieFrames(d)[f];
   return (await import('./svg')).frameSVG(d, mf.tl, mf.frame);
 } };

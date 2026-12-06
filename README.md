@@ -61,6 +61,7 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
   - Settings: resolution (stage size, 720p, 1080p, 1440p or 4K), output frame rate, quality level or an exact bitrate, frame range, and sound on or off.
   - Transparent video: WebM (VP9) can keep the stage transparent.
 - **SVG export** (File › Export › Export SVG): the current frame, or every frame as numbered SVGs in a zip. Shapes, gradients, text, bitmaps, masks, the eraser, colour effects, filters and blend modes become real SVG. Rasterised, it matches the stage on 98% or more of pixels; the rest are antialiased edges.
+- **SVG import** (File › Import, or drag an `.svg` onto the stage): paths, basic shapes, groups, transforms, `<use>`, gradients, dashes, clip paths, text and embedded images become editable CelLoop shapes inside a new graphic symbol, placed at the SVG's own coordinates. Anything it can't bring in (SVG filters, masks, blend modes, patterns, linked images) is listed when the import finishes.
 - **Other exports:** PNG sequence (with an optional transparent background), animated GIF, a single PNG, or a sprite sheet.
 - **Publish HTML5 Canvas** (File › Publish), two ways:
   - **CelLoop player** (Shift+F12): one self-contained `.html` file. It uses the same renderer as the editor, so every frame matches it pixel for pixel.
@@ -115,7 +116,7 @@ The acceptance run drives the real UI from start to finish:
 6. Plays the published HTML5 page.
 7. Publishes with CreateJS and compares the same middle frame.
 8. Publishes a document that uses nearly every feature with CreateJS, compares all of its frames during playback, and clicks its button.
-9. Adds a filter and blend mode in the Effects panel, punches a hole with Combine Objects, exports SVG and checks that it renders like the stage, and switches to the light theme.
+9. Adds a filter and blend mode in the Effects panel, punches a hole with Combine Objects, exports SVG and checks that it renders like the stage, imports a hand-written SVG through File › Import and checks it draws like the browser's rendering, and switches to the light theme.
 10. Exports an MP4 with a soundtrack and reads it back, checking frame count, length and audio.
 11. Exports a MOV at 30 fps (PCM sound) and a transparent WebM, and reads them back.
 12. Opens Test Movie.
@@ -152,6 +153,7 @@ Pushing a tag such as `v0.4.0` also publishes a GitHub Release with the installe
 | `src/effects.ts`, `src/effectsPanel.ts` | Instance filters and blend modes, and the Effects panel. |
 | `src/boolean.ts` | Combine Objects (Union, Intersect, Punch, Crop, Exclude) with Paper.js. |
 | `src/svg.ts` | SVG export, walking the timeline like the renderer. |
+| `src/svgImport.ts` | SVG import: parses the file with Paper.js and turns it into editable shapes. |
 | `src/theme.ts` | Dark and light themes, including colours for the canvas-drawn UI. |
 | `src/storage.ts`, `src/zip.ts` | Project packages, folders and crash recovery. |
 | `electron/` | Desktop shell: window, native dialogs, recovery file, file associations, safe preload bridge. |
@@ -160,5 +162,5 @@ Pushing a tag such as `v0.4.0` also publishes a GitHub Release with the installe
 ## Roadmap
 
 - [ ] Code-signed installers and auto-update
-- [ ] SVG import
+- [x] SVG import
 - [ ] Multiple document windows

@@ -8,7 +8,7 @@ import { cubicBezierEase } from './geometry';
 import { icon } from './icons';
 import { computePeaks, getSound, loadImageSize, readFileAsDataUrl } from './media';
 import { showContextMenu } from './menubar';
-import { clone, findSymbol, insertKeyframe, keyframeAt, uid, uniqueName, walkElements, type Doc, type InstanceEl, type Layer, type LibraryItem, type SymbolItem, type Timeline } from './model';
+import { clone, createTimeline, defaultFx, etf, findSymbol, insertKeyframe, keyframeAt, uid, uniqueName, walkElements, type Doc, type InstanceEl, type Layer, type LibraryItem, type SymbolItem, type Timeline } from './model';
 import { findItem } from './model';
 import { renderTimeline, timelineBounds } from './render';
 import { panel, type Services } from './panels';
@@ -45,7 +45,9 @@ export async function importFiles(app: App, files: File[], toStage: boolean): Pr
     try {
       const src = await readFileAsDataUrl(file);
       const base = file.name.replace(/\.[^.]+$/, '');
-      if (file.type.startsWith('image/')) {
+      if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
+        await importSvgFile(app, file, base, toStage);
+      } else if (file.type.startsWith('image/')) {
         const { width, height } = await loadImageSize(src);
         const item: LibraryItem = { id: uid('bmp'), kind: 'bitmap', name: uniqueName(app.doc, base), folder: '', src, width, height };
         app.edit(`Import ${file.name}`, () => app.doc.library.push(item));
@@ -78,6 +80,37 @@ export async function importFiles(app: App, files: File[], toStage: boolean): Pr
       app.notify(`Could not import ${file.name}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
+}
+
+/** SVG files come in as editable shapes inside a new graphic symbol. */
+async function importSvgFile(app: App, file: File, base: string, toStage: boolean): Promise<void> {
+  const { importSVGText } = await import('./svgImport');
+  const res = importSVGText(await file.text());
+  if (!res.elements.length) return app.notify(`${file.name}: nothing to import`);
+  const tl = createTimeline(1, 'Artwork');
+  tl.layers[0].keyframes[0].elements = res.elements;
+  const sym: SymbolItem = { id: uid('sym'), kind: 'symbol', name: uniqueName(app.doc, base), type: 'graphic', folder: '', timeline: tl };
+  app.edit(`Import ${file.name}`, () => app.doc.library.push(...res.bitmaps, sym));
+  if (toStage) {
+    const layer = app.layer;
+    const id = uid('i');
+    app.edit(`Place ${sym.name}`, () => {
+      const kf = app.editTarget(layer);
+      if (!kf) return;
+      // At the SVG's own coordinates, pivot in the middle of the artwork.
+      const b = timelineBounds(app.doc, sym.timeline, 0);
+      const tf = etf();
+      if (b) {
+        tf.px = b.x + b.w / 2;
+        tf.py = b.y + b.h / 2;
+      }
+      const el: InstanceEl = { id, kind: 'instance', symbolId: sym.id, loop: 'loop', firstFrame: 0, fx: defaultFx(), tf };
+      kf.elements.push(el);
+    });
+    app.selection = [{ layerId: layer.id, id }];
+  }
+  const shapes = res.elements.filter((e) => e.kind === 'bezier').length;
+  app.notify(`Imported ${file.name}: ${shapes} shape${shapes === 1 ? '' : 's'}${res.bitmaps.length ? `, ${res.bitmaps.length} image(s)` : ''} as symbol “${sym.name}”${res.notes.length ? `. Not imported: ${res.notes.join(', ')}` : ''}`);
 }
 
 export function pickFiles(accept: string, multiple = true): Promise<File[]> {
