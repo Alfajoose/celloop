@@ -17,4 +17,11 @@ contextBridge.exposeInMainWorld('celloop', {
   quit: () => ipcRenderer.send('quit'),
   onCloseRequest: (fn) => ipcRenderer.on('close-request', () => fn()),
   onOpenFile: (fn) => ipcRenderer.on('open-file', (_e, file) => fn(file)),
+  newWindow: (doc) => ipcRenderer.invoke('new-window', doc || null),
+  quitAll: () => ipcRenderer.send('quit-all'),
+  checkUpdates: () => ipcRenderer.invoke('update-check'),
+  updateStatus: () => ipcRenderer.invoke('update-status'),
+  installUpdate: () => ipcRenderer.send('update-install'),
+  openReleases: () => ipcRenderer.send('open-releases'),
+  onUpdate: (fn) => ipcRenderer.on('update-status', (_e, s) => fn(s)),
 });

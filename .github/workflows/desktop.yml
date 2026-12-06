@@ -20,6 +20,8 @@ jobs:
             script: dist:win
             files: |
               release/*.exe
+              release/*.exe.blockmap
+              release/latest.yml
           - os: macos-latest
             script: dist:mac
             files: |
@@ -28,6 +30,7 @@ jobs:
             script: dist:linux
             files: |
               release/*.AppImage
+              release/latest-linux.yml
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +43,11 @@ jobs:
       - run: npm run ${{ matrix.script }} -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
+          # Code signing (optional): add a .pfx certificate as the repository
+          # secrets WIN_CSC_LINK (base64 or URL) and WIN_CSC_KEY_PASSWORD.
+          # Without them the build is unsigned.
+          WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: CelLoop-${{ runner.os }}

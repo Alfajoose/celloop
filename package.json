@@ -1,7 +1,7 @@
 {
   "name": "celloop",
   "version": "0.6.0",
-  "description": "CelLoop — a free 2D animation studio for the desktop",
+  "description": "CelLoop \u2014 a free 2D animation studio for the desktop",
   "scripts": {
     "build:player": "vite build --config vite.player.config.ts",
     "predev": "npm run build:player",
@@ -34,7 +34,11 @@
     "createjs": "1.0.1",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
+    "mediabunny": "^1.66.5",
     "paper": "^0.17.0",
+    "pixi.js": "^8.23.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
@@ -96,12 +100,16 @@
     "linux": {
       "target": "AppImage",
       "category": "Graphics"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Alfajoose",
+        "repo": "celloop"
+      }
+    ]
   },
   "dependencies": {
-    "mediabunny": "^1.66.5",
-    "pixi.js": "^8.23.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "electron-updater": "^6.8.11"
   }
 }

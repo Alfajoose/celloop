@@ -23,13 +23,29 @@ export interface DesktopBridge {
   writeFiles(dir: string, files: { path: string; data: Uint8Array }[]): Promise<void>;
   readRecovery(): Promise<string | null>;
   writeRecovery(json: string): Promise<void>;
-  launchFile(): Promise<{ path: string; data: Uint8Array } | null>;
+  launchFile(): Promise<{ path: string | null; data: Uint8Array; dirty?: boolean } | null>;
   setTitle(title: string): void;
   quit(): void;
   /** The window wants to close: the editor decides (unsaved changes). */
   onCloseRequest(fn: () => void): void;
   /** A project was opened from the OS while the app is running. */
   onOpenFile(fn: (file: { path: string; data: Uint8Array }) => void): void;
+  /** Open another editor window, empty or with a document moved into it. */
+  newWindow?(doc?: { path: string | null; data: Uint8Array; dirty: boolean }): Promise<void>;
+  /** Exit: every window is asked to close. */
+  quitAll?(): void;
+  checkUpdates?(): Promise<UpdateStatus>;
+  updateStatus?(): Promise<UpdateStatus>;
+  installUpdate?(): void;
+  openReleases?(): void;
+  onUpdate?(fn: (s: UpdateStatus) => void): void;
+}
+
+export interface UpdateStatus {
+  state: 'idle' | 'checking' | 'current' | 'downloading' | 'ready' | 'error' | 'unsupported';
+  version: string | null;
+  percent: number;
+  error: string | null;
 }
 
 export const desktop: DesktopBridge | undefined = (globalThis as unknown as { celloop?: DesktopBridge }).celloop;

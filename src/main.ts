@@ -27,7 +27,7 @@ import { actionsPanel, assetsPanel, framePickerPanel, importFiles, libraryPanel,
 import { sampleDoc } from './sample';
 import { progressOverlay, shortcutEditor, testMovie, toast } from './shell';
 import { isTyping, Stage } from './stage';
-import { clearRecovery, desktop, download, safeName, saveBytes, writeRecovery, openProject, openProjectFolder, readRecovery, saveProject, saveUncompressed, unpackDoc } from './storage';
+import { clearRecovery, desktop, download, packDoc, safeName, saveBytes, type UpdateStatus, writeRecovery, openProject, openProjectFolder, readRecovery, saveProject, saveUncompressed, unpackDoc } from './storage';
 import { TimelinePanel } from './timeline';
 import { readZip, writeZip } from './zip';
 import { cameraLayer } from './tools';
@@ -496,7 +496,11 @@ commands.register([
   { id: 'file.publish', label: 'Publish HTML5 Canvas (CelLoop player)…', category: 'File', shortcut: 'Shift+F12', run: () => void guard('Publish', async () => (await publishHTML(app.doc)) && toast('Published HTML5 Canvas page')) },
   { id: 'file.publishCreateJS', label: 'Publish HTML5 Canvas (CreateJS)…', category: 'File', shortcut: 'Ctrl+Shift+F12', run: () => void guard('Publish', publishCreateJS) },
   { id: 'file.settings', label: 'Document Settings…', category: 'File', shortcut: 'Ctrl+J', run: () => void docSettings() },
-  { id: 'file.quit', label: 'Exit', category: 'File', shortcut: 'Ctrl+Q', run: () => void requestQuit(), enabled: () => !!desktop },
+  { id: 'file.quit', label: 'Exit', category: 'File', shortcut: 'Ctrl+Q', run: () => (desktop?.quitAll ? desktop.quitAll() : void requestQuit()), enabled: () => !!desktop },
+  { id: 'file.closeWindow', label: 'Close Window', category: 'File', shortcut: 'Ctrl+Shift+W', run: () => void requestQuit(), enabled: () => !!desktop },
+  { id: 'window.new', label: 'New Window', category: 'Window', shortcut: 'Ctrl+Alt+N', run: () => void desktop?.newWindow?.(), enabled: () => !!desktop?.newWindow },
+  { id: 'window.moveDoc', label: 'Move Document to New Window', category: 'Window', run: () => void moveToNewWindow(), enabled: () => !!desktop?.newWindow },
+  { id: 'help.updates', label: 'Check for Updates…', category: 'Help', run: () => void checkForUpdates() },
 
   // Edit
   { id: 'edit.undo', label: 'Undo', category: 'Edit', shortcut: 'Ctrl+Z', run: () => app.undo(), enabled: () => app.history.done.length > 0 },
@@ -827,7 +831,7 @@ const menus: Menu[] = [
       { label: 'Publish', submenu: [mi('file.publish'), mi('file.publishCreateJS')] },
       S,
       mi('file.settings'),
-      ...(desktop ? [S, mi('file.quit')] : []),
+      ...(desktop ? [S, mi('file.closeWindow'), mi('file.quit')] : []),
     ],
   },
   {
@@ -962,6 +966,9 @@ const menus: Menu[] = [
   {
     label: 'Window',
     items: () => [
+      mi('window.new'),
+      mi('window.moveDoc'),
+      S,
       mi('window.timeline'),
       mi('window.tools'),
       S,
@@ -972,7 +979,7 @@ const menus: Menu[] = [
       ...app.sessions.map((s, i) => ({ label: `${s.doc.name}${s.dirty ? ' *' : ''}`, checked: () => i === app.active, action: () => app.switchTo(i) })),
     ],
   },
-  { label: 'Help', items: () => [mi('help.guide'), mi('help.shortcuts'), S, mi('help.about')] },
+  { label: 'Help', items: () => [mi('help.guide'), mi('help.shortcuts'), S, mi('help.updates'), mi('help.about')] },
 ];
 new MenuBar($('menubar'), menus);
 
@@ -1270,23 +1277,60 @@ dock.onLayout = () => stage.resize();
 // ---------------------------------------------------------------------------
 // Desktop integration, recovery and start-up
 
+/** Close this window (the desktop app asks every window in turn on Exit). */
 async function requestQuit(): Promise<void> {
   const dirty = app.sessions.filter((s) => s.dirty);
-  if (dirty.length && !(await confirmDialog('Quit CelLoop', `${dirty.length} document(s) have unsaved changes. Quit anyway? (They stay in the recovery file.)`, 'Quit'))) return;
+  if (dirty.length && !(await confirmDialog('Close Window', `${dirty.length} document(s) in this window have unsaved changes. Close anyway? (They stay in the recovery file.)`, 'Close'))) return;
   if (!dirty.length) clearRecovery();
   desktop?.quit();
+}
+
+/** Move the current document into a window of its own. */
+async function moveToNewWindow(): Promise<void> {
+  const open = desktop?.newWindow;
+  if (!open) return;
+  const s = app.s;
+  await guard('Move to New Window', async () => {
+    const data = await packDoc(s.doc);
+    await open({ path: s.path, data, dirty: s.dirty });
+    app.closeDocument(app.sessions.indexOf(s));
+  });
+}
+
+// --- Updates ---------------------------------------------------------------
+let offeredUpdate = '';
+function onUpdate(u: UpdateStatus): void {
+  if (u.state === 'ready' && u.version && offeredUpdate !== u.version) {
+    offeredUpdate = u.version;
+    void confirmDialog('Update Ready', `CelLoop ${u.version} has been downloaded. Restart now to install it? Otherwise it installs the next time you quit.`, 'Restart and Install').then((ok) => {
+      if (!ok) return;
+      if (app.sessions.some((x) => x.dirty)) toast('Save your work first: unsaved documents are kept in the recovery file');
+      desktop?.installUpdate?.();
+    });
+  }
+}
+async function checkForUpdates(): Promise<void> {
+  if (!desktop?.checkUpdates) return void toast('Updates come with the desktop app. Download it from GitHub Releases.');
+  toast('Checking for updates…');
+  const u = await desktop.checkUpdates();
+  if (u.state === 'unsupported') {
+    if (await confirmDialog('Check for Updates', `This copy of CelLoop (${__APP_VERSION__}) can't update itself (the portable version). Open the download page?`, 'Open Releases')) desktop.openReleases?.();
+  } else if (u.state === 'current') toast(`CelLoop ${__APP_VERSION__} is the latest version`);
+  else if (u.state === 'downloading') toast(`Downloading CelLoop ${u.version ?? ''}…`);
+  else if (u.state === 'error') toast(`Couldn't check for updates: ${u.error ?? 'no connection'}`);
+  else onUpdate(u);
 }
 
 window.addEventListener('beforeunload', (e) => {
   if (!desktop && app.sessions.some((s) => s.dirty)) e.preventDefault();
 });
 
-async function openBytes(path: string, data: Uint8Array): Promise<void> {
+async function openBytes(path: string | null, data: Uint8Array): Promise<void> {
   await guard('Open', async () => {
     const doc = await unpackDoc(data);
     app.openDocument(doc, path);
     app.markSaved(path);
-    rememberRecent(path);
+    if (path) rememberRecent(path);
     stage.fit();
   });
 }
@@ -1316,6 +1360,8 @@ async function startup(): Promise<void> {
   if (desktop) {
     desktop.onCloseRequest(() => void requestQuit());
     desktop.onOpenFile((f) => void openBytes(f.path, f.data));
+    desktop.onUpdate?.(onUpdate);
+    void desktop.updateStatus?.().then(onUpdate);
   }
   const rec = await readRecovery();
   if (rec.length && (await confirmDialog('Recover Documents', `CelLoop closed with ${rec.length} unsaved document(s). Recover ${rec.length === 1 ? 'it' : 'them'}?`, 'Recover'))) {
@@ -1327,7 +1373,17 @@ async function startup(): Promise<void> {
     toast('Recovered unsaved work');
   } else if (rec.length) clearRecovery();
   const launch = await desktop?.launchFile();
-  if (launch) await openBytes(launch.path, launch.data);
+  if (launch) {
+    const sample = app.sessions[0];
+    await openBytes(launch.path, launch.data);
+    // A window opened for a document doesn't keep the untouched sample beside it.
+    const i = app.sessions.indexOf(sample);
+    if (app.sessions.length > 1 && i >= 0 && !sample.dirty && !sample.path && !sample.history.canUndo) app.closeDocument(i);
+    if (launch.dirty) {
+      app.s.dirty = true;
+      app.emit('ui');
+    }
+  }
 }
 void startup();
 
