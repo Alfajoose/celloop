@@ -566,6 +566,49 @@ async function main() {
     await page.screenshot({ path: path.join(OUT, 'test-movie.png') });
     await page.keyboard.press('Escape');
 
+    console.log('18. Shapes, SVG effects, languages and panels');
+    const wasm = fs.readFileSync(path.join(__dirname, '..', 'vendor', 'ffmpeg-core', 'ffmpeg-core.wasm')).toString('latin1');
+    check(wasm.includes('Lesser General Public License') && wasm.includes('configuration: --target-os=none') && !wasm.includes('--enable-gpl'), `bundled FFmpeg core is LGPL (${(wasm.length / 1048576).toFixed(1)} MB, no --enable-gpl)`);
+    const opt = await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      const layer = app.addLayer('normal', 'Optimize');
+      app.layerId = layer.id;
+      const pts = [];
+      for (let i = 0; i <= 300; i++) pts.push(300 + i, 300 + Math.sin(i / 20) * 30);
+      app.edit('Wobble', () => layer.keyframes[0].elements.push({ id: 'wob', kind: 'path', pts, closed: false, style: { stroke: '#000000', strokeWidth: 3, fill: null } }));
+      app.selection = [{ layerId: layer.id, id: 'wob' }];
+      return pts.length / 2;
+    });
+    await ed(() => globalThis.celloop_editor.commands.run('modify.shape.optimize'));
+    await page.waitForSelector('dialog.form-dialog');
+    await page.locator('dialog.form-dialog button', { hasText: 'OK' }).click();
+    await page.waitForTimeout(300);
+    const optEl = await ed(() => globalThis.celloop_editor.app.layer.keyframes[0].elements.map((e) => ({ kind: e.kind, nodes: e.nodes?.length ?? 0 })));
+    check(optEl.length === 1 && optEl[0].kind === 'bezier' && optEl[0].nodes < opt / 5, `Modify › Shape › Optimize Curves: ${opt} points became ${optEl[0].nodes} Bézier anchors`);
+    await ed(() => globalThis.celloop_editor.commands.run('edit.undo'));
+    const fxSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><defs><filter id="b"><feGaussianBlur stdDeviation="4"/></filter></defs><rect x="20" y="20" width="80" height="80" fill="#f00" filter="url(#b)"/><circle cx="140" cy="140" r="40" fill="#00f" style="mix-blend-mode:multiply" opacity="0.5"/></svg>';
+    const svgFx = await ed(async (t) => {
+      const r = await globalThis.celloop_editor.importSVG(t);
+      const insts = r.elements.filter((e) => e.kind === 'instance');
+      return { symbols: r.symbols.length, filters: insts.flatMap((i) => (i.filters ?? []).map((f) => f.kind)), blends: insts.map((i) => i.blend).filter(Boolean), alpha: insts.map((i) => i.fx?.alpha) };
+    }, fxSvg);
+    check(svgFx.symbols >= 2 && svgFx.filters.includes('blur') && svgFx.blends.includes('multiply'), `SVG import keeps effects: ${svgFx.symbols} effect symbols, filters [${svgFx.filters}], blend [${svgFx.blends}]`);
+    await ed(async () => (await globalThis.celloop_editor.i18n()).setLanguage('de'));
+    await page.waitForTimeout(300);
+    const deMenu = await page.locator('.menubar-item').allTextContents();
+    check(deMenu.some((m) => /Datei/.test(m)) && deMenu.some((m) => /Bearbeiten/.test(m)), `Window › Language › Deutsch relabels the menus (${deMenu.slice(0, 4).join(', ')})`);
+    await page.screenshot({ path: path.join(OUT, 'german.png') });
+    await ed(async () => (await globalThis.celloop_editor.i18n()).setLanguage('en'));
+    await page.waitForTimeout(300);
+    check((await page.locator('.menubar-item').allTextContents()).some((m) => /File/.test(m)), 'switching back to English restores the menus');
+    await ed(() => globalThis.celloop_editor.dock.show('library'));
+    await page.waitForTimeout(300);
+    const panels = await ed(() => ({ lib: document.querySelectorAll('.lib-item').length, n: globalThis.celloop_editor.app.doc.library.length }));
+    check(panels.lib >= panels.n && panels.n > 0, `React Library panel lists all ${panels.n} items`);
+    await ed(() => globalThis.celloop_editor.dock.show('properties'));
+    await page.waitForTimeout(200);
+    check(await page.locator('.dock-body:visible').filter({ hasText: /Document|Frame rate|Object|Tool/ }).count() > 0, 'React Properties panel renders');
+
     check(errors.length === 0, `no console errors${errors.length ? `: ${errors.join(' | ')}` : ''}`);
     console.log(`\nAll ${step} checks passed. Output in ${OUT}`);
   } finally {
