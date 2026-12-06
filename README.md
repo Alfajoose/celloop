@@ -51,7 +51,13 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
   - Formats: MP4 (H.264) or WebM (VP9). Sound is AAC where the system has an encoder, otherwise Opus.
   - Settings: resolution (stage size, 720p, 1080p, 1440p or 4K), quality level or an exact bitrate, frame range, and sound on or off.
 - **Other exports:** PNG sequence (with an optional transparent background), animated GIF, a single PNG, or a sprite sheet.
-- **Publish HTML5 Canvas:** writes one self-contained `.html` file that includes the CelLoop player.
+- **Publish HTML5 Canvas** (File › Publish), two ways:
+  - **CelLoop player** (Shift+F12): one self-contained `.html` file. It uses the same renderer as the editor, so every frame matches it pixel for pixel.
+  - **CreateJS** (Ctrl+Shift+F12): a folder that web developers can edit. It contains `index.html`, a readable `project.js` with one `lib.*` MovieClip class per symbol, CreateJS 1.0 bundled in `libs/` (EaselJS, TweenJS, SoundJS and PreloadJS, so it works offline), and `images/` and `sounds/`.
+    - Classic tweens become real `Tween.to()` calls with matching eases. Graphic symbols play synched, and buttons use `ButtonHelper` with their Hit frame.
+    - Frame scripts and button actions keep the CelLoop script API, with frame numbers starting at 1.
+    - Anything CreateJS can't express exactly (shape tweens, motion paths, camera moves, parented layers) is baked frame by frame. Tint, the eraser and Merge Drawing cut-outs are drawn through cached bitmaps.
+    - The output is close but not pixel-identical: in testing, 99.5% or more of pixels match the editor on every frame. Every approximation is listed in `compatibility-report.txt` and shown when you publish.
 
 **Files**
 - A `.celloop` file is a zip package. You can also **Save as Uncompressed Folder** (`DOMDocument.json`, `LIBRARY/`, `media/`), which works well with version control.
@@ -75,6 +81,7 @@ Every frame comes from the same renderer, so the stage, the exports and the publ
 | M / W | Bone / Asset Warp | Ctrl+B | Break apart |
 | H / Z / C | Hand / Zoom / Camera | Ctrl+Shift+V | Paste in place |
 | Space | Temporary hand | Ctrl+L / Ctrl+F3 | Library / Properties |
+| | | Shift+F12 / Ctrl+Shift+F12 | Publish (CelLoop player / CreateJS) |
 | [ / ] | Brush size | Ctrl+S / Ctrl+Z | Save / undo |
 
 ## Getting started
@@ -94,8 +101,10 @@ The acceptance run drives the real UI from start to finish:
 4. Undoes and redoes, then saves and reopens.
 5. Jumps to a middle frame and checks that the exported PNG matches the editor render pixel for pixel.
 6. Plays the published HTML5 page.
-7. Exports an MP4 with a soundtrack and reads it back, checking frame count, length and audio.
-8. Opens Test Movie.
+7. Publishes with CreateJS and compares the same middle frame.
+8. Publishes a document that uses nearly every feature with CreateJS, compares all of its frames during playback, and clicks its button.
+9. Exports an MP4 with a soundtrack and reads it back, checking frame count, length and audio.
+10. Opens Test Movie.
 
 ## Building installers
 
@@ -125,9 +134,10 @@ Pushing a tag such as `v0.3.0` also publishes a GitHub Release with the installe
 | `src/runtime.ts`, `src/player/` | Movie runtime (scripts, buttons, clips, sound) and the standalone HTML5 player. |
 | `src/audio.ts`, `src/lipsync.ts`, `src/assets.ts` | Editor sound, Auto Lip-Sync, built-in assets. |
 | `src/export.ts`, `src/encode.ts`, `src/gif.ts` | Export and publish; frame-exact video encoder (WebCodecs + Mediabunny); GIF encoder. |
+| `src/createjs.ts` | HTML5 Canvas publish through CreateJS: translates the document into `lib.*` MovieClip classes and TweenJS timelines. |
 | `src/storage.ts`, `src/zip.ts` | Project packages, folders and crash recovery. |
 | `electron/` | Desktop shell: window, native dialogs, recovery file, file associations, safe preload bridge. |
-| `scripts/acceptance.cjs` | End-to-end acceptance shot. |
+| `scripts/acceptance.cjs`, `scripts/createjs-*.cjs` | End-to-end acceptance shot; CreateJS publish checks and their test document. |
 
 ## Roadmap
 

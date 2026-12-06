@@ -22,9 +22,9 @@ import { actionsPanel, assetsPanel, framePickerPanel, importFiles, libraryPanel,
 import { sampleDoc } from './sample';
 import { progressOverlay, shortcutEditor, testMovie, toast } from './shell';
 import { isTyping, Stage } from './stage';
-import { clearRecovery, desktop, safeName, saveBytes, writeRecovery, openProject, openProjectFolder, readRecovery, saveProject, saveUncompressed, unpackDoc } from './storage';
+import { clearRecovery, desktop, download, safeName, saveBytes, writeRecovery, openProject, openProjectFolder, readRecovery, saveProject, saveUncompressed, unpackDoc } from './storage';
 import { TimelinePanel } from './timeline';
-import { readZip } from './zip';
+import { readZip, writeZip } from './zip';
 import { cameraLayer } from './tools';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -74,6 +74,35 @@ async function guard(label: string, fn: () => Promise<unknown>): Promise<void> {
     app.log(`${label} failed: ${msg}`);
     toast(`${label} failed: ${msg}`);
   }
+}
+
+/** HTML5 Canvas through CreateJS: a folder with index.html, project.js, libs/ and media. */
+async function publishCreateJS(): Promise<void> {
+  const { createJSFiles } = await import('./createjs');
+  const { files, report } = createJSFiles(app.doc);
+  const folder = safeName(app.doc.name);
+  const entries = files.map((f) => ({ path: `${folder}/${f.path}`, data: f.data }));
+  let where: string;
+  if (desktop) {
+    const dir = await desktop.pickFolder('Publish HTML5 Canvas (CreateJS) into folder');
+    if (!dir) return;
+    await desktop.writeFiles(dir, entries);
+    where = `${dir}${dir.includes('\\') ? '\\' : '/'}${folder}`;
+  } else {
+    const zip = await writeZip(entries);
+    download(new Blob([zip as BlobPart], { type: 'application/zip' }), `${folder}-html5-createjs.zip`);
+    where = `${folder}-html5-createjs.zip`;
+  }
+  app.log(`Published HTML5 Canvas (CreateJS) to ${where}`);
+  const text = report.length
+    ? `Some features were reproduced differently:\n\n${report.map((l) => `• ${l}`).join('\n')}`
+    : 'Every feature in this document maps directly onto CreateJS.';
+  await showForm(
+    'Published with CreateJS',
+    [{ key: 'report', label: 'Compatibility report', type: 'textarea', value: text }],
+    'Close',
+    `Saved to ${where}. Open index.html to play it. The same report is in compatibility-report.txt.`,
+  );
 }
 
 async function newDocument(): Promise<void> {
@@ -405,7 +434,8 @@ commands.register([
   { id: 'file.exportGif', label: 'Export Animated GIF…', category: 'File', run: () => void exportAnimatedGif() },
   { id: 'file.exportVideo', label: 'Export Video (with sound)…', category: 'File', shortcut: 'Ctrl+Alt+Shift+S', run: () => void exportMovie() },
   { id: 'file.exportSheet', label: 'Export Sprite Sheet…', category: 'File', run: () => void exportSheet() },
-  { id: 'file.publish', label: 'Publish HTML5 Canvas…', category: 'File', shortcut: 'Shift+F12', run: () => void guard('Publish', async () => (await publishHTML(app.doc)) && toast('Published HTML5 Canvas page')) },
+  { id: 'file.publish', label: 'Publish HTML5 Canvas (CelLoop player)…', category: 'File', shortcut: 'Shift+F12', run: () => void guard('Publish', async () => (await publishHTML(app.doc)) && toast('Published HTML5 Canvas page')) },
+  { id: 'file.publishCreateJS', label: 'Publish HTML5 Canvas (CreateJS)…', category: 'File', shortcut: 'Ctrl+Shift+F12', run: () => void guard('Publish', publishCreateJS) },
   { id: 'file.settings', label: 'Document Settings…', category: 'File', shortcut: 'Ctrl+J', run: () => void docSettings() },
   { id: 'file.quit', label: 'Exit', category: 'File', shortcut: 'Ctrl+Q', run: () => void requestQuit(), enabled: () => !!desktop },
 
@@ -712,7 +742,7 @@ const menus: Menu[] = [
       S,
       { label: 'Import', submenu: [mi('file.importStage'), mi('file.importLibrary')] },
       { label: 'Export', submenu: [mi('file.exportImage'), mi('file.exportSequence'), mi('file.exportGif'), mi('file.exportVideo'), mi('file.exportSheet')] },
-      mi('file.publish'),
+      { label: 'Publish', submenu: [mi('file.publish'), mi('file.publishCreateJS')] },
       S,
       mi('file.settings'),
       ...(desktop ? [S, mi('file.quit')] : []),
@@ -1216,4 +1246,4 @@ async function startup(): Promise<void> {
 void startup();
 
 // Expose for scripting, automated checks and the Commands menu.
-(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc, inspectMedia: async (d: Uint8Array) => (await import('./encode')).inspectMedia(d) };
+(globalThis as unknown as { celloop_editor: unknown }).celloop_editor = { app, stage, commands, dock, findSymbol, openDoc: (d: Doc) => app.openDocument(d), framePixels, movieFrames, readZip, normalizeDoc, inspectMedia: async (d: Uint8Array) => (await import('./encode')).inspectMedia(d), createJS: async (d: Doc) => (await import('./createjs')).createJSFiles(d) };

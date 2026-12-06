@@ -1,12 +1,15 @@
 // End-to-end acceptance shot, driven through the real UI in Chromium:
 // draw with a (simulated) pen tablet, convert the head to a symbol, add mouth
 // poses and a blink, extend a pause, move the camera, undo, save and reopen,
-// jump to a middle frame and compare it with the exported frame.
+// jump to a middle frame and compare it with the exported frame, then check
+// both HTML5 publishes (CelLoop player and CreateJS).
 //
 //   npm run build && node scripts/acceptance.cjs [outDir]
 //
 // Starts `vite preview` itself. Exits non-zero on the first failed check.
 const { chromium } = require('playwright');
+const cjs = require('./createjs-check.cjs');
+const buildFixture = require('./createjs-fixture.cjs');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -24,7 +27,7 @@ function check(cond, msg) {
 
 async function main() {
   const server = spawn('npx', ['vite', 'preview', '--port', String(PORT), '--strictPort'], { cwd: path.join(__dirname, '..'), stdio: 'ignore' });
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 240; i++) {
     try {
       await fetch(`http://localhost:${PORT}/`);
       break;
@@ -251,7 +254,40 @@ async function main() {
     });
     check(pubErrors.length === 0 && painted > 500, 'published page plays without errors');
 
-    console.log('10. Export video with sound (frame-exact encoder)');
+    console.log('10. Publish HTML5 Canvas with CreateJS and compare the middle frame');
+    const [cjsZip] = await Promise.all([page.waitForEvent('download'), ed(() => globalThis.celloop_editor.commands.run('file.publishCreateJS'))]);
+    const cjsZipPath = path.join(OUT, cjsZip.suggestedFilename());
+    await cjsZip.saveAs(cjsZipPath);
+    await page.locator('dialog.form-dialog button', { hasText: 'Close' }).click();
+    const cjsDir = path.join(OUT, 'createjs');
+    const cjsFiles = await cjs.unzipTo(page, cjsZipPath, cjsDir);
+    check(['index.html', 'project.js', 'libs/createjs.min.js', 'compatibility-report.txt'].every((f) => cjsFiles.some((p) => p.endsWith(`/${f}`))), `CreateJS folder written (${cjsFiles.length} files)`);
+    const cjPage = await cjs.openPublished(ctx, cjsDir);
+    const [midRef] = await cjs.editorFrames(page, [mid]);
+    const [jump] = await cjs.compare(cjPage, [midRef], [mid], 'jump');
+    await cjs.snapshot(cjPage, path.join(OUT, 'createjs-middle-frame.png'));
+    check(jump.within >= 0.98, `CreateJS frame ${mid + 1} matches the editor (${(jump.within * 100).toFixed(2)}% of pixels within 8/255)`);
+    check(cjPage.errors.length === 0, 'CreateJS page runs without errors');
+    await cjPage.close();
+
+    console.log('11. CreateJS coverage: every frame of a feature-complete document, and a button');
+    const fixture = await page.evaluate(`(${buildFixture.toString()})()`);
+    const fxDir = path.join(OUT, 'createjs-fixture');
+    const fxReport = await cjs.publish(page, fxDir, fixture);
+    const fxFrames = [...Array(fixture.scenes.reduce((a, s) => a + s.timeline.frameCount, 0)).keys()];
+    const fxRefs = await cjs.editorFrames(page, fxFrames, fixture);
+    const fxPage = await cjs.openPublished(ctx, fxDir);
+    const played = await cjs.compare(fxPage, fxRefs, fxFrames, 'play');
+    const worst = played.reduce((a, b) => (b.within < a.within ? b : a));
+    check(worst.within >= 0.98, `all ${fxFrames.length} frames match while playing (worst: frame ${worst.frame + 1}, ${(worst.within * 100).toFixed(2)}%)`);
+    check(fxReport.length > 0 && fxReport.every((l) => /baked|cached|ColorFilter|triangles/.test(l)), `compatibility report lists ${fxReport.length} approximations`);
+    const btn = await cjs.clickButton(fxPage, 'goBtn');
+    check(btn.up === 0 && btn.over === 1 && btn.down === 2, 'published button shows Up, Over and Down');
+    check(btn.after === 23 && fxPage.traces.includes('clicked'), 'button click runs its script (root.gotoAndStop("end"))');
+    check(fxPage.errors.length === 0, 'no errors in the CreateJS page');
+    await fxPage.close();
+
+    console.log('12. Export video with sound (frame-exact encoder)');
     // A 1 s 440 Hz tone on its own audio layer, starting at frame 7.
     await ed(() => {
       const rate = 48000, n = rate;
@@ -283,7 +319,7 @@ async function main() {
     check(!!info.audioCodec && info.sampleRate === 48000, `soundtrack encoded (${info.audioCodec}, ${info.sampleRate} Hz)`);
     check(secs < total / 24, `encoded faster than real time (${secs.toFixed(1)} s for ${(total / 24).toFixed(1)} s of movie)`);
 
-    console.log('11. Test Movie');
+    console.log('13. Test Movie');
     await page.keyboard.press('Control+Enter');
     await page.waitForTimeout(500);
     check(await page.locator('.test-movie canvas').isVisible(), 'Test Movie window open');
