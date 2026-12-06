@@ -138,6 +138,7 @@ The acceptance run drives the real UI from start to finish:
 12. Exports ProRes 4444 with FFmpeg and decodes a frame back to check transparency, sound and pixels.
 13. Draws every frame of the feature document with the GPU renderer (PixiJS) and compares it with the normal renderer.
 14. Opens Test Movie and checks that it plays on the GPU.
+15. Checks that the bundled FFmpeg core is LGPL, runs Optimize Curves on a freehand line, imports an SVG with a blur and a blend mode, switches the interface to German and back, and opens the React Library and Properties panels.
 
 Step 9 also uses the React panels (Scene and History).
 
