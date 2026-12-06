@@ -4,6 +4,7 @@
 
 import { gpuFailed, gpuWanted, setGpuWanted } from './gpuPref';
 import './style.css';
+import { PropertiesPanel } from './react/PropertiesPanel';
 import { EffectsPanel } from './react/EffectsPanel';
 import { reactPanel } from './react/host';
 import { HistoryPanel, OutputPanel, ScenePanel } from './react/SmallPanels';
@@ -22,8 +23,9 @@ import { icon } from './icons';
 import { autoLipSync } from './lipsync';
 import { MenuBar, showContextMenu, type Menu, type MenuEntry, type MenuItem } from './menubar';
 import { createDoc, findSymbol, normalizeDoc, uid, type Doc, type ShapeEl, type SymbolType } from './model';
-import { alignPanel, colorPanel, infoPanel, propertiesPanel, swatchesPanel, TOOL_TITLES, transformPanel, type Services } from './panels';
-import { actionsPanel, assetsPanel, framePickerPanel, importFiles, libraryPanel, motionEditorPanel, pickFiles } from './panels2';
+import { alignPanel, colorPanel, infoPanel, swatchesPanel, TOOL_TITLES, transformPanel, type Services } from './panels';
+import { actionsPanel, assetsPanel, framePickerPanel, importFiles, motionEditorPanel, pickFiles } from './panels2';
+import { LibraryPanel } from './react/LibraryPanel';
 import { sampleDoc } from './sample';
 import { language, LANGUAGES, onLanguage, setLanguage, t } from './i18n';
 import { progressOverlay, shortcutEditor, testMovie, toast } from './shell';
@@ -52,8 +54,8 @@ const timeline = new TimelinePanel(app, $('timeline'), commands);
 void timeline;
 
 for (const p of [
-  propertiesPanel(app, stage, svc),
-  libraryPanel(app, svc),
+  reactPanel('properties', 'Properties', 'menu', PropertiesPanel, { app, stage, svc }),
+  reactPanel('library', 'Library', 'symbol', LibraryPanel, { app, svc }),
   assetsPanel(app),
   colorPanel(app),
   swatchesPanel(app),

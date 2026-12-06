@@ -9,13 +9,12 @@ import { cubicBezierEase } from './geometry';
 import { icon } from './icons';
 import { computePeaks, getSound, loadImageSize, readFileAsDataUrl } from './media';
 import { showContextMenu } from './menubar';
-import { clone, createTimeline, defaultFx, etf, findSymbol, insertKeyframe, keyframeAt, uid, uniqueName, walkElements, type Doc, type InstanceEl, type Layer, type LibraryItem, type SymbolItem, type Timeline } from './model';
+import { createTimeline, defaultFx, etf, findSymbol, insertKeyframe, keyframeAt, uid, uniqueName, walkElements, type Doc, type InstanceEl, type Layer, type LibraryItem, type SymbolItem, type Timeline } from './model';
 import { findItem } from './model';
 import { renderTimeline, timelineBounds } from './render';
 import { panel, type Services } from './panels';
 import { button, check, h, hint, row, section, select } from './ui';
 import type { PanelDef } from './dock';
-import { prompt } from './dialogs';
 
 // ---------------------------------------------------------------------------
 // Thumbnails
@@ -130,7 +129,7 @@ export function pickFiles(accept: string, multiple = true): Promise<File[]> {
 // ---------------------------------------------------------------------------
 // Library
 
-function usage(doc: Doc, id: string): number {
+export function usage(doc: Doc, id: string): number {
   let n = 0;
   const tls: Timeline[] = [...doc.scenes.map((s) => s.timeline), ...doc.library.filter((i): i is SymbolItem => i.kind === 'symbol').map((s) => s.timeline)];
   for (const tl of tls)
@@ -142,118 +141,7 @@ function usage(doc: Doc, id: string): number {
   return n;
 }
 
-export function libraryPanel(app: App, svc: Services & { playSound(id: string): void }): PanelDef {
-  let selected: string | null = null;
-  const collapsed = new Set<string>();
-  return panel('library', 'Library', 'symbol', (el) => {
-    const doc = app.doc;
-    const item = doc.library.find((i) => i.id === selected) ?? null;
-    // Preview
-    const preview = h('div', { class: 'lib-preview' });
-    if (item?.kind === 'symbol') preview.append(thumbnail(doc, item.timeline, 0, 260, 120));
-    else if (item?.kind === 'bitmap') preview.append(h('img', { src: item.src, alt: item.name }));
-    else if (item?.kind === 'sound') {
-      const c = document.createElement('canvas');
-      c.width = 520;
-      c.height = 120;
-      c.style.width = '260px';
-      c.style.height = '60px';
-      const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-      ctx.fillStyle = '#7fb2ff';
-      const n = item.peaks.length;
-      for (let x = 0; x < 520; x++) {
-        const v = item.peaks[Math.floor((x / 520) * n)] ?? 0;
-        ctx.fillRect(x, 60 - v * 55, 1, Math.max(1, v * 110));
-      }
-      preview.append(c, button('', () => svc.playSound(item.id), { cls: 'icon-btn lib-play', html: icon('play', 14), title: 'Play sound' }));
-    } else preview.append(hint(`${doc.library.length} items`));
-    el.append(preview);
-    el.append(
-      h(
-        'div',
-        { class: 'icon-row lib-tools' },
-        button('', () => svc.run('insert.newSymbol'), { cls: 'icon-btn', html: icon('symbol', 16), title: 'New Symbol (Ctrl+F8)' }),
-        button('', async () => {
-          const name = await prompt('New folder', 'Folder name', 'Folder');
-          if (name?.trim()) {
-            const target = item ?? null;
-            if (target) app.edit('Move to Folder', () => (target.folder = name.trim()));
-            else app.notify('Select an item to put in the new folder');
-          }
-        }, { cls: 'icon-btn', html: icon('folder-add', 16), title: 'Put the selected item in a new folder' }),
-        button('', async () => importFiles(app, await pickFiles('image/*,audio/*'), false), { cls: 'icon-btn', html: icon('plus', 16), title: 'Import to library' }),
-        button('', () => item && libProps(app, item), { cls: 'icon-btn', html: icon('menu', 16), title: 'Properties' }),
-        button('', () => item && deleteItem(app, item), { cls: 'icon-btn', html: icon('trash', 16), title: 'Delete' }),
-      ),
-    );
-    const list = h('div', { class: 'lib-list' });
-    const folders = [...new Set(doc.library.map((i) => i.folder).filter(Boolean))].sort();
-    const addItem = (it: LibraryItem, depth: number) => {
-      const r = h('div', { class: `lib-item${it.id === selected ? ' active' : ''}`, draggable: 'true' });
-      r.style.paddingLeft = `${6 + depth * 14}px`;
-      const ic = it.kind === 'symbol' ? it.type : it.kind;
-      r.append(h('span', { html: icon(ic, 14) }), h('span', { class: 'lib-name' }, it.name), h('span', { class: 'lib-count', title: 'Uses' }, String(usage(doc, it.id))));
-      r.addEventListener('click', () => {
-        selected = it.id;
-        app.emit('ui');
-      });
-      r.addEventListener('dblclick', () => {
-        if (it.kind === 'symbol') app.enterSymbol(it.id, null);
-        else if (it.kind === 'sound') svc.playSound(it.id);
-      });
-      r.addEventListener('dragstart', (e) => {
-        e.dataTransfer?.setData('application/x-celloop-item', it.id);
-        e.dataTransfer?.setData('text/plain', it.name);
-        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'copy';
-      });
-      r.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        selected = it.id;
-        showContextMenu(
-          [
-            { label: 'Edit', enabled: () => it.kind === 'symbol', action: () => app.enterSymbol(it.id, null) },
-            { label: 'Rename…', action: async () => {
-              const n = await prompt('Rename', 'Name', it.name);
-              if (n?.trim()) app.edit('Rename Item', () => (it.name = n.trim()));
-            } },
-            { label: 'Duplicate', enabled: () => it.kind === 'symbol', action: () => {
-              const copy = { ...clone(it), id: uid('sym'), name: uniqueName(doc, `${it.name} copy`) };
-              app.edit('Duplicate Symbol', () => doc.library.push(copy));
-            } },
-            { label: 'Place on stage', enabled: () => it.kind !== 'sound', action: () => app.placeItem(it.id, app.s.levels.length > 1 ? { x: 0, y: 0 } : { x: doc.width / 2, y: doc.height / 2 }) },
-            { label: 'Play', enabled: () => it.kind === 'sound', action: () => svc.playSound(it.id) },
-            { label: 'Move to folder…', action: async () => {
-              const n = await prompt('Move to folder', 'Folder (empty = root)', it.folder);
-              if (n !== null) app.edit('Move to Folder', () => (it.folder = n.trim()));
-            } },
-            'separator',
-            { label: 'Properties…', action: () => libProps(app, it) },
-            { label: 'Delete', action: () => deleteItem(app, it) },
-          ],
-          e.clientX,
-          e.clientY,
-        );
-        app.emit('ui');
-      });
-      list.append(r);
-    };
-    for (const f of folders) {
-      const fr = h('div', { class: 'lib-item folder' }, h('span', {}, collapsed.has(f) ? '▸' : '▾'), h('span', { html: icon(collapsed.has(f) ? 'folder' : 'folder-open', 14) }), h('span', { class: 'lib-name' }, f));
-      fr.addEventListener('click', () => {
-        if (collapsed.has(f)) collapsed.delete(f);
-        else collapsed.add(f);
-        app.emit('ui');
-      });
-      list.append(fr);
-      if (!collapsed.has(f)) for (const it of doc.library.filter((i) => i.folder === f)) addItem(it, 1);
-    }
-    for (const it of doc.library.filter((i) => !i.folder)) addItem(it, 0);
-    if (!doc.library.length) list.append(hint('Convert artwork with F8, import images and sounds, or add ready-made symbols from Assets. Drag items onto the stage.'));
-    el.append(list);
-  });
-}
-
-async function libProps(app: App, it: LibraryItem): Promise<void> {
+export async function libProps(app: App, it: LibraryItem): Promise<void> {
   const { showForm } = await import('./dialogs');
   const fields = [{ key: 'name', label: 'Name', type: 'text' as const, value: it.name }, { key: 'folder', label: 'Folder', type: 'text' as const, value: it.folder }];
   const r = await showForm(`${it.kind === 'symbol' ? 'Symbol' : it.kind === 'bitmap' ? 'Bitmap' : 'Sound'} Properties`, it.kind === 'symbol' ? [...fields, { key: 'type', label: 'Type', type: 'select', value: it.type, options: [['graphic', 'Graphic'], ['movieclip', 'Movie Clip'], ['button', 'Button']] }] : fields);
@@ -268,7 +156,7 @@ async function libProps(app: App, it: LibraryItem): Promise<void> {
   });
 }
 
-function deleteItem(app: App, it: LibraryItem): void {
+export function deleteItem(app: App, it: LibraryItem): void {
   const n = usage(app.doc, it.id);
   if (n > 0 && !confirm(`“${it.name}” is used ${n} time(s). Delete it and its instances?`)) return;
   if (app.level.kind === 'symbol' && app.s.levels.some((l) => l.id === it.id)) app.exitTo(0);

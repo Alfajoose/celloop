@@ -111,4 +111,4 @@ export function toHex6(c: string): string {
   return '#000000';
 }
 
-export const hint = (t: string): HTMLElement => h('p', { class: 'hint' }, t);
+export const hint = (s: string): HTMLElement => h('p', { class: 'hint' }, t(s));

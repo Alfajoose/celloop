@@ -1160,6 +1160,17 @@ body.desktop .titlebar {
   max-width: 100%;
 }
 
+.lib-mount {
+  display: grid;
+  place-items: center;
+  max-width: 100%;
+}
+
+.lib-search {
+  width: 100%;
+  margin: 4px 0;
+}
+
 .lib-tools {
   display: flex;
   gap: 2px;
