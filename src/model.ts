@@ -92,6 +92,14 @@ interface Base {
   object?: boolean;
   /** Regions cut out of this raw shape by shapes merged on top of it. */
   cuts?: Cut[];
+  /** Asset Warp pins (local space); frozen pins hold their part of the artwork still. */
+  pins?: WarpPin[];
+}
+
+export interface WarpPin {
+  x: number;
+  y: number;
+  frozen?: boolean;
 }
 
 export interface Cut {
@@ -293,6 +301,8 @@ export interface Keyframe {
   sound?: FrameSound;
   script?: string;
   bones?: Bone[];
+  /** Shape hints (layer space): hint i of a shape tween's start keyframe becomes hint i of its end keyframe. */
+  hints?: { x: number; y: number }[];
 }
 
 export type LayerType = 'normal' | 'folder' | 'mask' | 'guide' | 'audio' | 'camera';
@@ -763,6 +773,10 @@ function normTimeline(raw: unknown, fallbackLength: number): Timeline {
         if (isObj(k.sound) && typeof k.sound.assetId === 'string')
           kf.sound = { assetId: k.sound.assetId, sync: (['stream', 'start', 'stop'] as const).includes(k.sound.sync as 'stream') ? (k.sound.sync as FrameSound['sync']) : 'event', loops: num(k.sound.loops, 1, 1, 999) };
         if (Array.isArray(k.bones)) kf.bones = k.bones as Bone[];
+        if (Array.isArray(k.hints)) {
+          const h = (k.hints as unknown[]).filter((q): q is Raw => isObj(q) && typeof q.x === 'number' && typeof q.y === 'number').slice(0, 26).map((q) => ({ x: q.x as number, y: q.y as number }));
+          if (h.length) kf.hints = h;
+        }
         return kf;
       })
       .sort((a, b) => a.frame - b.frame)

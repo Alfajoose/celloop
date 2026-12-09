@@ -69,6 +69,7 @@ export class TimelinePanel {
         </div>
         <div class="tl-group">
           <button class="tl-btn" data-cmd="view.onion" data-toggle="onion" title="Onion skin">${icon('onion', 16)}</button>
+          <button class="tl-btn" data-cmd="view.editMultiple" data-toggle="editMultiple" title="Edit multiple frames">${icon('multi', 16)}</button>
           <button class="tl-btn" data-cmd="insert.keyframe" title="Insert Keyframe (F6)">${icon('key', 16)}</button>
           <button class="tl-btn" data-cmd="insert.blankKeyframe" title="Insert Blank Keyframe (F7)">${icon('key-blank', 16)}</button>
           <button class="tl-btn" data-cmd="insert.frame" title="Insert Frame (F5)">${icon('frame-add', 16)}</button>
@@ -215,7 +216,7 @@ export class TimelinePanel {
     this.counter.max = String(tl.frameCount);
     if (document.activeElement !== this.fpsInput) this.fpsInput.value = String(app.doc.fps);
     this.root.querySelectorAll<HTMLButtonElement>('[data-toggle]').forEach((b) => {
-      const key = b.dataset.toggle as 'loop' | 'onion';
+      const key = b.dataset.toggle as 'loop' | 'onion' | 'editMultiple';
       b.classList.toggle('on', !!app[key]);
     });
     const play = this.root.querySelector('.tl-btn.play') as HTMLElement;
@@ -763,7 +764,7 @@ export class TimelinePanel {
     }
     ctx.stroke();
     // Onion range
-    if (app.onion) {
+    if (app.onion || app.editMultiple) {
       const a = Math.max(0, app.frame - app.onionBefore);
       const b = Math.min(tl.frameCount - 1, app.frame + app.onionAfter);
       ctx.fillStyle = 'rgba(61,123,255,0.25)';

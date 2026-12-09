@@ -246,13 +246,57 @@ function outlineInParent(s: ShapeEl): { pts: Point[]; closed: boolean } {
 }
 
 /** Morph one shape into another (any kinds) by resampling both outlines. */
-export function morphShapes(a: ShapeEl, b: ShapeEl, t: number): PathEl {
+/** Nearest point index of a polyline to q. */
+function nearestIndex(pts: Point[], q: Point): number {
+  let best = 0;
+  let d = Infinity;
+  pts.forEach((p, i) => {
+    const e = (p.x - q.x) ** 2 + (p.y - q.y) ** 2;
+    if (e < d) {
+      d = e;
+      best = i;
+    }
+  });
+  return best;
+}
+
+/**
+ * Line up b's outline with a's through shape hints: the stretch of a between
+ * two hints becomes the stretch of b between the matching hints. Null when
+ * the hints cross over (Animate shows such hints red and ignores them).
+ */
+function hintedSamples(ra: Point[], ob: Point[], ha: Point[], hb: Point[]): Point[] | null {
+  const N = ra.length;
+  const M = N * 4;
+  const dense = resample(ob, M, true);
+  const pairs = ha.map((q, k) => ({ ia: nearestIndex(ra, q), ib: nearestIndex(dense, hb[k]) })).sort((x, y) => x.ia - y.ia);
+  // The b hints must go round in the same order.
+  let descents = 0;
+  for (let k = 0; k < pairs.length; k++) if (pairs[(k + 1) % pairs.length].ib < pairs[k].ib) descents++;
+  if (pairs.length > 1 && descents > 1) return null;
+  const out: Point[] = new Array(N);
+  for (let k = 0; k < pairs.length; k++) {
+    const p0 = pairs[k];
+    const p1 = pairs[(k + 1) % pairs.length];
+    const na = pairs.length === 1 ? N : (p1.ia - p0.ia + N) % N || N;
+    const nb = pairs.length === 1 ? M : (p1.ib - p0.ib + M) % M || M;
+    const arc: Point[] = [];
+    for (let j = 0; j <= nb; j++) arc.push(dense[(p0.ib + j) % M]);
+    const seg = resample(arc, na + 1, false);
+    for (let j = 0; j < na; j++) out[(p0.ia + j) % N] = seg[j];
+  }
+  return out.every(Boolean) ? out : null;
+}
+
+export function morphShapes(a: ShapeEl, b: ShapeEl, t: number, hints?: { a: Point[]; b: Point[] }): PathEl {
   const oa = outlineInParent(a);
   const ob = outlineInParent(b);
   const closed = oa.closed || ob.closed;
   const ra = resample(oa.pts, SHAPE_SAMPLES, closed);
   let rb = resample(ob.pts, SHAPE_SAMPLES, closed);
-  if (closed) {
+  const hinted = closed && hints && hints.a.length ? hintedSamples(ra, ob.pts, hints.a, hints.b) : null;
+  if (hinted) rb = hinted;
+  else if (closed) {
     // Rotate b so its points line up with a's, minimising travel.
     let best = 0;
     let bestD = Infinity;
@@ -316,11 +360,14 @@ export function resolveLayer(layer: Layer, frame: number): Resolved {
     const byId = new Map(b.elements.map((e) => [e.id, e]));
     elements = [];
     let si = 0;
+    // Shape hints guide a tween of one shape into one shape.
+    const n = Math.min(a.hints?.length ?? 0, b.hints?.length ?? 0);
+    const hints = n && shapesA.length === 1 && shapesB.length === 1 ? { a: (a.hints ?? []).slice(0, n), b: (b.hints ?? []).slice(0, n) } : undefined;
     for (const e of a.elements) {
       if (isShape(e)) {
         const other = shapesB[si] ?? shapesB[shapesB.length - 1];
         si++;
-        elements.push(other ? morphShapes(e, other, p) : e);
+        elements.push(other ? morphShapes(e, other, p, hints) : e);
       } else {
         const m = byId.get(e.id);
         elements.push(m ? lerpElement(e, m, p, tw.spins) : e);

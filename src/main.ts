@@ -465,7 +465,15 @@ const TOOL_KEYS: [ToolId, string | undefined][] = [
 ];
 
 const hasSel = () => app.selection.length > 0;
-const nudge = (dx: number, dy: number) => () => app.editSelection('Nudge', (el) => app.moveElement(el, dx, dy));
+const nudge = (dx: number, dy: number) => () =>
+  app.edit('Nudge', () => {
+    const extra = app.multiFrameTargets();
+    for (const item of app.selection) {
+      const el = app.editableElement(item);
+      if (el) app.moveElement(el, dx, dy);
+    }
+    for (const t of extra) app.moveElement(t.el, dx, dy);
+  });
 const zoomBy = (k: number) => () => stage.zoomAt({ x: stage.wrap.clientWidth / 2, y: stage.wrap.clientHeight / 2 }, k);
 const toggle = (key: 'showGrid' | 'showRulers' | 'snap' | 'snapToGuides' | 'snapToObjects' | 'snapPixels' | 'showGuides' | 'onion' | 'loop' | 'cameraView' | 'muted', label: string) => () => {
   app[key] = !app[key];
@@ -561,6 +569,7 @@ commands.register([
   { id: 'view.snapGuides', label: 'Snap to Guides', category: 'View', shortcut: 'Ctrl+Shift+;', run: toggle('snapToGuides', 'Snap to guides'), checked: () => app.snapToGuides },
   { id: 'view.snapObjects', label: 'Snap to Objects', category: 'View', shortcut: 'Ctrl+Shift+/', run: toggle('snapToObjects', 'Snap to objects'), checked: () => app.snapToObjects },
   { id: 'view.snapPixels', label: 'Snap to Pixels', category: 'View', run: toggle('snapPixels', 'Snap to pixels'), checked: () => app.snapPixels },
+  { id: 'view.editMultiple', label: 'Edit Multiple Frames', category: 'View', run: () => ((app.editMultiple = !app.editMultiple), app.emit('frame'), app.emit('ui')), checked: () => app.editMultiple },
   { id: 'view.onion', label: 'Onion Skin', category: 'View', shortcut: 'Alt+Shift+O', run: toggle('onion', 'Onion skin'), checked: () => app.onion },
   { id: 'view.onionSettings', label: 'Onion Skin Settings…', category: 'View', run: () => void onionSettings() },
   { id: 'view.camera', label: 'Camera View', category: 'View', run: toggle('cameraView', 'Camera view'), checked: () => app.cameraView },
@@ -597,6 +606,8 @@ commands.register([
 
   // Modify
   { id: 'modify.convert', label: 'Convert to Symbol…', category: 'Modify', shortcut: 'F8', run: () => void convertToSymbol(), enabled: hasSel },
+  { id: 'modify.shape.addHint', label: 'Add Shape Hint', category: 'Modify', shortcut: 'Ctrl+Shift+H', run: () => app.addShapeHint() },
+  { id: 'modify.shape.removeHints', label: 'Remove All Hints', category: 'Modify', run: () => app.removeShapeHints() },
   { id: 'modify.breakApart', label: 'Break Apart', category: 'Modify', shortcut: 'Ctrl+B', run: () => app.breakApart(), enabled: hasSel },
   { id: 'modify.group', label: 'Group', category: 'Modify', shortcut: 'Ctrl+G', run: () => app.group(), enabled: hasSel },
   ...(
@@ -894,6 +905,7 @@ const menus: Menu[] = [
       { label: 'Snapping', submenu: [mi('view.snapGrid'), mi('view.snapGuides'), mi('view.snapObjects'), mi('view.snapPixels')] },
       S,
       mi('view.onion'),
+      mi('view.editMultiple'),
       mi('view.onionSettings'),
       mi('view.camera'),
       S,
@@ -927,7 +939,7 @@ const menus: Menu[] = [
       { label: 'Timeline', submenu: [mi('timeline.distribute'), mi('timeline.convertToKeyframes'), mi('timeline.convertToBlank'), mi('timeline.label'), mi('timeline.reverseFrames')] },
       { label: 'Transform', submenu: [mi('tool.transform', 'Free Transform'), S, mi('modify.rotateCW'), mi('modify.rotateCCW'), mi('modify.flipH'), mi('modify.flipV'), S, mi('modify.removeTransform')] },
       { label: 'Arrange', submenu: [mi('modify.front'), mi('modify.forward'), mi('modify.backward'), mi('modify.back')] },
-      { label: 'Shape', submenu: [mi('modify.shape.smooth'), mi('modify.shape.straighten'), mi('modify.shape.optimize'), S, mi('modify.shape.linesToFills'), mi('modify.shape.expand')] },
+      { label: 'Shape', submenu: [mi('modify.shape.smooth'), mi('modify.shape.straighten'), mi('modify.shape.optimize'), S, mi('modify.shape.linesToFills'), mi('modify.shape.expand'), S, mi('modify.shape.addHint'), mi('modify.shape.removeHints')] },
       { label: 'Combine Objects', submenu: [mi('modify.combine.union'), mi('modify.combine.intersect'), mi('modify.combine.punch'), mi('modify.combine.crop'), S, mi('modify.combine.exclude')] },
       { label: 'Align', submenu: [{ label: 'Open Align Panel', shortcut: displayShortcut(commands.shortcut('window.align')), action: () => dock.show('align') }] },
       S,

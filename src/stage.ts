@@ -242,7 +242,8 @@ export class Stage implements StageApi {
     const tl = app.timeline;
     const lm = this.levelM();
     ctx.setTransform(...mul(base, lm));
-    if (app.onion && !app.playing) this.drawOnion(ctx, mul(base, lm));
+    if (app.editMultiple && !app.playing) this.drawMultiple(ctx, mul(base, lm));
+    else if (app.onion && !app.playing) this.drawOnion(ctx, mul(base, lm));
     // While playing, the GPU (PixiJS) draws the frame when View › GPU Rendering is on.
     const gpu = app.playing ? activeGpu() : null;
     if (gpu) gpu.drawTimeline(ctx, tl, app.frame, opts);
@@ -271,6 +272,23 @@ export class Stage implements StageApi {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.tool.overlay?.(ctx);
     if (app.showRulers) this.drawRulers(w, h);
+  }
+
+  /** Edit Multiple Frames: the other keyframes of the onion range, at full strength. */
+  private drawMultiple(ctx: CanvasRenderingContext2D, m: Mat): void {
+    const app = this.app;
+    const tl = app.timeline;
+    const lo = Math.max(0, app.frame - app.onionBefore);
+    const hi = Math.min(tl.frameCount - 1, app.frame + app.onionAfter);
+    const skip = new Set(tl.layers.filter((l) => layerLocked(tl, l)).map((l) => l.id));
+    const keys = new Set<number>();
+    for (const l of tl.layers) for (const k of l.keyframes) if (k.frame >= lo && k.frame <= hi && k.frame !== app.frame) keys.add(k.frame);
+    for (const f of keys) {
+      ctx.save();
+      ctx.setTransform(...m);
+      renderTimeline(ctx, tl, f, { opts: { doc: app.doc, editor: true, skipLayers: skip }, depth: 0, path: '' });
+      ctx.restore();
+    }
   }
 
   private drawOnion(ctx: CanvasRenderingContext2D, m: Mat): void {

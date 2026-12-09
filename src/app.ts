@@ -25,6 +25,7 @@ import {
   insertKeyframe,
   isShape,
   keyframeAt,
+  keyframeIndexAt,
   reId,
   symbolDependsOn,
   uid,
@@ -204,6 +205,8 @@ export class App {
   zoom: number | 'fit' = 'fit';
   viewRotation = 0;
   onion = false;
+  /** Edit Multiple Frames: keyframes inside the onion-skin range show at full strength and move with the selection. */
+  editMultiple = false;
   onionBefore = 2;
   onionAfter = 2;
   loop = true;
@@ -724,6 +727,36 @@ export class App {
     this.editSelection('Duplicate', (el) => this.moveElement(el, 10, 10));
   }
 
+  /**
+   * Edit Multiple Frames: the elements in the other keyframes of the onion
+   * range that follow the selection — the same element (same id), or every
+   * element of a layer whose current keyframe is wholly selected.
+   * Call inside an edit or gesture.
+   */
+  multiFrameTargets(): { layer: Layer; el: Element }[] {
+    if (!this.editMultiple) return [];
+    const out: { layer: Layer; el: Element }[] = [];
+    const lo = this.frame - this.onionBefore;
+    const hi = this.frame + this.onionAfter;
+    const byLayer = new Map<string, Set<string>>();
+    for (const s of this.selection) {
+      const set = byLayer.get(s.layerId) ?? new Set<string>();
+      set.add(s.id);
+      byLayer.set(s.layerId, set);
+    }
+    for (const [lid, ids] of byLayer) {
+      const layer = this.findLayer(lid);
+      if (!layer || layerLocked(this.timeline, layer)) continue;
+      const cur = layer.keyframes[keyframeIndexAt(layer, this.frame)];
+      const all = !!cur && cur.elements.length > 0 && cur.elements.every((e) => e.kind === 'erase' || ids.has(e.id));
+      for (const k of layer.keyframes) {
+        if (k === cur || k.frame < lo || k.frame > hi) continue;
+        for (const e of k.elements) if (e.kind !== 'erase' && (all || ids.has(e.id))) out.push({ layer, el: e });
+      }
+    }
+    return out;
+  }
+
   moveElement(el: Element, dx: number, dy: number): void {
     el.tf ??= etf();
     el.tf.x += dx;
@@ -862,6 +895,55 @@ export class App {
     this.selection = sel;
     this.emit('ui');
     return changed;
+  }
+
+  /** The shape tween the playhead is in on the active layer: its start and end keyframes. */
+  shapeTweenAt(): { a: Keyframe; b: Keyframe } | null {
+    const l = this.layer;
+    const i = keyframeIndexAt(l, this.frame);
+    const a = l.keyframes[i];
+    const b = l.keyframes[i + 1];
+    if (a?.tween?.type === 'shape' && b) return { a, b };
+    // On the end keyframe: the tween that ends here.
+    const p = l.keyframes[i - 1];
+    if (a?.frame === this.frame && p?.tween?.type === 'shape') return { a: p, b: a };
+    return null;
+  }
+
+  /** Modify › Shape › Add Shape Hint (Ctrl+Shift+H): a new hint in the middle of the start and end shapes. */
+  addShapeHint(): void {
+    const tw = this.shapeTweenAt();
+    if (!tw) {
+      this.notify('Shape hints need a shape tween: put the playhead on its first keyframe');
+      return;
+    }
+    if ((tw.a.hints?.length ?? 0) >= 26) return;
+    const centre = (k: Keyframe) => {
+      const b = unionRects(k.elements.filter(isShape).map((e) => elementBounds(e, this.doc)));
+      return b ? { x: b.x + b.w / 2, y: b.y + b.h / 2 } : { x: 0, y: 0 };
+    };
+    this.edit('Add Shape Hint', () => {
+      const n = Math.min(tw.a.hints?.length ?? 0, tw.b.hints?.length ?? 0);
+      for (const k of [tw.a, tw.b]) {
+        const c = centre(k);
+        k.hints = (k.hints ?? []).slice(0, n);
+        k.hints.push({ x: c.x + n * 4, y: c.y + n * 4 });
+      }
+    });
+    this.frame = tw.a.frame;
+    if (this.tool !== 'select') this.setTool('select');
+    this.emit('frame');
+    this.emit('ui');
+  }
+
+  /** Modify › Shape › Remove All Hints. */
+  removeShapeHints(): void {
+    const tw = this.shapeTweenAt();
+    if (!tw || (!tw.a.hints && !tw.b.hints)) return;
+    this.edit('Remove All Hints', () => {
+      delete tw.a.hints;
+      delete tw.b.hints;
+    });
   }
 
   /** Break apart instances/groups/text into their parts (Ctrl+B); groups only when `groupsOnly`. */

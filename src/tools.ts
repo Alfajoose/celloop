@@ -208,6 +208,7 @@ export function toBezier(el: ShapeEl): BezierEl | PathEl {
     for (let i = 0; i < flat.length; i += 2) nodes.push(node(flat[i], flat[i + 1]));
   }
   const b: BezierEl = { id: el.id, kind: 'bezier', nodes, closed, style: clone(el.style), tf: el.tf, object: el.object, cuts: el.cuts };
+  if (el.pins) b.pins = el.pins;
   return b;
 }
 
@@ -260,11 +261,25 @@ function translateSubtree(kf: Keyframe, bone: Bone, dx: number, dy: number): voi
 }
 
 /** Points of a path/bezier/mesh that can be displaced with a soft falloff. */
-function displace(el: Element, origin: Element, at: Point, dx: number, dy: number, radius: number): void {
-  const w = (x: number, y: number) => {
+function displace(el: Element, origin: Element, at: Point, dx: number, dy: number, radius: number, frozen: Point[] = []): void {
+  const fall = (x: number, y: number) => {
     const d = Math.hypot(x - at.x, y - at.y) / radius;
     return d >= 1 ? 0 : (1 - d * d) * (1 - d * d);
   };
+  // Frozen pins hold still: the pull fades towards them (Shepard weights of the dragged pin against the frozen ones).
+  const w = !frozen.length
+    ? fall
+    : (x: number, y: number) => {
+        const d0 = (x - at.x) ** 2 + (y - at.y) ** 2;
+        if (d0 < 1e-6) return 1;
+        let sum = 1 / d0;
+        for (const f of frozen) {
+          const df = (x - f.x) ** 2 + (y - f.y) ** 2;
+          if (df < 1e-6) return 0;
+          sum += 1 / df;
+        }
+        return 1 / d0 / sum;
+      };
   if (el.kind === 'path' && origin.kind === 'path') {
     for (let i = 0; i < el.pts.length; i += 2) {
       const k = w(origin.pts[i], origin.pts[i + 1]);
@@ -293,12 +308,26 @@ function selectTool(st: StageApi): Tool {
   type Mode =
     | { kind: 'none' }
     | { kind: 'press'; hit: Hit | null; start: Ptr }
-    | { kind: 'move'; start: Ptr; orig: Map<string, { x: number; y: number }>; bounds: Rect | null }
+    | { kind: 'move'; start: Ptr; orig: Map<string, { x: number; y: number }>; bounds: Rect | null; extra: { layer: Layer; el: Element; x: number; y: number }[] }
     | { kind: 'marquee'; start: Point; cur: Point; add: boolean }
     | { kind: 'reshape'; layer: Layer; id: string; origin: Element; local: Point; seg: { i: number; t: number } | null; node: number; radius: number }
     | { kind: 'pose'; layer: Layer; id: string; grab: Point }
-    | { kind: 'path'; layer: Layer; key: Keyframe };
+    | { kind: 'path'; layer: Layer; key: Keyframe }
+    | { kind: 'hint'; layer: Layer; i: number };
   let mode: Mode = { kind: 'none' };
+
+  /** Shape hints shown on the current keyframe (the start or end of a shape tween), in screen space. */
+  const hintHandles = (): { layer: Layer; start: boolean; pts: Point[] } | null => {
+    const layer = app.layer;
+    const i = layer.keyframes.findIndex((k) => k.frame === app.frame);
+    const key = layer.keyframes[i];
+    if (!key?.hints?.length) return null;
+    const start = key.tween?.type === 'shape' && !!layer.keyframes[i + 1];
+    const end = layer.keyframes[i - 1]?.tween?.type === 'shape';
+    if (!start && !end) return null;
+    const m = mul(st.view(), mul(st.levelM(), layerMatrix(app.timeline, layer, app.frame)));
+    return { layer, start, pts: key.hints.map((q) => apply(m, q.x, q.y)) };
+  };
 
   const motionPathHandle = (): { layer: Layer; key: Keyframe; c: Point; a: Point; b: Point } | null => {
     const layer = app.layer;
@@ -351,6 +380,14 @@ function selectTool(st: StageApi): Tool {
   return {
     cursor: 'default',
     down(p) {
+      // Shape hints.
+      const hh = hintHandles();
+      const hi = hh ? hh.pts.findIndex((q) => Math.hypot(q.x - p.screen.x, q.y - p.screen.y) < 9) : -1;
+      if (hh && hi >= 0) {
+        app.beginGesture('Move Shape Hint');
+        mode = { kind: 'hint', layer: hh.layer, i: hi };
+        return;
+      }
       // Motion path control point.
       const mp = motionPathHandle();
       if (mp) {
@@ -425,7 +462,8 @@ function selectTool(st: StageApi): Tool {
           const el = app.editableElement(item);
           if (el) orig.set(item.id, { x: el.tf?.x ?? 0, y: el.tf?.y ?? 0 });
         }
-        mode = { kind: 'move', start, orig, bounds: app.selectionBounds() };
+        const extra = app.multiFrameTargets().map((t) => ({ ...t, x: t.el.tf?.x ?? 0, y: t.el.tf?.y ?? 0 }));
+        mode = { kind: 'move', start, orig, bounds: app.selectionBounds(), extra };
       }
       if (mode.kind === 'move') {
         let dx = p.t.x - mode.start.t.x;
@@ -447,6 +485,13 @@ function selectTool(st: StageApi): Tool {
           el.tf ??= etf();
           el.tf.x = o.x + d.x;
           el.tf.y = o.y + d.y;
+        }
+        // Edit Multiple Frames: the same move in the other keyframes.
+        for (const t of mode.extra) {
+          const d = applyVec(invert(layerMatrix(app.timeline, t.layer, app.frame)), dx, dy);
+          t.el.tf ??= etf();
+          t.el.tf.x = t.x + d.x;
+          t.el.tf.y = t.y + d.y;
         }
         app.emit('frame');
       } else if (mode.kind === 'marquee') {
@@ -520,10 +565,15 @@ function selectTool(st: StageApi): Tool {
         const q = toLayer(app, mode.layer, p.t);
         if (mode.key.tween) mode.key.tween.path = { x: q.x, y: q.y };
         app.emit('frame');
+      } else if (mode.kind === 'hint') {
+        const q = toLayer(app, mode.layer, p.t);
+        const key = mode.layer.keyframes.find((k) => k.frame === app.frame);
+        if (key?.hints?.[mode.i]) key.hints[mode.i] = { x: Math.round(q.x * 100) / 100, y: Math.round(q.y * 100) / 100 };
+        app.emit('frame');
       }
     },
     up() {
-      if (mode.kind === 'move' || mode.kind === 'reshape' || mode.kind === 'pose' || mode.kind === 'path') app.endGesture();
+      if (mode.kind === 'move' || mode.kind === 'reshape' || mode.kind === 'pose' || mode.kind === 'path' || mode.kind === 'hint') app.endGesture();
       else if (mode.kind === 'marquee') {
         const r = normRect(mode.start.x, mode.start.y, mode.cur.x - mode.start.x, mode.cur.y - mode.start.y);
         if (r.w > 1 || r.h > 1) {
@@ -584,6 +634,26 @@ function selectTool(st: StageApi): Tool {
         ctx.strokeStyle = '#7d6ad6';
         circle(ctx, c, 5, '#fff');
         ctx.lineWidth = 1;
+      }
+      const hh = hintHandles();
+      if (hh) {
+        // Start hints yellow, end hints green, lettered a, b, c… like Animate.
+        ctx.save();
+        ctx.font = 'bold 10px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        hh.pts.forEach((q, i) => {
+          ctx.fillStyle = hh.start ? '#ffd84d' : '#5ad15a';
+          ctx.strokeStyle = '#333';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(q.x, q.y, 7, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#222';
+          ctx.fillText(String.fromCharCode(97 + i), q.x, q.y + 0.5);
+        });
+        ctx.restore();
       }
     },
     key(e) {
@@ -2065,11 +2135,32 @@ export function drawBones(st: StageApi, ctx: CanvasRenderingContext2D): void {
 
 function warpTool(st: StageApi): Tool {
   const app = st.app;
-  let drag: { layer: Layer; id: string; origin: Element; local: Point; radius: number } | null = null;
+  let drag: { layer: Layer; id: string; origin: Element; local: Point; radius: number; pin: number; frozen: Point[] } | null = null;
+  /** The pins of an element on screen. */
+  const pinsOnScreen = (layer: Layer, el: Element) => {
+    const m = mul(layerToScreen(st, layer), elementMatrix(el.tf));
+    return (el.pins ?? []).map((q) => apply(m, q.x, q.y));
+  };
+  const pinAt = (screen: Point): { layer: Layer; el: Element; i: number } | null => {
+    for (const { layer, el } of app.selectedElements()) {
+      const i = pinsOnScreen(layer, el).findIndex((q) => Math.hypot(q.x - screen.x, q.y - screen.y) < 8);
+      if (i >= 0) return { layer, el, i };
+    }
+    return null;
+  };
   return {
     cursor: 'crosshair',
     down(p) {
-      const hit = st.hitTest(p.t, [app.layer]) ?? st.hitTest(p.t);
+      const onPin = pinAt(p.screen);
+      if (onPin && p.alt) {
+        // Alt+click a pin: freeze or unfreeze it.
+        app.editSelection(onPin.el.pins?.[onPin.i]?.frozen ? 'Unfreeze Pin' : 'Freeze Pin', (e) => {
+          const q = e.id === onPin.el.id ? e.pins?.[onPin.i] : undefined;
+          if (q) q.frozen = !q.frozen;
+        });
+        return;
+      }
+      const hit = onPin ? { layer: onPin.layer, el: onPin.el } : (st.hitTest(p.t, [app.layer]) ?? st.hitTest(p.t));
       if (!hit) return;
       if (hit.el.kind !== 'bitmap' && !isShape(hit.el)) return app.notify('Asset Warp works on bitmaps and shapes (break instances apart first)');
       app.beginGesture('Asset Warp');
@@ -2082,15 +2173,23 @@ function warpTool(st: StageApi): Tool {
         if (ed.kind === 'bezier' && ed.nodes.length < 12) {
           // Densify so the warp bends smoothly.
           const flat = shapeOutline(ed).pts.flatMap((q) => [q.x, q.y]);
-          ed = { id: ed.id, kind: 'path', pts: flat, closed: ed.closed, style: ed.style, tf: ed.tf, object: ed.object, cuts: ed.cuts };
+          ed = { id: ed.id, kind: 'path', pts: flat, closed: ed.closed, style: ed.style, tf: ed.tf, object: ed.object, cuts: ed.cuts, pins: ed.pins };
         }
         replaceEl(kf, ed);
         el = ed;
       }
       const q = toLayer(app, hit.layer, p.t);
-      const local = apply(invert(elementMatrix(el.tf)), q.x, q.y);
+      let local = apply(invert(elementMatrix(el.tf)), q.x, q.y);
+      // A click away from the pins adds one there.
+      el.pins ??= [];
+      let pin = onPin ? onPin.i : -1;
+      if (pin < 0) {
+        el.pins.push({ x: Math.round(local.x * 100) / 100, y: Math.round(local.y * 100) / 100 });
+        pin = el.pins.length - 1;
+      } else local = { x: el.pins[pin].x, y: el.pins[pin].y };
       const b = elementBounds({ ...el, tf: undefined } as Element, app.doc);
-      drag = { layer: hit.layer, id: el.id, origin: clone(el), local, radius: b ? Math.max(b.w, b.h) * 0.35 : 50 };
+      const frozen = el.pins.filter((q2, i) => i !== pin && q2.frozen).map((q2) => ({ x: q2.x, y: q2.y }));
+      drag = { layer: hit.layer, id: el.id, origin: clone(el), local, radius: b ? Math.max(b.w, b.h) * 0.35 : 50, pin, frozen };
       app.selection = [{ layerId: hit.layer.id, id: el.id }];
     },
     drag(p) {
@@ -2099,25 +2198,59 @@ function warpTool(st: StageApi): Tool {
       if (!el) return;
       const q = toLayer(app, drag.layer, p.t);
       const local = apply(invert(elementMatrix(el.tf)), q.x, q.y);
-      displace(el, drag.origin, drag.local, local.x - drag.local.x, local.y - drag.local.y, drag.radius);
+      const dx = local.x - drag.local.x;
+      const dy = local.y - drag.local.y;
+      displace(el, drag.origin, drag.local, dx, dy, drag.radius, drag.frozen);
+      // The pins ride on the artwork: the dragged one follows the pointer, the frozen ones stay.
+      const o = drag.origin.pins ?? [];
+      const probe: Element = { id: '', kind: 'path', pts: o.flatMap((q2) => [q2.x, q2.y]), closed: false, style: { stroke: '', strokeWidth: 0, fill: null } };
+      const moved = clone(probe);
+      displace(moved, probe, drag.local, dx, dy, drag.radius, drag.frozen);
+      el.pins = o.map((q2, i) => (i === drag?.pin ? { ...q2, x: local.x, y: local.y } : q2.frozen ? { ...q2 } : { ...q2, x: (moved as PathEl).pts[i * 2], y: (moved as PathEl).pts[i * 2 + 1] }));
       app.emit('frame');
     },
     up() {
       if (drag) app.endGesture();
       drag = null;
     },
+    abort() {
+      if (!drag) return;
+      drag = null;
+      app.cancelGesture();
+    },
+    dbl(p) {
+      // Double-click a pin: remove it.
+      const onPin = pinAt(p.screen);
+      if (!onPin) return;
+      app.editSelection('Remove Pin', (e) => {
+        if (e.id !== onPin.el.id || !e.pins) return;
+        e.pins.splice(onPin.i, 1);
+        if (!e.pins.length) delete e.pins;
+      });
+    },
     overlay(ctx) {
       for (const { layer, el } of app.selectedElements()) {
-        if (el.kind !== 'bitmap' || !el.mesh) continue;
-        const m = mul(layerToScreen(st, layer), elementMatrix(el.tf));
-        ctx.strokeStyle = 'rgba(45,140,235,0.7)';
-        const { cols, rows, pts } = el.mesh;
-        const P = (c: number, r: number) => {
-          const i = (r * (cols + 1) + c) * 2;
-          return apply(m, pts[i], pts[i + 1]);
-        };
-        for (let r = 0; r <= rows; r++) strokePoly(ctx, Array.from({ length: cols + 1 }, (_, c) => P(c, r)));
-        for (let c = 0; c <= cols; c++) strokePoly(ctx, Array.from({ length: rows + 1 }, (_, r) => P(c, r)));
+        if (el.kind === 'bitmap' && el.mesh) {
+          const m = mul(layerToScreen(st, layer), elementMatrix(el.tf));
+          ctx.strokeStyle = 'rgba(45,140,235,0.7)';
+          const { cols, rows, pts } = el.mesh;
+          const P = (c: number, r: number) => {
+            const i = (r * (cols + 1) + c) * 2;
+            return apply(m, pts[i], pts[i + 1]);
+          };
+          for (let r = 0; r <= rows; r++) strokePoly(ctx, Array.from({ length: cols + 1 }, (_, c) => P(c, r)));
+          for (let c = 0; c <= cols; c++) strokePoly(ctx, Array.from({ length: rows + 1 }, (_, r) => P(c, r)));
+        }
+        const pins = pinsOnScreen(layer, el);
+        // Pins joined in the order they were placed, like Animate's bones.
+        if (pins.length > 1) {
+          ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+          strokePoly(ctx, pins);
+        }
+        pins.forEach((q, i) => {
+          if (el.pins?.[i]?.frozen) square(ctx, q, 5, '#ff5a5a');
+          else circle(ctx, q, 5, '#fff');
+        });
       }
     },
   };

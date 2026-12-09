@@ -368,7 +368,7 @@ function ToolProps({ app }: { app: App }) {
       body = <Hint>Drag from one piece to another to link them with a bone. Then pose the chain by dragging with the Selection tool; posing on a new frame makes a keyframe.</Hint>;
       break;
     case 'warp':
-      body = <Hint>Drag on a bitmap or shape to bend it with a soft warp. Break symbols apart first to warp their artwork.</Hint>;
+      body = <Hint>Click a bitmap or shape to add a pin, drag a pin to bend the artwork. Alt+click a pin to freeze it (frozen pins hold their part still); double-click a pin to remove it. Break symbols apart first to warp their artwork.</Hint>;
       break;
     case 'camera':
       body = <Hint>Drag to move the camera, Shift-drag to rotate, scroll to zoom. Double-click resets. Animate it with keyframes on the Camera layer.</Hint>;
