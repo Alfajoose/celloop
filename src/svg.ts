@@ -8,7 +8,8 @@ import { cameraMatrix, elementMatrix, findLayer, instanceElapsed, layerMatrix, l
 import { boundsOfPoints, invert, mul, type Mat, type Point, type Rect } from './geometry';
 import { findItem, findSymbol, gradientFrame, isShape, type BitmapEl, type Doc, type Element, type Fill, type InstanceEl, type Layer, type ShapeEl, type TextEl, type Timeline } from './model';
 import { buildShape, isFilledStroke, outlinePoints, PathData } from './shapes';
-import { meshGrid } from './render';
+import { drawElement, elementBounds, meshGrid } from './render';
+import { has3D } from './three';
 
 const n = (v: number) => String(Math.round(v * 1000) / 1000);
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -309,11 +310,25 @@ class Writer {
     );
     return id;
   }
+  /** A movie clip turned in 3D has no SVG equivalent (no perspective): it is embedded as a picture, drawn like the stage. */
+  raster3D(el: InstanceEl, elapsed: number, P: Mat, depth: number, path: string): string {
+    const b = elementBounds(el, this.doc, elapsed);
+    if (!b || b.w <= 0 || b.h <= 0 || typeof document === 'undefined') return '';
+    const k = Math.min(2 * Math.sqrt(Math.abs(P[0] * P[3] - P[1] * P[2])) || 2, 4096 / b.w, 4096 / b.h);
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(b.w * k));
+    c.height = Math.max(1, Math.ceil(b.h * k));
+    const x = c.getContext('2d') as CanvasRenderingContext2D;
+    x.setTransform(k, 0, 0, k, -b.x * k, -b.y * k);
+    drawElement(x, el, elapsed, { opts: { doc: this.doc }, depth, path });
+    return `<image x="${n(b.x)}" y="${n(b.y)}" width="${n(c.width / k)}" height="${n(c.height / k)}" preserveAspectRatio="none" href="${c.toDataURL('image/png')}"/>`;
+  }
   /** Matrix from root user space to stage pixels (none: the SVG is 1:1). */
   base: Mat = [1, 0, 0, 1, 0, 0];
 
   element(el: Element, elapsed: number, P: Mat, depth: number, path: string, clipFrame?: SvgFrameHook): string {
     if (el.kind === 'erase') return '';
+    if (has3D(el)) return this.raster3D(el, elapsed, P, depth, path);
     const T = elementMatrix(el.tf);
     const M = mul(P, T);
     let body = '';

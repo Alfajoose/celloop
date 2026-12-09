@@ -47,6 +47,10 @@ export async function importFiles(app: App, files: File[], toStage: boolean): Pr
       const base = file.name.replace(/\.[^.]+$/, '');
       if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
         await importSvgFile(app, file, base, toStage);
+      } else if (/\.psd$/i.test(file.name) || file.type === 'image/vnd.adobe.photoshop') {
+        await importPsdFile(app, file, base, toStage);
+      } else if (/\.ai$/i.test(file.name) || file.type === 'application/postscript' || file.type === 'application/illustrator') {
+        app.notify(`${file.name}: Illustrator files can't be read directly. In Illustrator choose File › Export › Export As › SVG, then import the SVG: its shapes, gradients and effects come in editable.`);
       } else if (file.type.startsWith('image/')) {
         const { width, height } = await loadImageSize(src);
         const item: LibraryItem = { id: uid('bmp'), kind: 'bitmap', name: uniqueName(app.doc, base), folder: '', src, width, height };
@@ -80,6 +84,52 @@ export async function importFiles(app: App, files: File[], toStage: boolean): Pr
       app.notify(`Could not import ${file.name}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
+}
+
+/**
+ * Photoshop files come in as a graphic symbol with one timeline layer per
+ * Photoshop layer (same order, names, positions and visibility; opacity is
+ * baked in), placed where the PSD's canvas sits on the stage.
+ */
+async function importPsdFile(app: App, file: File, base: string, toStage: boolean): Promise<void> {
+  const { readPSD } = await import('./psd');
+  const psd = readPSD(new Uint8Array(await file.arrayBuffer()));
+  const pics = psd.layers.length
+    ? psd.layers
+    : psd.composite
+      ? [{ name: base, left: 0, top: 0, width: psd.width, height: psd.height, hidden: false, rgba: psd.composite }]
+      : [];
+  if (!pics.length) return app.notify(`${file.name}: no pixel layers to import`);
+  const folder = uniqueName(app.doc, base);
+  const bitmaps: LibraryItem[] = [];
+  const tl = createTimeline(1, 'Layer');
+  tl.layers = [];
+  for (const l of pics) {
+    const c = document.createElement('canvas');
+    c.width = l.width;
+    c.height = l.height;
+    (c.getContext('2d') as CanvasRenderingContext2D).putImageData(new ImageData(new Uint8ClampedArray(l.rgba), l.width, l.height), 0, 0);
+    const item: LibraryItem = { id: uid('bmp'), kind: 'bitmap', name: `${l.name}.png`, folder, src: c.toDataURL('image/png'), width: l.width, height: l.height };
+    bitmaps.push(item);
+    const layer = createTimeline(1, l.name).layers[0];
+    layer.visible = !l.hidden;
+    layer.keyframes[0].elements = [{ id: uid('e'), kind: 'bitmap', assetId: item.id, w: l.width, h: l.height, tf: etf(l.left, l.top) }];
+    tl.layers.push(layer);
+  }
+  const sym: SymbolItem = { id: uid('sym'), kind: 'symbol', name: uniqueName(app.doc, base), type: 'graphic', folder: '', timeline: tl };
+  app.edit(`Import ${file.name}`, () => app.doc.library.push(...bitmaps, sym));
+  if (toStage) {
+    const layer = app.layer;
+    const id = uid('i');
+    app.edit(`Place ${sym.name}`, () => {
+      const kf = app.editTarget(layer);
+      if (!kf) return;
+      kf.elements.push({ id, kind: 'instance', symbolId: sym.id, loop: 'single', firstFrame: 0, fx: defaultFx(), tf: { ...etf(0, 0), px: psd.width / 2, py: psd.height / 2 } });
+    });
+    app.selection = [{ layerId: layer.id, id }];
+    app.emit('ui');
+  }
+  if (pics.length > 1) app.notify(`${file.name}: ${pics.length} layers imported into the symbol “${sym.name}”`);
 }
 
 /** SVG files come in as editable shapes inside a new graphic symbol. */

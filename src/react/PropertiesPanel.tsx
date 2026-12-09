@@ -7,7 +7,7 @@ import type { App } from '../app';
 import { layerMatrix, resolveLayer } from '../evaluate';
 import { mul, scale, translate } from '../geometry';
 import { t } from '../i18n';
-import { defaultTween, findItem, findSymbol, isShape, keyframeAt, type Ease, type InstanceEl, type Keyframe, type LoopMode, type StrokeStyle, type Style, type SymbolType, type Tween } from '../model';
+import { defaultTween, findItem, findSymbol, isShape, keyframeAt, type Doc, type Ease, type InstanceEl, type Space3D, type Keyframe, type LoopMode, type StrokeStyle, type Style, type SymbolType, type Tween } from '../model';
 import { EASES, FONTS, fillHex, invertSafe, setRot, setScale, setSkew, TOOL_TITLES, type Services } from '../panels';
 import type { Stage } from '../stage';
 import { BtnRow, Button, Check, ColorInput, Grid2, Hint, Icon, NumInput, Row, Section, Segmented, Select, Slider, TextArea, TextInput } from './kit';
@@ -304,6 +304,19 @@ function ToolProps({ app }: { app: App }) {
         </Section>
       );
       break;
+    case 'rotate3d':
+    case 'translate3d':
+      body = (
+        <Section title={tool === 'rotate3d' ? '3D Rotation' : '3D Translation'}>
+          <Hint>
+            {tool === 'rotate3d'
+              ? 'Drag a movie clip sideways to turn it about its vertical (Y) axis and up or down to turn it about X. Shift-drag turns it flat (Z). Double-click resets.'
+              : 'Drag a movie clip to move it, Shift-drag up or down to move it nearer or further (Z). Double-click resets Z.'}
+          </Hint>
+          <Perspective3D app={app} />
+        </Section>
+      );
+      break;
     case 'gradient':
       body = <Hint>Click a shape with a gradient or bitmap fill. Drag the centre to move the fill and the yellow handle to rotate and resize it. Double-click to reset.</Hint>;
       break;
@@ -553,6 +566,55 @@ function ObjectProps({ app, svc }: { app: App; svc: Services }) {
   );
 }
 
+/** 3D position and rotation of a movie clip, and the document's perspective. */
+function Props3D({ app, e }: { app: App; e: InstanceEl }) {
+  const d = e.d3 ?? { rx: 0, ry: 0, z: 0 };
+  const set = (label: string, patch: Partial<Space3D>) =>
+    app.editSelection(label, (x) => {
+      if (x.kind !== 'instance') return;
+      const n = { ...(x.d3 ?? { rx: 0, ry: 0, z: 0 }), ...patch };
+      if (n.rx || n.ry || n.z) x.d3 = n;
+      else delete x.d3;
+    });
+  return (
+    <Section title="3D Position and View">
+      <div className="grid3">
+        <Row label="Z">
+          <NumInput value={Math.round(d.z * 10) / 10} onChange={(v) => set('3D Position', { z: v })} />
+        </Row>
+        <Row label="Rotation X">
+          <NumInput value={Math.round(d.rx * 10) / 10} onChange={(v) => set('3D Rotation', { rx: v })} />
+        </Row>
+        <Row label="Rotation Y">
+          <NumInput value={Math.round(d.ry * 10) / 10} onChange={(v) => set('3D Rotation', { ry: v })} />
+        </Row>
+      </div>
+      <Perspective3D app={app} />
+    </Section>
+  );
+}
+
+function Perspective3D({ app }: { app: App }) {
+  const p = app.doc.perspective;
+  const setP = (patch: Partial<NonNullable<Doc['perspective']>>) =>
+    app.edit('Perspective', () => {
+      app.doc.perspective = { angle: 55, ...(app.doc.perspective ?? {}), ...patch };
+    });
+  return (
+    <>
+      <Slider label="Perspective angle" value={Math.round(p?.angle ?? 55)} min={1} max={179} unit="°" onChange={(v) => setP({ angle: v })} />
+      <div className="grid2">
+        <Row label="Vanishing X">
+          <NumInput value={Math.round(p?.vx ?? app.doc.width / 2)} onChange={(v) => setP({ vx: v })} />
+        </Row>
+        <Row label="Vanishing Y">
+          <NumInput value={Math.round(p?.vy ?? app.doc.height / 2)} onChange={(v) => setP({ vy: v })} />
+        </Row>
+      </div>
+    </>
+  );
+}
+
 function InstanceProps({ app, e, svc }: { app: App; e: InstanceEl; svc: Services }) {
   const sym = findSymbol(app.doc, e.symbolId);
   const syms = app.doc.library.filter((i) => i.kind === 'symbol');
@@ -597,6 +659,7 @@ function InstanceProps({ app, e, svc }: { app: App; e: InstanceEl; svc: Services
           />
         </Row>
       </Section>
+      {sym?.type === 'movieclip' && <Props3D app={app} e={e} />}
       {(sym?.type === 'graphic' || !sym) && (
         <Section title="Looping">
           <Row label="Loop">

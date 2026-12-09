@@ -13,6 +13,7 @@
 
 import { namedEase } from './eases';
 import { compositeOp, filterCSS, pixelFilterList, pixelFilters } from './effects';
+import { has3D, projector } from './three';
 import createjsSource from 'createjs/builds/1.0.0/createjs.min.js?raw';
 import {
   cameraMatrix,
@@ -23,6 +24,7 @@ import {
   layerMatrix,
   layerVisible,
   resolveLayer,
+  setMatrix,
   symbolFrame,
 } from './evaluate';
 import { apply, boundsOfPoints, mul, transformRect, unionRects, type Mat, type Rect } from './geometry';
@@ -752,7 +754,23 @@ class Translator {
         const sym = findSymbol(this.doc, el.symbolId);
         if (!sym) return null;
         const fx = el.fx;
-        const p: Props = { ...elementProps(m0, el.tf), alpha: alpha * fx.alpha };
+        let tf = el.tf;
+        if (has3D(el)) {
+          // CreateJS has no perspective: the affine transform that fits three corners of the projected box.
+          this.report.add('3D rotation and depth are flattened to the nearest 2D transform (CreateJS has no perspective)', where);
+          const b = elementBounds({ ...el, tf: undefined, d3: undefined } as Element, this.doc, elapsed) ?? { x: 0, y: 0, w: 1, h: 1 };
+          const pr = projector(this.doc, el);
+          const p0 = pr(b.x, b.y);
+          const p1 = pr(b.x + b.w, b.y);
+          const p3 = pr(b.x, b.y + b.h);
+          const a = (p1.x - p0.x) / (b.w || 1);
+          const bb = (p1.y - p0.y) / (b.w || 1);
+          const c = (p3.x - p0.x) / (b.h || 1);
+          const d = (p3.y - p0.y) / (b.h || 1);
+          tf = etf();
+          setMatrix(tf, [a, bb, c, d, p0.x - a * b.x - c * b.y, p0.y - bb * b.x - d * b.y]);
+        }
+        const p: Props = { ...elementProps(m0, tf), alpha: alpha * fx.alpha };
         const live = this.hasFx(el);
         if (live) {
           const t = parseColor(fx.tint ?? '#000000');

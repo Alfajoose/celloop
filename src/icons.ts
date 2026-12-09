@@ -33,6 +33,8 @@ const PATHS: Record<string, string> = {
   prev: '<path d="M15 6l-6 6 6 6"/>',
   next: '<path d="M9 6l6 6-6 6"/>',
   loop: '<path d="M4 12a6 6 0 016-6h8M15 3l3 3-3 3"/><path d="M20 12a6 6 0 01-6 6H6M9 21l-3-3 3-3"/>',
+  rotate3d: '<ellipse cx="12" cy="12" rx="9" ry="3.5"/><ellipse cx="12" cy="12" rx="3.5" ry="9"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>',
+  translate3d: '<path d="M12 13V3M12 13l8 4M12 13l-8 4"/><path d="M9.5 5.5L12 3l2.5 2.5M17 18.5l3-1.5-.5-3M7 18.5l-3-1.5.5-3"/>',
   multi: '<rect x="3" y="7" width="10" height="10" rx="1" opacity=".45"/><rect x="7" y="5" width="10" height="10" rx="1" opacity=".7"/><rect x="11" y="3" width="10" height="10" rx="1"/>',
   onion: '<circle cx="9" cy="12" r="5" opacity=".45"/><circle cx="15" cy="12" r="5"/>',
   key: '<circle cx="12" cy="12" r="5" fill="currentColor"/>',

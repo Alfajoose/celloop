@@ -45,6 +45,8 @@ const TOOL_TITLES: Record<ToolId, string> = {
   ink: 'Ink Bottle',
   eyedropper: 'Eyedropper',
   gradient: 'Gradient Transform',
+  rotate3d: '3D Rotation',
+  translate3d: '3D Translation',
   eraser: 'Eraser',
   text: 'Text',
   bone: 'Bone',

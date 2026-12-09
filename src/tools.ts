@@ -15,6 +15,9 @@ import {
   type Bone,
   type Element,
   type Gradient,
+  type Space3D,
+  type InstanceEl,
+  findSymbol,
   type BitmapFill,
   findItem,
   isBitmapFill,
@@ -28,6 +31,7 @@ import {
 } from './model';
 import { bucketFill, GAP_PX } from './paint';
 import { traceMask, wandMask } from './magicWand';
+import { has3D } from './three';
 import { getImage } from './media';
 import { drawElement, elementBounds, elementCorners, hitElement, localBounds, meshGrid, shapePath } from './render';
 import { normRect, shapeOutline } from './shapes';
@@ -2257,6 +2261,130 @@ function warpTool(st: StageApi): Tool {
 }
 
 // ---------------------------------------------------------------------------
+// 3D Rotation (Shift+W) and 3D Translation (G): movie clips in perspective.
+
+function tool3D(st: StageApi, kind: 'rotate' | 'translate'): Tool {
+  const app = st.app;
+  let drag: { item: { layerId: string; id: string }; start: Ptr; d3: Space3D; x: number; y: number; r: number; m: Mat } | null = null;
+  const target = () => {
+    const sel = app.selectedElements();
+    if (sel.length !== 1 || sel[0].el.kind !== 'instance') return null;
+    const sym = findSymbol(app.doc, sel[0].el.symbolId);
+    return sym?.type === 'movieclip' ? (sel[0] as { layer: Layer; el: InstanceEl }) : null;
+  };
+  return {
+    cursor: kind === 'rotate' ? 'grab' : 'move',
+    down(p) {
+      const hit = st.hitTest(p.t);
+      if (hit && hit.el.kind === 'instance' && findSymbol(app.doc, hit.el.symbolId)?.type === 'movieclip') {
+        if (!app.selection.some((s) => s.id === hit.el.id)) {
+          app.selection = [{ layerId: hit.layer.id, id: hit.el.id }];
+          app.layerId = hit.layer.id;
+          app.emit('ui');
+        }
+      } else if (!target()) {
+        if (hit) app.notify('The 3D tools work on movie clip instances');
+        return;
+      }
+      const t = target();
+      if (!t) return;
+      app.beginGesture(kind === 'rotate' ? '3D Rotation' : '3D Translation');
+      const el = app.editableElement(app.selection[0]) as InstanceEl | null;
+      if (!el) return app.cancelGesture();
+      drag = {
+        item: app.selection[0],
+        start: p,
+        d3: { ...(el.d3 ?? { rx: 0, ry: 0, z: 0 }) },
+        x: el.tf?.x ?? 0,
+        y: el.tf?.y ?? 0,
+        r: el.tf?.r ?? 0,
+        m: invert(layerMatrix(app.timeline, t.layer, app.frame)),
+      };
+    },
+    drag(p) {
+      if (!drag) return;
+      const el = app.editableElement(drag.item) as InstanceEl | null;
+      if (!el) return;
+      const dx = p.screen.x - drag.start.screen.x;
+      const dy = p.screen.y - drag.start.screen.y;
+      const d = { ...drag.d3 };
+      el.tf ??= etf();
+      if (kind === 'rotate') {
+        // Drag sideways: turn about Y; up and down: about X; Shift: about Z (the 2D rotation).
+        if (p.shift) el.tf.r = Math.round((drag.r + dx * 0.5) * 10) / 10;
+        else {
+          d.ry = Math.round((drag.d3.ry + dx * 0.5) * 10) / 10;
+          d.rx = Math.round((drag.d3.rx - dy * 0.5) * 10) / 10;
+        }
+      } else if (p.shift) d.z = Math.round(drag.d3.z + dy * 2);
+      else {
+        // Move in the layer's space.
+        const v = applyVec(drag.m, p.t.x - drag.start.t.x, p.t.y - drag.start.t.y);
+        el.tf.x = drag.x + v.x;
+        el.tf.y = drag.y + v.y;
+      }
+      if (d.rx || d.ry || d.z) el.d3 = d;
+      else delete el.d3;
+      app.emit('frame');
+    },
+    up() {
+      if (drag) app.endGesture();
+      drag = null;
+    },
+    abort() {
+      if (!drag) return;
+      drag = null;
+      app.cancelGesture();
+    },
+    dbl() {
+      // Double-click: back to flat.
+      if (!target()) return;
+      app.editSelection(kind === 'rotate' ? 'Reset 3D Rotation' : 'Reset Z', (e) => {
+        if (e.kind !== 'instance' || !e.d3) return;
+        if (kind === 'rotate') e.d3 = { ...e.d3, rx: 0, ry: 0 };
+        else e.d3 = { ...e.d3, z: 0 };
+        if (!has3D(e)) delete e.d3;
+      });
+    },
+    overlay(ctx) {
+      const t = target();
+      if (!t) return;
+      // The projected box, and the axes through the pivot: red X, green Y, blue Z.
+      const L = layerToScreen(st, t.layer);
+      const tf = t.el.tf ?? etf();
+      const c = apply(L, tf.x + tf.px, tf.y + tf.py);
+      const corners = elementCorners(t.el, app.doc);
+      if (corners) {
+        ctx.strokeStyle = ACCENT;
+        ctx.lineWidth = 1;
+        strokePoly(ctx, [...corners.map((q) => apply(L, q.x, q.y)), apply(L, corners[0].x, corners[0].y)]);
+      }
+      const d = t.el.d3 ?? { rx: 0, ry: 0, z: 0 };
+      const ax = (d.rx * Math.PI) / 180;
+      const ay = (d.ry * Math.PI) / 180;
+      const R = 40;
+      const axis = (x: number, y: number, z: number) => {
+        // About X then Y, drawn without perspective.
+        const y1 = y * Math.cos(ax) - z * Math.sin(ax);
+        const z1 = y * Math.sin(ax) + z * Math.cos(ax);
+        return { x: c.x + (x * Math.cos(ay) + z1 * Math.sin(ay)) * R, y: c.y + y1 * R };
+      };
+      ctx.lineWidth = 2;
+      for (const [v, col] of [
+        [[1, 0, 0], '#e5484d'],
+        [[0, 1, 0], '#30a46c'],
+        [[0, 0, 1], '#3e63dd'],
+      ] as [number[], string][]) {
+        ctx.strokeStyle = col;
+        strokePoly(ctx, [c, axis(v[0], v[1], v[2])]);
+      }
+      ctx.lineWidth = 1;
+      circle(ctx, c, 4, '#fff');
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // View tools: Hand (H), Zoom (Z), Rotate View (Shift+H), Camera (C)
 
 function handTool(st: StageApi): Tool {
@@ -2437,6 +2565,8 @@ export function createTools(st: StageApi): Record<ToolId, Tool> {
     text: textTool(st),
     bone: boneTool(st),
     warp: warpTool(st),
+    rotate3d: tool3D(st, 'rotate'),
+    translate3d: tool3D(st, 'translate'),
     hand: handTool(st),
     zoom: zoomTool(st),
     rotateview: rotateViewTool(st),

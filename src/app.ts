@@ -65,6 +65,8 @@ export type ToolId =
   | 'ink'
   | 'eyedropper'
   | 'gradient'
+  | 'rotate3d'
+  | 'translate3d'
   | 'eraser'
   | 'text'
   | 'bone'

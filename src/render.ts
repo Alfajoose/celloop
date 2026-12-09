@@ -1,7 +1,8 @@
 // Rendering of timelines and elements. The same code draws the editor stage,
 // exports and the published player, so the picture always matches.
 
-import { compositeOp, filterCSS, pixelFilterList, pixelFilters } from './effects';
+import { compositeOp, filterCSS, filterPad, pixelFilterList, pixelFilters } from './effects';
+import { has3D, projectGrid, projector } from './three';
 import {
   cameraMatrix,
   elementMatrix,
@@ -13,7 +14,7 @@ import {
   resolveLayer,
   symbolFrame,
 } from './evaluate';
-import { apply, boundsOfPoints, invert, matScale, mul, rectCorners, transformRect, unionRects, type Point, type Rect } from './geometry';
+import { apply, boundsOfPoints, invert, matScale, mul, pointInPolygon, rectCorners, transformRect, unionRects, type Point, type Rect } from './geometry';
 import { getImage } from './media';
 import {
   findItem,
@@ -225,7 +226,7 @@ function drawText(ctx: CanvasRenderingContext2D, t: TextEl, outline?: string): v
 }
 
 /** Draw image triangle (s0,s1,s2) onto (d0,d1,d2). */
-function drawTriangle(ctx: CanvasRenderingContext2D, img: CanvasImageSource, s: Point[], d: Point[]): void {
+function drawTriangle(ctx: CanvasRenderingContext2D, img: CanvasImageSource, s: Point[], d: Point[], pad = 0): void {
   const [s0, s1, s2] = s;
   const [d0, d1, d2] = d;
   const den = (s1.x - s0.x) * (s2.y - s0.y) - (s2.x - s0.x) * (s1.y - s0.y);
@@ -241,7 +242,12 @@ function drawTriangle(ctx: CanvasRenderingContext2D, img: CanvasImageSource, s: 
   // Slightly enlarge to hide seams.
   const cx = (d0.x + d1.x + d2.x) / 3;
   const cy = (d0.y + d1.y + d2.y) / 3;
-  const grow = (p: Point) => ({ x: p.x + (p.x - cx) * 0.02, y: p.y + (p.y - cy) * 0.02 });
+  const grow = (p: Point) => {
+    // Proportionally, or by a fixed distance (`pad`, in drawing units) for small triangles.
+    if (!pad) return { x: p.x + (p.x - cx) * 0.02, y: p.y + (p.y - cy) * 0.02 };
+    const l = Math.hypot(p.x - cx, p.y - cy) || 1;
+    return { x: p.x + ((p.x - cx) / l) * pad, y: p.y + ((p.y - cy) / l) * pad };
+  };
   const [g0, g1, g2] = [grow(d0), grow(d1), grow(d2)];
   ctx.moveTo(g0.x, g0.y);
   ctx.lineTo(g1.x, g1.y);
@@ -356,8 +362,52 @@ function drawInstance(ctx: CanvasRenderingContext2D, el: InstanceEl, elapsed: nu
   ctx.restore();
 }
 
+/** A movie clip turned in 3D: drawn flat into a picture, then laid onto its projected grid by triangles. */
+function draw3D(ctx: CanvasRenderingContext2D, el: InstanceEl, elapsed: number, env: Env, outline?: string): void {
+  const flat = { ...el, tf: undefined, d3: undefined } as InstanceEl;
+  const b0 = elementBounds(flat, env.opts.doc, elapsed);
+  if (!b0 || b0.w <= 0 || b0.h <= 0) return;
+  const pad = filterPad(el.filters) + 2;
+  const b = { x: b0.x - pad, y: b0.y - pad, w: b0.w + pad * 2, h: b0.h + pad * 2 };
+  const grid = projectGrid(env.opts.doc, el, b, 10);
+  if (outline) {
+    ctx.save();
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1 / (Math.sqrt(Math.abs(ctx.getTransform().a * ctx.getTransform().d - ctx.getTransform().b * ctx.getTransform().c)) || 1);
+    const n = grid.n + 1;
+    const ring = [...Array(n).keys()].map((i) => grid.dst[i]).concat([...Array(n).keys()].map((j) => grid.dst[j * n + n - 1]), [...Array(n).keys()].reverse().map((i) => grid.dst[(n - 1) * n + i]), [...Array(n).keys()].reverse().map((j) => grid.dst[j * n]));
+    ctx.beginPath();
+    ring.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  // Resolution: the largest stretch the projection gives, at the current zoom.
+  const T = ctx.getTransform();
+  const zoom = Math.sqrt(Math.abs(T.a * T.d - T.b * T.c)) || 1;
+  const lb = boundsOfPoints(grid.dst) as Rect;
+  const k = Math.min(4096 / b.w, 4096 / b.h, Math.max(1, (Math.max(lb.w / b.w, lb.h / b.h) || 1) * zoom));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.ceil(b.w * k));
+  c.height = Math.max(1, Math.ceil(b.h * k));
+  const o = c.getContext('2d') as CanvasRenderingContext2D;
+  o.setTransform(k, 0, 0, k, -b.x * k, -b.y * k);
+  drawElement(o, flat, elapsed, env);
+  const n = grid.n + 1;
+  const S = (i: number) => ({ x: (grid.src[i].x - b.x) * k, y: (grid.src[i].y - b.y) * k });
+  for (let j = 0; j < grid.n; j++)
+    for (let i = 0; i < grid.n; i++) {
+      const a = j * n + i;
+      const q = [a, a + 1, a + n + 1, a + n];
+      drawTriangle(ctx, c, [S(q[0]), S(q[1]), S(q[2])], [grid.dst[q[0]], grid.dst[q[1]], grid.dst[q[2]]], 2 / zoom);
+      drawTriangle(ctx, c, [S(q[0]), S(q[2]), S(q[3])], [grid.dst[q[0]], grid.dst[q[2]], grid.dst[q[3]]], 2 / zoom);
+    }
+}
+
 export function drawElement(ctx: CanvasRenderingContext2D, el: Element, elapsed: number, env: Env, outline?: string): void {
   if (el.kind === 'erase') return;
+  if (has3D(el)) return draw3D(ctx, el, elapsed, env, outline ?? env.opts.outline);
   ctx.save();
   if (el.tf) ctx.transform(...elementMatrix(el.tf));
   if (isShape(el)) drawShape(ctx, el, outline, env.opts.doc);
@@ -474,6 +524,11 @@ function scratchCtx(): CanvasRenderingContext2D {
 /** Hit-test one element; (x, y) in the element's parent space. */
 export function hitElement(el: Element, x: number, y: number, tol: number, doc: Doc, elapsed = 0, depth = 0): boolean {
   if (el.kind === 'erase' || depth > 24) return false;
+  if (has3D(el)) {
+    // Inside the projected box.
+    const c = elementCorners(el, doc, elapsed);
+    return !!c && pointInPolygon({ x, y }, c);
+  }
   const m = elementMatrix(el.tf);
   const lp = el.tf ? apply(invert(m), x, y) : { x, y };
   const t = tol / matScale(m);
@@ -523,6 +578,10 @@ export function hitElement(el: Element, x: number, y: number, tol: number, doc: 
 
 /** Bounds of an element in its parent space. */
 export function elementBounds(el: Element, doc: Doc, elapsed = 0, depth = 0): Rect | null {
+  if (has3D(el)) {
+    const b = elementBounds({ ...el, tf: undefined, d3: undefined } as Element, doc, elapsed, depth);
+    return b ? boundsOfPoints(projectGrid(doc, el, b, 6).dst) : null;
+  }
   const m = elementMatrix(el.tf);
   let local: Rect | null = null;
   if (isShape(el)) {
@@ -565,6 +624,12 @@ export function timelineBounds(doc: Doc, tl: Timeline, frame: number, depth = 0)
 
 /** Corners of an element's local bounds mapped to parent space (for rotated selection boxes). */
 export function elementCorners(el: Element, doc: Doc, elapsed = 0): Point[] | null {
+  if (has3D(el)) {
+    const b = elementBounds({ ...el, tf: undefined, d3: undefined } as Element, doc, elapsed);
+    if (!b) return null;
+    const p = projector(doc, el);
+    return [p(b.x, b.y), p(b.x + b.w, b.y), p(b.x + b.w, b.y + b.h), p(b.x, b.y + b.h)];
+  }
   const copy = { ...el, tf: undefined } as Element;
   const b = elementBounds(copy, doc, elapsed);
   return b ? rectCorners(b, elementMatrix(el.tf)) : null;

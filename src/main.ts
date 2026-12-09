@@ -360,7 +360,7 @@ async function exportSheet(): Promise<void> {
 }
 
 async function importToStage(toStage: boolean): Promise<void> {
-  const files = await pickFiles('image/*,.svg,audio/*,.celloop', true);
+  const files = await pickFiles('image/*,.svg,.psd,.ai,audio/*,.celloop', true);
   const projects = files.filter((f) => f.name.endsWith('.celloop'));
   for (const f of projects) {
     // Import a project's library into this document.
@@ -459,7 +459,7 @@ async function editCommand(existing?: SavedCommand): Promise<void> {
 // Commands
 
 const TOOL_KEYS: [ToolId, string | undefined][] = [
-  ['select', 'V'], ['subselect', 'A'], ['lasso', 'L'], ['transform', 'Q'], ['gradient', 'F'], ['pen', 'P'], ['pencil', 'Shift+Y'], ['line', 'N'],
+  ['select', 'V'], ['subselect', 'A'], ['lasso', 'L'], ['transform', 'Q'], ['gradient', 'F'], ['rotate3d', 'Shift+W'], ['translate3d', 'G'], ['pen', 'P'], ['pencil', 'Shift+Y'], ['line', 'N'],
   ['brush', 'B'], ['rect', 'R'], ['oval', 'O'], ['star', undefined], ['bucket', 'K'], ['ink', 'S'], ['eyedropper', 'I'],
   ['eraser', 'E'], ['text', 'T'], ['bone', 'M'], ['warp', 'W'], ['hand', 'H'], ['zoom', 'Z'], ['rotateview', 'Shift+H'], ['camera', 'C'],
 ];
@@ -1054,7 +1054,7 @@ function recentItems(): MenuEntry[] {
 // Tool bar
 
 const TOOL_GROUPS: ToolId[][] = [
-  ['select', 'subselect', 'lasso', 'transform', 'gradient'],
+  ['select', 'subselect', 'lasso', 'transform', 'gradient', 'rotate3d', 'translate3d'],
   ['pen', 'pencil', 'line', 'brush'],
   ['rect', 'oval', 'star'],
   ['bucket', 'ink', 'eyedropper', 'eraser'],

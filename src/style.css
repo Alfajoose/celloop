@@ -915,6 +915,14 @@ body.desktop .titlebar {
 .grid2 .field {
   grid-template-columns: minmax(24px, auto) 1fr;
 }
+.grid3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+.grid3 .field {
+  grid-template-columns: 1fr;
+}
 
 .field > span {
   overflow: hidden;

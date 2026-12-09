@@ -282,7 +282,7 @@ async function main() {
     const played = await cjs.compare(fxPage, fxRefs, fxFrames, 'play');
     const worst = played.reduce((a, b) => (b.within < a.within ? b : a));
     check(worst.within >= 0.98, `all ${fxFrames.length} frames match while playing (worst: frame ${worst.frame + 1}, ${(worst.within * 100).toFixed(2)}%)`);
-    check(fxReport.length > 0 && fxReport.every((l) => /baked|cached|ColorFilter|triangles|Filters and blend/.test(l)), `compatibility report lists ${fxReport.length} approximations`);
+    check(fxReport.length > 0 && fxReport.every((l) => /baked|cached|ColorFilter|triangles|Filters and blend|3D rotation/.test(l)), `compatibility report lists ${fxReport.length} approximations`);
     const btn = await cjs.clickButton(fxPage, 'goBtn');
     check(btn.up === 0 && btn.over === 1 && btn.down === 2, 'published button shows Up, Over and Down');
     check(btn.after === 23 && fxPage.traces.includes('clicked'), 'button click runs its script (root.gotoAndStop("end"))');

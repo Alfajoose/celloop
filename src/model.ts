@@ -73,6 +73,41 @@ export interface Style {
 // Elements
 
 /** Element transform: local -> parent. Pivot (px, py) is in local space. */
+// 3D (see three.ts)
+export interface Space3D {
+  /** Degrees about the horizontal axis. */
+  rx: number;
+  /** Degrees about the vertical axis. */
+  ry: number;
+  /** Depth in pixels (positive: further away). */
+  z: number;
+}
+
+/** Document perspective: field of view and vanishing point (stage pixels; default the middle). */
+export interface Perspective {
+  angle: number;
+  vx?: number;
+  vy?: number;
+}
+
+export function normSpace3D(raw: unknown): Space3D | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  const n = (v: unknown, lo: number, hi: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0);
+  const d = { rx: n(o.rx, -36000, 36000), ry: n(o.ry, -36000, 36000), z: n(o.z, -100000, 100000) };
+  return d.rx || d.ry || d.z ? d : undefined;
+}
+
+export function normPerspective(raw: unknown): Perspective | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  const angle = typeof o.angle === 'number' && Number.isFinite(o.angle) ? Math.min(179, Math.max(1, o.angle)) : 55;
+  const p: Perspective = { angle };
+  if (typeof o.vx === 'number' && Number.isFinite(o.vx)) p.vx = o.vx;
+  if (typeof o.vy === 'number' && Number.isFinite(o.vy)) p.vy = o.vy;
+  return p;
+}
+
 export interface ETransform {
   x: number;
   y: number;
@@ -218,6 +253,8 @@ export interface InstanceEl extends Base {
   filters?: Filter[];
   /** Effects panel: how the instance blends with what is below it. */
   blend?: BlendMode;
+  /** 3D Rotation / 3D Translation (movie clips). */
+  d3?: Space3D;
 }
 
 export interface BitmapEl extends Base {
@@ -381,6 +418,8 @@ export interface Doc {
   scenes: Scene[];
   library: LibraryItem[];
   swatches: string[];
+  /** 3D perspective (field of view, vanishing point) for movie clips with 3D rotation or depth. */
+  perspective?: Perspective;
 }
 
 // ---------------------------------------------------------------------------
@@ -717,6 +756,8 @@ function normElement(raw: unknown): Element | null {
       e.blend = normBlend(e.blend);
       if (!e.filters) delete e.filters;
       if (!e.blend) delete e.blend;
+      e.d3 = normSpace3D(e.d3);
+      if (!e.d3) delete e.d3;
       break;
     case 'bitmap':
       if (typeof e.assetId !== 'string') return null;
@@ -817,6 +858,8 @@ export function normalizeDoc(raw: unknown): Doc {
     library: [],
     swatches: Array.isArray(raw.swatches) ? raw.swatches.filter((s): s is string => typeof s === 'string') : [...DEFAULT_SWATCHES],
   };
+  const persp = normPerspective(raw.perspective);
+  if (persp) doc.perspective = persp;
   if (Array.isArray(raw.scenes)) {
     for (const s of raw.scenes) {
       if (!isObj(s)) continue;

@@ -219,6 +219,9 @@ export function lerpElement(a: Element, b: Element, t: number, spins = 0): Eleme
       Object.assign(out, { fx: lerpFx(a.fx, (b as InstanceEl).fx, t) });
       const filters = lerpFilters(a.filters, (b as InstanceEl).filters, t);
       if (filters) Object.assign(out, { filters });
+      const da = a.d3 ?? { rx: 0, ry: 0, z: 0 };
+      const db = (b as InstanceEl).d3 ?? { rx: 0, ry: 0, z: 0 };
+      if (a.d3 || (b as InstanceEl).d3) Object.assign(out, { d3: { rx: lerp(da.rx, db.rx, t), ry: lerp(da.ry, db.ry, t), z: lerp(da.z, db.z, t) } });
       break;
     }
     case 'bitmap': {
