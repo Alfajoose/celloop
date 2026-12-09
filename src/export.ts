@@ -7,7 +7,7 @@ import playerSource from '../dist-player/celloop-player.js?raw';
 import { layerVisible } from './evaluate';
 import { encodeGif } from './gif';
 import { audioContext, getSound, preloadImages } from './media';
-import { findItem, type BitmapItem, type Doc, type SoundItem, type Timeline } from './model';
+import { findItem, type BitmapItem, type Doc, type FrameSound, type SoundItem, type Timeline } from './model';
 import { renderScene } from './render';
 import { safeName, saveBytes } from './storage';
 import { textBytes, writeZip, type ZipEntry } from './zip';
@@ -166,10 +166,32 @@ interface MovieSound {
   item: SoundItem;
   at: number; // seconds from movie start
   loops: number;
+  /** Seconds this instance plays for (cut short by a Stop keyframe). */
+  length: number;
+}
+
+/**
+ * Apply the Start and Stop sync modes to a list of frame sounds (seconds from
+ * the start): Start sounds are skipped while the same sound is playing, Stop
+ * keyframes cut the instances of their sound that are playing, and neither
+ * plays itself. Returns what actually plays, and for how long.
+ */
+export function resolveSounds<T extends { item: SoundItem; at: number; loops: number; sync: FrameSound['sync'] }>(list: T[]): (T & { length: number })[] {
+  const out: (T & { length: number })[] = [];
+  for (const s of [...list].sort((a, b) => a.at - b.at)) {
+    const playing = out.filter((o) => o.item.id === s.item.id && o.at <= s.at && o.at + o.length > s.at);
+    if (s.sync === 'stop') {
+      for (const o of playing) o.length = s.at - o.at;
+      continue;
+    }
+    if (s.sync === 'start' && playing.length) continue;
+    out.push({ ...s, length: s.item.duration * Math.max(1, s.loops) });
+  }
+  return out;
 }
 
 export function movieSounds(doc: Doc, sceneOnly?: number): MovieSound[] {
-  const out: MovieSound[] = [];
+  const raw: { item: SoundItem; at: number; loops: number; sync: FrameSound['sync'] }[] = [];
   let offset = 0;
   doc.scenes.forEach((s, i) => {
     if (sceneOnly !== undefined && sceneOnly !== i) return;
@@ -179,12 +201,12 @@ export function movieSounds(doc: Doc, sceneOnly?: number): MovieSound[] {
       for (const k of l.keyframes) {
         if (!k.sound) continue;
         const item = findItem(doc, k.sound.assetId);
-        if (item?.kind === 'sound') out.push({ item, at: (offset + k.frame) / doc.fps, loops: Math.max(1, k.sound.loops) });
+        if (item?.kind === 'sound') raw.push({ item, at: (offset + k.frame) / doc.fps, loops: Math.max(1, k.sound.loops), sync: k.sound.sync });
       }
     }
     offset += tl.frameCount;
   });
-  return out;
+  return resolveSounds(raw).map(({ item, at, loops, length }) => ({ item, at, loops, length }));
 }
 
 export function videoFormats(): { label: string; mime: string; ext: string }[] {

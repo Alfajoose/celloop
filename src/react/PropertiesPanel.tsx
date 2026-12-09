@@ -762,6 +762,8 @@ function FrameProps({ app, svc }: { app: App; svc: Services }) {
                   options={[
                     ['stream', 'Stream'],
                     ['event', 'Event'],
+                    ['start', 'Start'],
+                    ['stop', 'Stop'],
                   ]}
                   onChange={(v) => edit('Sound Sync', (k) => k.sound && (k.sound.sync = v))}
                 />
@@ -770,7 +772,7 @@ function FrameProps({ app, svc }: { app: App; svc: Services }) {
                 <NumInput value={snd.loops} min={1} max={99} onChange={(v) => edit('Sound Repeat', (k) => k.sound && (k.sound.loops = Math.max(1, Math.round(v))))} />
               </Row>
             </Grid2>
-            <Hint>Stream sounds follow the playhead when scrubbing; event sounds play through once triggered.</Hint>
+            <Hint>Stream sounds follow the playhead when scrubbing; event sounds play through once triggered. Start is like Event but does not play the sound again while it is still playing; Stop stops it.</Hint>
             <Button onClick={() => svc.run('lipsync')}>Auto Lip-Sync…</Button>
           </>
         )}

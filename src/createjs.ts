@@ -511,7 +511,7 @@ class Translator {
           if (!kf.sound || kf.frame >= N) return;
           const item = findItem(this.doc, kf.sound.assetId);
           if (item?.kind !== 'sound') return;
-          push(kf.frame, `cl.sound(${js(item.id)}, ${kf.sound.loops});`);
+          push(kf.frame, kf.sound.sync === 'start' || kf.sound.sync === 'stop' ? `cl.sound(${js(item.id)}, ${kf.sound.loops}, 0, ${js(kf.sound.sync)});` : `cl.sound(${js(item.id)}, ${kf.sound.loops});`);
           if (kf.sound.sync === 'stream') {
             const next = layer.keyframes[i + 1];
             out.streams.push({ id: item.id, start: kf.frame + offset, end: (next ? next.frame : N) + offset, loops: kf.sound.loops });
@@ -1274,9 +1274,16 @@ const RUNTIME = String.raw`var cl = window.cl = {
 	},
 	// --- sound (SoundJS) ---
 	muted: false,
-	sound: function(id, loops, offset) {
-		if (cl.muted || !cjs.Sound) return null;
-		return cjs.Sound.play(id, { loop: Math.max(0, (loops || 1) - 1), offset: offset || 0 });
+	playing: {},
+	sound: function(id, loops, offset, sync) {
+		if (!cjs.Sound) return null;
+		var list = (cl.playing[id] || []).filter(function(s) { return s.playState === cjs.Sound.PLAY_SUCCEEDED; });
+		cl.playing[id] = list;
+		if (sync === "stop") { list.forEach(function(s) { s.stop(); }); cl.playing[id] = []; return null; }
+		if (cl.muted || (sync === "start" && list.length)) return null;
+		var inst = cjs.Sound.play(id, { loop: Math.max(0, (loops || 1) - 1), offset: offset || 0 });
+		if (inst) list.push(inst);
+		return inst;
 	},
 	stopAll: function() { if (cjs.Sound) cjs.Sound.stop(); },
 	// --- buttons ---

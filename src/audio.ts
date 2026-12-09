@@ -4,7 +4,8 @@
 import type { App } from './app';
 import { layerVisible } from './evaluate';
 import { audioContext, getSound } from './media';
-import { findItem, type SoundItem, type Timeline } from './model';
+import { resolveSounds } from './export';
+import { findItem, type FrameSound, type SoundItem, type Timeline } from './model';
 
 export class EditorAudio {
   private playing: AudioBufferSourceNode[] = [];
@@ -18,17 +19,19 @@ export class EditorAudio {
     };
   }
 
-  private sounds(tl: Timeline): { item: SoundItem; start: number; loops: number; sync: 'event' | 'stream' }[] {
-    const out: { item: SoundItem; start: number; loops: number; sync: 'event' | 'stream' }[] = [];
+  /** The sounds that play, with Start and Stop keyframes applied; `length` is in seconds. */
+  private sounds(tl: Timeline): { item: SoundItem; start: number; loops: number; sync: FrameSound['sync']; length: number }[] {
+    const fps = this.app.doc.fps;
+    const out: { item: SoundItem; start: number; at: number; loops: number; sync: FrameSound['sync'] }[] = [];
     for (const l of tl.layers) {
       if (!layerVisible(tl, l)) continue;
       for (const k of l.keyframes) {
         if (!k.sound) continue;
         const item = findItem(this.app.doc, k.sound.assetId);
-        if (item?.kind === 'sound') out.push({ item, start: k.frame, loops: Math.max(1, k.sound.loops), sync: k.sound.sync });
+        if (item?.kind === 'sound') out.push({ item, start: k.frame, at: k.frame / fps, loops: Math.max(1, k.sound.loops), sync: k.sound.sync });
       }
     }
-    return out;
+    return resolveSounds(out);
   }
 
   start(frame: number): void {
@@ -39,11 +42,11 @@ export class EditorAudio {
     const fps = this.app.doc.fps;
     const now = ac.currentTime + 0.02;
     for (const s of this.sounds(this.app.timeline)) {
-      const total = s.item.duration * s.loops;
+      const total = s.length;
       const offset = (frame - s.start) / fps;
       if (offset >= total) continue;
-      // Event sounds only start when their keyframe is reached.
-      if (offset > 0 && s.sync === 'event') continue;
+      // Event and Start sounds only start when their keyframe is reached.
+      if (offset > 0 && s.sync !== 'stream') continue;
       void getSound(s.item).then((buf) => {
         if (!this.app.playing) return;
         const src = ac.createBufferSource();
@@ -77,7 +80,7 @@ export class EditorAudio {
     for (const s of this.sounds(this.app.timeline)) {
       if (s.sync !== 'stream') continue;
       const offset = (frame - s.start) / fps;
-      if (offset < 0 || offset >= s.item.duration * s.loops) continue;
+      if (offset < 0 || offset >= s.length) continue;
       void ac.resume();
       void getSound(s.item).then((buf) => {
         try {

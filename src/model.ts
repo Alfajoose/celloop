@@ -248,7 +248,8 @@ export interface Tween {
 
 export interface FrameSound {
   assetId: string;
-  sync: 'event' | 'stream';
+  /** Event: play from this frame. Start: like Event, unless the same sound is already playing. Stop: stop that sound. Stream: follow the playhead. */
+  sync: 'event' | 'start' | 'stop' | 'stream';
   loops: number;
 }
 
@@ -742,7 +743,7 @@ function normTimeline(raw: unknown, fallbackLength: number): Timeline {
         if (typeof k.label === 'string' && k.label) kf.label = k.label;
         if (typeof k.script === 'string' && k.script) kf.script = k.script;
         if (isObj(k.sound) && typeof k.sound.assetId === 'string')
-          kf.sound = { assetId: k.sound.assetId, sync: k.sound.sync === 'stream' ? 'stream' : 'event', loops: num(k.sound.loops, 1, 1, 999) };
+          kf.sound = { assetId: k.sound.assetId, sync: (['stream', 'start', 'stop'] as const).includes(k.sound.sync as 'stream') ? (k.sound.sync as FrameSound['sync']) : 'event', loops: num(k.sound.loops, 1, 1, 999) };
         if (Array.isArray(k.bones)) kf.bones = k.bones as Bone[];
         return kf;
       })
@@ -830,3 +831,30 @@ export function normalizeDoc(raw: unknown): Doc {
   return doc;
 }
 
+
+/**
+ * Change the frame rate and keep the same duration in seconds: every keyframe,
+ * timeline length and graphic first frame is rescaled. Keyframes that would
+ * land on the same frame are pushed apart so none is lost.
+ */
+export function retimeDoc(doc: Doc, fps: number): void {
+  const k = fps / doc.fps;
+  if (!Number.isFinite(k) || k <= 0 || k === 1) {
+    doc.fps = fps;
+    return;
+  }
+  const map = (f: number) => Math.round(f * k);
+  const timelines: Timeline[] = [...doc.scenes.map((s) => s.timeline), ...doc.library.filter((i): i is SymbolItem => i.kind === 'symbol').map((s) => s.timeline)];
+  for (const tl of timelines) {
+    for (const layer of tl.layers) {
+      let last = -1;
+      for (const kf of layer.keyframes) {
+        kf.frame = Math.max(map(kf.frame), last + 1);
+        last = kf.frame;
+        for (const el of kf.elements) if (el.kind === 'instance') el.firstFrame = map(el.firstFrame);
+      }
+    }
+    tl.frameCount = Math.max(1, map(tl.frameCount), contentLength(tl));
+  }
+  doc.fps = fps;
+}

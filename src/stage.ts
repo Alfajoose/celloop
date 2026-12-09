@@ -561,7 +561,14 @@ export class Stage implements StageApi {
       by = Math.abs(sy - t.y);
       y = sy;
     }
-    return { x, y };
+    return app.snapPixels ? this.toPixel({ x, y }) : { x, y };
+  }
+
+  /** Round a point (edit-level space) to whole stage pixels. */
+  private toPixel(p: Point): Point {
+    const lm = this.levelM();
+    const s = apply(lm, p.x, p.y);
+    return apply(invert(lm), Math.round(s.x), Math.round(s.y));
   }
 
   /** Offset that snaps a moving rectangle's edges/centre. */
@@ -585,6 +592,12 @@ export class Stage implements StageApi {
     for (const py of [r.y, r.y + r.h / 2, r.y + r.h]) for (const sy of ys) if (Math.abs(sy - py) < by) {
       by = Math.abs(sy - py);
       dy = sy - py;
+    }
+    if (app.snapPixels) {
+      // Keep the top-left corner on a whole pixel.
+      const q = this.toPixel({ x: r.x + dx, y: r.y + dy });
+      if (bx === tol) dx = q.x - r.x;
+      if (by === tol) dy = q.y - r.y;
     }
     return { x: dx, y: dy };
   }

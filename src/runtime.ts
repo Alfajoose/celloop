@@ -5,7 +5,7 @@
 import { cameraMatrix, elementMatrix, instanceElapsed, layerMatrix, layerVisible, resolveLayer, symbolFrame } from './evaluate';
 import { apply, invert, mul, type Mat } from './geometry';
 import { audioContext, getSound, preloadImages } from './media';
-import { findItem, findSymbol, keyframeAt, labels, type BitmapItem, type Doc, type InstanceEl, type SoundItem, type Timeline } from './model';
+import { findItem, findSymbol, keyframeAt, labels, type BitmapItem, type Doc, type FrameSound, type InstanceEl, type SoundItem, type Timeline } from './model';
 import { hitElement, renderScene, type RenderOptions } from './render';
 
 export interface PlayerOptions {
@@ -167,7 +167,7 @@ export class Player {
     for (const layer of tl.layers) {
       const kf = keyframeAt(layer, this.frame);
       if (!kf) continue;
-      if (kf.sound) this.playSound(kf.sound.assetId, kf.sound.loops);
+      if (kf.sound) this.frameSound(kf.sound);
     }
     for (const layer of tl.layers) {
       const kf = keyframeAt(layer, this.frame);
@@ -182,7 +182,7 @@ export class Player {
     if (!sym) return;
     for (const layer of sym.timeline.layers) {
       const kf = keyframeAt(layer, st.frame);
-      if (kf?.sound) this.playSound(kf.sound.assetId, kf.sound.loops);
+      if (kf?.sound) this.frameSound(kf.sound);
       if (kf?.script) this.run(kf.script, this.clipController(path), `${sym.name}:${layer.name}:${st.frame + 1}`);
     }
   }
@@ -332,6 +332,25 @@ export class Player {
 
   // --- Sounds -----------------------------------------------------------------------
 
+  /** A keyframe's sound, following its sync mode. */
+  private frameSound(s: FrameSound): void {
+    const mine = this.sounds.filter((n) => this.soundIds.get(n) === s.assetId);
+    if (s.sync === 'stop') {
+      for (const n of mine) {
+        try {
+          n.stop();
+        } catch {
+          // already stopped
+        }
+      }
+      return;
+    }
+    if (s.sync === 'start' && mine.length) return;
+    this.playSound(s.assetId, s.loops);
+  }
+
+  private soundIds = new WeakMap<AudioBufferSourceNode, string>();
+
   private playSound(assetId: string, loops: number): void {
     if (this.opts.muted) return;
     const item = findItem(this.doc, assetId);
@@ -350,6 +369,7 @@ export class Player {
       src.loop = loops > 1;
       src.connect(gain);
       src.start(0, 0, loops > 1 ? buf.duration * loops : undefined);
+      this.soundIds.set(src, assetId);
       this.sounds.push(src);
       src.onended = () => (this.sounds = this.sounds.filter((s) => s !== src));
     });

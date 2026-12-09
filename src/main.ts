@@ -22,7 +22,8 @@ import { rotate, scale } from './geometry';
 import { icon } from './icons';
 import { autoLipSync } from './lipsync';
 import { MenuBar, showContextMenu, type Menu, type MenuEntry, type MenuItem } from './menubar';
-import { createDoc, findSymbol, normalizeDoc, uid, type Doc, type ShapeEl, type SymbolType } from './model';
+import { missingFonts } from './fonts';
+import { createDoc, findSymbol, normalizeDoc, retimeDoc, uid, type Doc, type ShapeEl, type SymbolType } from './model';
 import { alignPanel, colorPanel, infoPanel, swatchesPanel, TOOL_TITLES, transformPanel, type Services } from './panels';
 import { actionsPanel, assetsPanel, framePickerPanel, importFiles, motionEditorPanel, pickFiles } from './panels2';
 import { LibraryPanel } from './react/LibraryPanel';
@@ -41,6 +42,13 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string): T => document.getEl
 
 const app = new App([sampleDoc()]);
 app.notify = toast;
+app.onOpen = (doc) => {
+  const missing = missingFonts(doc);
+  if (!missing.length) return;
+  const msg = `${t('Missing fonts')}: ${missing.join(', ')}. ${t('Text in these fonts is shown with a fallback font until you install them or pick another font in Properties.')}`;
+  app.log(msg);
+  toast(msg);
+};
 const audio = new EditorAudio(app);
 const commands = new Commands();
 const stage = new Stage(app, $<HTMLCanvasElement>('stage'), $('stage-wrap'));
@@ -174,6 +182,7 @@ async function docSettings(): Promise<void> {
     { key: 'fps', label: 'Frame rate', type: 'number', value: d.fps, min: 1, max: 120 },
     { key: 'background', label: 'Stage colour', type: 'color', value: d.background },
     { key: 'scaleContent', label: 'Scale content with stage', type: 'checkbox', value: false },
+    { key: 'scaleSpans', label: 'Scale spans (keep the length in seconds when the frame rate changes)', type: 'checkbox', value: false },
   ]);
   if (!v) return;
   app.edit('Document Settings', () => {
@@ -190,7 +199,8 @@ async function docSettings(): Promise<void> {
     d.name = String(v.name) || d.name;
     d.width = w;
     d.height = hh;
-    d.fps = Number(v.fps);
+    if (v.scaleSpans) retimeDoc(d, Number(v.fps));
+    else d.fps = Number(v.fps);
     d.background = String(v.background);
   });
   stage.fit();
@@ -457,7 +467,7 @@ const TOOL_KEYS: [ToolId, string | undefined][] = [
 const hasSel = () => app.selection.length > 0;
 const nudge = (dx: number, dy: number) => () => app.editSelection('Nudge', (el) => app.moveElement(el, dx, dy));
 const zoomBy = (k: number) => () => stage.zoomAt({ x: stage.wrap.clientWidth / 2, y: stage.wrap.clientHeight / 2 }, k);
-const toggle = (key: 'showGrid' | 'showRulers' | 'snap' | 'snapToGuides' | 'snapToObjects' | 'showGuides' | 'onion' | 'loop' | 'cameraView' | 'muted', label: string) => () => {
+const toggle = (key: 'showGrid' | 'showRulers' | 'snap' | 'snapToGuides' | 'snapToObjects' | 'snapPixels' | 'showGuides' | 'onion' | 'loop' | 'cameraView' | 'muted', label: string) => () => {
   app[key] = !app[key];
   if (key === 'muted' && app.muted) audio.stopAll();
   if (key === 'cameraView' && app.cameraView && !cameraLayer(app)) toast('Add a camera layer to see the camera view');
@@ -550,6 +560,7 @@ commands.register([
   { id: 'view.snapGrid', label: 'Snap to Grid', category: 'View', shortcut: "Ctrl+Shift+'", run: toggle('snap', 'Snap to grid'), checked: () => app.snap },
   { id: 'view.snapGuides', label: 'Snap to Guides', category: 'View', shortcut: 'Ctrl+Shift+;', run: toggle('snapToGuides', 'Snap to guides'), checked: () => app.snapToGuides },
   { id: 'view.snapObjects', label: 'Snap to Objects', category: 'View', shortcut: 'Ctrl+Shift+/', run: toggle('snapToObjects', 'Snap to objects'), checked: () => app.snapToObjects },
+  { id: 'view.snapPixels', label: 'Snap to Pixels', category: 'View', run: toggle('snapPixels', 'Snap to pixels'), checked: () => app.snapPixels },
   { id: 'view.onion', label: 'Onion Skin', category: 'View', shortcut: 'Alt+Shift+O', run: toggle('onion', 'Onion skin'), checked: () => app.onion },
   { id: 'view.onionSettings', label: 'Onion Skin Settings…', category: 'View', run: () => void onionSettings() },
   { id: 'view.camera', label: 'Camera View', category: 'View', run: toggle('cameraView', 'Camera view'), checked: () => app.cameraView },
@@ -880,7 +891,7 @@ const menus: Menu[] = [
       mi('view.rulers'),
       { label: 'Grid', submenu: [mi('view.grid'), mi('view.gridSettings')] },
       { label: 'Guides', submenu: [mi('view.guides'), mi('view.clearGuides')] },
-      { label: 'Snapping', submenu: [mi('view.snapGrid'), mi('view.snapGuides'), mi('view.snapObjects')] },
+      { label: 'Snapping', submenu: [mi('view.snapGrid'), mi('view.snapGuides'), mi('view.snapObjects'), mi('view.snapPixels')] },
       S,
       mi('view.onion'),
       mi('view.onionSettings'),

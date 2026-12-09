@@ -103,7 +103,7 @@ export async function mixSoundtrack(doc: Doc, start: number, end: number, scene?
   for (const s of sounds) {
     const buf = await getSound(s.item).catch(() => null);
     if (!buf) continue;
-    const total = buf.duration * s.loops;
+    const total = Math.min(buf.duration * s.loops, s.length);
     const rel = s.at - t0; // when it starts relative to the range
     if (rel >= duration || rel + total <= 0) continue;
     const src = ctx.createBufferSource();

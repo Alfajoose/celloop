@@ -209,6 +209,8 @@ export class App {
   snap = false;
   snapToGuides = true;
   snapToObjects = true;
+  /** Snap to Pixels: drawing and moving land on whole stage pixels. */
+  snapPixels = false;
   showGuides = true;
   gridSize = 20;
   /** Show the stage through the camera layer. */
@@ -465,7 +467,11 @@ export class App {
     }
     this.emit('ui');
     this.emit('frame');
+    this.onOpen(doc);
   }
+
+  /** Called after a document opens (the editor checks its fonts). */
+  onOpen: (doc: Doc) => void = () => {};
 
   switchTo(index: number): void {
     if (index === this.active || !this.sessions[index]) return;
