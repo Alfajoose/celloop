@@ -33,6 +33,15 @@ class Writer {
   paint(fill: Fill, b: Rect): string {
     if (!fill) return 'none';
     if (typeof fill === 'string') return fill;
+    if (fill.type === 'bitmap') {
+      const item = findItem(this.doc, fill.assetId);
+      if (!item || item.kind !== 'bitmap') return '#808080';
+      const id = this.id('p');
+      this.defs.push(
+        `<pattern id="${id}" patternUnits="userSpaceOnUse" width="${item.width}" height="${item.height}" patternTransform="matrix(${fill.m.map(n).join(' ')})"><image href="${esc(item.src)}" width="${item.width}" height="${item.height}" preserveAspectRatio="none"/></pattern>`,
+      );
+      return `url(#${id})`;
+    }
     const id = this.id('g');
     const { cx, cy, r, a } = gradientFrame(fill, b);
     const stops = fill.stops.map((s) => `<stop offset="${n(Math.min(1, Math.max(0, s.offset)))}" stop-color="${esc(s.color)}"/>`).join('');

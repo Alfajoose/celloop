@@ -7,7 +7,7 @@ import Paper from 'paper/dist/paper-core';
 import { setMatrix } from './evaluate';
 import { mul, type Mat } from './geometry';
 import { normBlend, type BlendMode, type Filter } from './effects';
-import { createTimeline, defaultFx, etf, uid, type BezierEl, type BezierNode, type BitmapItem, type Element, type Fill, type Gradient, type InstanceEl, type StrokeStyle, type SymbolItem, type TextEl } from './model';
+import { createTimeline, defaultFx, etf, fillColor, uid, type BezierEl, type BezierNode, type BitmapItem, type Element, type Fill, type Gradient, type InstanceEl, type StrokeStyle, type SymbolItem, type TextEl } from './model';
 
 export interface SvgImport {
   elements: Element[];
@@ -447,7 +447,7 @@ export function importSVGText(text: string): SvgImport {
     if (!fill && !stroke) return;
     const geo = globalCopy(path);
     if (fill && path.fillRule === 'evenodd' && geo instanceof P.CompoundPath) geo.reorient(false, true);
-    const style = { fill, stroke: typeof stroke === 'string' ? stroke : stroke ? stroke.stops[0]?.color ?? '#000000' : '#000000', strokeWidth: stroke ? r4(strokeW) : 0, dash: undefined as StrokeStyle | undefined };
+    const style = { fill, stroke: typeof stroke === 'string' ? stroke : stroke ? fillColor(stroke) : '#000000', strokeWidth: stroke ? r4(strokeW) : 0, dash: undefined as StrokeStyle | undefined };
     if (stroke && typeof stroke !== 'string') notes.add('Gradient strokes (first colour used)');
     if (path.dashArray?.length) style.dash = path.dashArray[0] < 0.5 ? 'dotted' : 'dashed';
     const elementsOut = out;

@@ -39,7 +39,20 @@ export function gradientFrame(fill: Gradient, b: { x: number; y: number; w: numb
   return { cx: fill.cx ?? b.x + b.w / 2, cy: fill.cy ?? b.y + b.h / 2, r: Math.max(1e-3, fill.r ?? (auto || 1)), a };
 }
 
-export type Fill = string | Gradient | null;
+/** A bitmap fill (Break Apart of a bitmap, or chosen in the Colour panel): the picture tiles across the shape. */
+export interface BitmapFill {
+  type: 'bitmap';
+  assetId: string;
+  /** From the picture (at its library size) to the shape's local space. */
+  m: [number, number, number, number, number, number];
+}
+
+export type Fill = string | Gradient | BitmapFill | null;
+
+export const isBitmapFill = (f: Fill | undefined): f is BitmapFill => !!f && typeof f === 'object' && f.type === 'bitmap';
+export const isGradient = (f: Fill | undefined): f is Gradient => !!f && typeof f === 'object' && f.type !== 'bitmap';
+/** A plain colour standing in for any fill (first gradient stop; grey for a bitmap). */
+export const fillColor = (f: Fill | undefined, d = '#000000'): string => (typeof f === 'string' ? f : isGradient(f) ? f.stops[0]?.color ?? d : f ? '#808080' : d);
 
 export type StrokeStyle = 'solid' | 'dashed' | 'dotted' | 'rough';
 
@@ -624,7 +637,12 @@ function normStyle(s: unknown): Style {
   return {
     stroke: str(r.stroke, '#000000'),
     strokeWidth: num(r.strokeWidth, 1, 0, 500),
-    fill: typeof fill === 'string' || (isObj(fill) && Array.isArray(fill.stops)) ? (fill as Fill) : null,
+    fill:
+      typeof fill === 'string' || (isObj(fill) && Array.isArray(fill.stops))
+        ? (fill as Fill)
+        : isObj(fill) && fill.type === 'bitmap' && typeof fill.assetId === 'string'
+          ? { type: 'bitmap', assetId: fill.assetId, m: Array.isArray(fill.m) && fill.m.length === 6 && fill.m.every((v) => typeof v === 'number' && Number.isFinite(v)) ? (fill.m as BitmapFill['m']) : [1, 0, 0, 1, 0, 0] }
+          : null,
     dash: (['solid', 'dashed', 'dotted', 'rough'] as const).includes(r.dash as StrokeStyle) ? (r.dash as StrokeStyle) : undefined,
     ...((['butt', 'square'] as const).includes(r.cap as 'butt') ? { cap: r.cap as Style['cap'] } : {}),
     ...((['miter', 'bevel'] as const).includes(r.join as 'miter') ? { join: r.join as Style['join'] } : {}),

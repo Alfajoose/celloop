@@ -8,6 +8,8 @@ import { cubicBezierEase, decompose, invert, mul, quadPoint, resample, rotate, s
 import {
   clamp,
   etf,
+  isBitmapFill,
+  type BitmapFill,
   isShape,
   keyframeIndexAt,
   type ColorFx,
@@ -110,7 +112,14 @@ export function lerpStyle(a: Style, b: Style, t: number): Style {
     ...a,
     stroke: lerpColor(a.stroke, b.stroke, t),
     strokeWidth: lerp(a.strokeWidth, b.strokeWidth, t),
-    fill: typeof a.fill === 'string' && typeof b.fill === 'string' ? lerpColor(a.fill, b.fill, t) : t < 0.5 ? a.fill : b.fill,
+    fill:
+      typeof a.fill === 'string' && typeof b.fill === 'string'
+        ? lerpColor(a.fill, b.fill, t)
+        : isBitmapFill(a.fill) && isBitmapFill(b.fill) && a.fill.assetId === b.fill.assetId
+          ? { ...a.fill, m: a.fill.m.map((v, i) => lerp(v, (b.fill as BitmapFill).m[i], t)) as BitmapFill['m'] }
+          : t < 0.5
+            ? a.fill
+            : b.fill,
   };
 }
 

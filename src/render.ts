@@ -98,9 +98,22 @@ export function localBounds(s: ShapeEl): Rect {
   return boundsOfPoints(outlinePoints(s)) ?? { x: 0, y: 0, w: 1, h: 1 };
 }
 
-function paint(ctx: CanvasRenderingContext2D, fill: Fill, bounds: Rect): string | CanvasGradient {
+function paint(ctx: CanvasRenderingContext2D, fill: Fill, bounds: Rect, doc?: Doc): string | CanvasGradient | CanvasPattern {
   if (!fill) return 'transparent';
   if (typeof fill === 'string') return fill;
+  if (fill.type === 'bitmap') {
+    const item = doc && findItem(doc, fill.assetId);
+    const img = item && item.kind === 'bitmap' ? getImage(item) : null;
+    if (!img) return 'rgba(128,128,128,0.5)';
+    const pat = ctx.createPattern(img, 'repeat');
+    if (!pat) return '#808080';
+    // The pattern lives in the shape's local space: its matrix, scaled from natural pixels to the item's size.
+    const kx = item && item.kind === 'bitmap' && img.naturalWidth ? item.width / img.naturalWidth : 1;
+    const ky = item && item.kind === 'bitmap' && img.naturalHeight ? item.height / img.naturalHeight : 1;
+    const [a, b, c, d, e, f] = fill.m;
+    pat.setTransform(new DOMMatrix([a * kx, b * kx, c * ky, d * ky, e, f]));
+    return pat;
+  }
   let g: CanvasGradient;
   const { cx, cy, r, a } = gradientFrame(fill, bounds);
   if (fill.type === 'radial') {
@@ -125,7 +138,7 @@ function applyDash(ctx: CanvasRenderingContext2D, s: ShapeEl): void {
   else ctx.setLineDash([]);
 }
 
-function drawShape(ctx: CanvasRenderingContext2D, s: ShapeEl, outline?: string): void {
+function drawShape(ctx: CanvasRenderingContext2D, s: ShapeEl, outline?: string, doc?: Doc): void {
   const path = shapePath(s);
   if (outline) {
     const t = ctx.getTransform();
@@ -152,7 +165,7 @@ function drawShape(ctx: CanvasRenderingContext2D, s: ShapeEl, outline?: string):
     ctx.fill(path);
   } else {
     if (s.style.fill && s.kind !== 'line') {
-      ctx.fillStyle = paint(ctx, s.style.fill, localBounds(s));
+      ctx.fillStyle = paint(ctx, s.style.fill, localBounds(s), doc);
       ctx.fill(path, 'nonzero');
     }
     if (s.style.strokeWidth > 0) {
@@ -347,7 +360,7 @@ export function drawElement(ctx: CanvasRenderingContext2D, el: Element, elapsed:
   if (el.kind === 'erase') return;
   ctx.save();
   if (el.tf) ctx.transform(...elementMatrix(el.tf));
-  if (isShape(el)) drawShape(ctx, el, outline);
+  if (isShape(el)) drawShape(ctx, el, outline, env.opts.doc);
   else if (el.kind === 'text') drawText(ctx, el, outline);
   else if (el.kind === 'bitmap') drawBitmap(ctx, el, env.opts.doc, outline);
   else if (el.kind === 'group') for (const c of el.children) drawElement(ctx, c, elapsed, env, outline);

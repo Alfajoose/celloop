@@ -288,16 +288,24 @@ function ToolProps({ app }: { app: App }) {
               options={[
                 ['freehand', 'Lasso'],
                 ['polygon', 'Polygon Lasso'],
+                ['wand', 'Magic Wand'],
               ]}
               onChange={(v) => set(() => (o.lassoMode = v))}
             />
           </Row>
-          <Hint>Polygon Lasso: click the corners, then click the first point, double-click or press Enter. Shift adds to the selection.</Hint>
+          {o.lassoMode === 'wand' ? (
+            <>
+              <Slider label="Threshold" value={o.wandThreshold} min={0} max={200} onChange={(v) => set(() => (o.wandThreshold = v))} />
+              <Hint>Magic Wand: click a broken-apart bitmap (Modify › Break Apart) to select the area of similar colour as its own shape. Delete it, or give it a new fill.</Hint>
+            </>
+          ) : (
+            <Hint>Polygon Lasso: click the corners, then click the first point, double-click or press Enter. Shift adds to the selection.</Hint>
+          )}
         </Section>
       );
       break;
     case 'gradient':
-      body = <Hint>Click a shape with a gradient fill. Drag the centre to move the gradient and the yellow handle to rotate and resize it. Double-click to reset.</Hint>;
+      body = <Hint>Click a shape with a gradient or bitmap fill. Drag the centre to move the fill and the yellow handle to rotate and resize it. Double-click to reset.</Hint>;
       break;
     case 'ink':
       body = (

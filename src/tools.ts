@@ -15,6 +15,10 @@ import {
   type Bone,
   type Element,
   type Gradient,
+  type BitmapFill,
+  findItem,
+  isBitmapFill,
+  isGradient,
   type Keyframe,
   type Layer,
   type PathEl,
@@ -23,6 +27,8 @@ import {
   type TextEl,
 } from './model';
 import { bucketFill, GAP_PX } from './paint';
+import { traceMask, wandMask } from './magicWand';
+import { getImage } from './media';
 import { drawElement, elementBounds, elementCorners, hitElement, localBounds, meshGrid, shapePath } from './render';
 import { normRect, shapeOutline } from './shapes';
 
@@ -860,9 +866,70 @@ function lassoTool(st: StageApi): Tool {
     st.invalidate();
   };
 
+  const wand = (p: Point) => {
+    const hit = st.hitTest(p);
+    const fill = hit && isShape(hit.el) ? hit.el.style.fill : null;
+    if (!hit || !isShape(hit.el) || !isBitmapFill(fill)) {
+      app.notify('Magic Wand works on broken-apart bitmaps: select a bitmap and choose Modify › Break Apart');
+      return;
+    }
+    const item = findItem(app.doc, fill.assetId);
+    const img = item && item.kind === 'bitmap' ? getImage(item) : null;
+    if (!item || item.kind !== 'bitmap' || !img || !img.naturalWidth) return;
+    const { layer, el } = hit;
+    // Stage → shape space → picture (library size) → image pixels.
+    const lm = mul(layerMatrix(app.timeline, layer, app.frame), elementMatrix(el.tf));
+    const local = apply(invert(lm), p.x, p.y);
+    const pic = apply(invert(fill.m), local.x, local.y);
+    const W = img.naturalWidth;
+    const H = img.naturalHeight;
+    const kx = W / item.width;
+    const ky = H / item.height;
+    const gx = Math.floor(pic.x * kx);
+    const gy = Math.floor(pic.y * ky);
+    const tx = Math.floor(gx / W);
+    const ty = Math.floor(gy / H);
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const x = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+    x.drawImage(img, 0, 0);
+    const data = x.getImageData(0, 0, W, H);
+    const mask = wandMask(data, gx - tx * W, gy - ty * H, app.opts.wandThreshold);
+    if (!mask) return;
+    const loops = traceMask(mask, W, H).map((l) => {
+      const out: number[] = [];
+      for (let i = 0; i < l.length; i += 2) {
+        const q = apply(fill.m, (l[i] + tx * W) / kx, (l[i + 1] + ty * H) / ky);
+        out.push(q.x, q.y);
+      }
+      return out;
+    });
+    void import('./shapeOps').then((o) => {
+      const id = uid('e');
+      let done = false;
+      app.edit('Magic Wand', () => {
+        const kf = app.editTarget(layer);
+        const idx = kf?.elements.findIndex((e) => e.id === el.id) ?? -1;
+        const cur = kf?.elements[idx];
+        if (!kf || !cur || !isShape(cur)) return;
+        const r = o.splitByRegion(cur, loops, id);
+        if (!r) return;
+        kf.elements.splice(idx, 1, ...(r.rest ? [r.rest] : []), r.inside);
+        done = true;
+      });
+      if (done) {
+        app.selection = [{ layerId: layer.id, id }];
+        app.layerId = layer.id;
+      }
+      app.emit('ui');
+    });
+  };
+
   return {
     cursor: 'crosshair',
     down(p) {
+      if (app.opts.lassoMode === 'wand') return wand(p.t);
       if (app.opts.lassoMode === 'polygon') {
         if (poly && pts.length > 2) {
           const m = mul(st.view(), st.levelM());
@@ -881,7 +948,7 @@ function lassoTool(st: StageApi): Tool {
       if (!p.shift) app.selection = [];
     },
     drag(p) {
-      if (app.opts.lassoMode === 'polygon') return;
+      if (app.opts.lassoMode !== 'freehand') return;
       pts.push(p.t);
       st.invalidate();
     },
@@ -890,7 +957,7 @@ function lassoTool(st: StageApi): Tool {
       if (poly) st.invalidate();
     },
     up(p) {
-      if (app.opts.lassoMode === 'polygon') return;
+      if (app.opts.lassoMode !== 'freehand') return;
       if (pts.length > 2) selectInside(pts, !!p?.shift || app.selection.length > 0);
       pts = [];
       app.emit('ui');
@@ -1581,17 +1648,32 @@ function eyedropperTool(st: StageApi): Tool {
 function gradientTool(st: StageApi): Tool {
   const app = st.app;
   let drag: { item: { layerId: string; id: string }; part: 'center' | 'end'; m: Mat } | null = null;
-
-  const target = (): { layer: Layer; el: ShapeEl; g: Gradient; m: Mat } | null => {
+  const editable = (el: Element): el is ShapeEl => isShape(el) && !!el.style.fill && typeof el.style.fill !== 'string';
+  const sizeOf = (f: BitmapFill) => {
+    const it = findItem(app.doc, f.assetId);
+    return it && it.kind === 'bitmap' ? { w: it.width, h: it.height } : { w: 100, h: 100 };
+  };
+  /** Centre, end handle and (for linear gradients) start, in the shape's local space. */
+  const frame = (el: ShapeEl): { c: Point; e: Point; s: Point; radial: boolean; box?: Point[] } => {
+    const g = el.style.fill as Gradient | BitmapFill;
+    if (g.type === 'bitmap') {
+      const { w, h } = sizeOf(g);
+      const c = apply(g.m, w / 2, h / 2);
+      return { c, e: apply(g.m, w, h / 2), s: apply(g.m, 0, h / 2), radial: false, box: [apply(g.m, 0, 0), apply(g.m, w, 0), apply(g.m, w, h), apply(g.m, 0, h)] };
+    }
+    const f = gradientFrame(g, localBounds(el));
+    return { c: { x: f.cx, y: f.cy }, e: { x: f.cx + Math.cos(f.a) * f.r, y: f.cy + Math.sin(f.a) * f.r }, s: { x: f.cx - Math.cos(f.a) * f.r, y: f.cy - Math.sin(f.a) * f.r }, radial: g.type === 'radial' };
+  };
+  const target = (): { layer: Layer; el: ShapeEl; m: Mat } | null => {
     const sel = app.selectedElements();
     if (sel.length !== 1) return null;
     const { layer, el } = sel[0];
-    if (!isShape(el) || !el.style.fill || typeof el.style.fill === 'string') return null;
-    return { layer, el, g: el.style.fill, m: mul(layerToScreen(st, layer), elementMatrix(el.tf)) };
+    if (!editable(el)) return null;
+    return { layer, el, m: mul(layerToScreen(st, layer), elementMatrix(el.tf)) };
   };
-  const handles = (t: { el: ShapeEl; g: Gradient; m: Mat }) => {
-    const f = gradientFrame(t.g, localBounds(t.el));
-    return { f, c: apply(t.m, f.cx, f.cy), e: apply(t.m, f.cx + Math.cos(f.a) * f.r, f.cy + Math.sin(f.a) * f.r), s: apply(t.m, f.cx - Math.cos(f.a) * f.r, f.cy - Math.sin(f.a) * f.r) };
+  const handles = (t: { el: ShapeEl; m: Mat }) => {
+    const f = frame(t.el);
+    return { c: apply(t.m, f.c.x, f.c.y), e: apply(t.m, f.e.x, f.e.y), s: apply(t.m, f.s.x, f.s.y), radial: f.radial, box: f.box?.map((q) => apply(t.m, q.x, q.y)) };
   };
 
   return {
@@ -1603,35 +1685,59 @@ function gradientTool(st: StageApi): Tool {
         const part = Math.hypot(p.screen.x - h.e.x, p.screen.y - h.e.y) < 9 ? 'end' : Math.hypot(p.screen.x - h.c.x, p.screen.y - h.c.y) < 9 ? 'center' : null;
         if (part) {
           drag = { item: app.selection[0], part, m: invert(t.m) };
-          app.beginGesture('Gradient Transform');
+          app.beginGesture(isBitmapFill(t.el.style.fill) ? 'Bitmap Fill Transform' : 'Gradient Transform');
           return;
         }
       }
       const hit = st.hitTest(p.t);
-      if (hit && isShape(hit.el) && hit.el.style.fill && typeof hit.el.style.fill !== 'string') {
+      if (hit && editable(hit.el)) {
         app.selection = [{ layerId: hit.layer.id, id: hit.el.id }];
         app.layerId = hit.layer.id;
       } else {
         app.selection = [];
-        if (hit) app.notify('Gradient Transform works on shapes with a gradient fill');
+        if (hit) app.notify('Gradient Transform works on shapes with a gradient or bitmap fill');
       }
       app.emit('ui');
     },
     drag(p) {
       if (!drag) return;
       const el = app.editableElement(drag.item);
-      if (!el || !isShape(el) || !el.style.fill || typeof el.style.fill === 'string') return;
-      const g = el.style.fill;
+      if (!el || !editable(el)) return;
+      const g = el.style.fill as Gradient | BitmapFill;
       const q = apply(drag.m, p.screen.x, p.screen.y);
-      const f = gradientFrame(g, localBounds(el));
-      if (drag.part === 'center') {
+      const f = frame(el);
+      if (g.type === 'bitmap') {
+        const m = g.m;
+        if (drag.part === 'center') {
+          m[4] += q.x - f.c.x;
+          m[5] += q.y - f.c.y;
+        } else {
+          // Rotate and scale about the centre: the complex ratio of the new end to the old one.
+          const ux = f.e.x - f.c.x;
+          const uy = f.e.y - f.c.y;
+          const vx = q.x - f.c.x;
+          const vy = q.y - f.c.y;
+          const d = ux * ux + uy * uy || 1;
+          const zr = (vx * ux + vy * uy) / d;
+          const zi = (vy * ux - vx * uy) / d;
+          const [a, b, c, dd] = m;
+          m[0] = a * zr - b * zi;
+          m[1] = a * zi + b * zr;
+          m[2] = c * zr - dd * zi;
+          m[3] = c * zi + dd * zr;
+          const { w, h } = sizeOf(g);
+          const nc = apply(m, w / 2, h / 2);
+          m[4] += f.c.x - nc.x;
+          m[5] += f.c.y - nc.y;
+        }
+      } else if (drag.part === 'center') {
         g.cx = q.x;
         g.cy = q.y;
       } else {
-        g.cx = f.cx;
-        g.cy = f.cy;
-        g.r = Math.max(1, Math.hypot(q.x - f.cx, q.y - f.cy));
-        g.angle = Math.round(((Math.atan2(q.y - f.cy, q.x - f.cx) * 180) / Math.PI) * 10) / 10;
+        g.cx = f.c.x;
+        g.cy = f.c.y;
+        g.r = Math.max(1, Math.hypot(q.x - f.c.x, q.y - f.c.y));
+        g.angle = Math.round(((Math.atan2(q.y - f.c.y, q.x - f.c.x) * 180) / Math.PI) * 10) / 10;
       }
       app.emit('frame');
     },
@@ -1650,10 +1756,13 @@ function gradientTool(st: StageApi): Tool {
       const t = target();
       if (!t) return;
       app.editSelection('Reset Gradient', (el) => {
-        if (isShape(el) && el.style.fill && typeof el.style.fill !== 'string') {
-          delete el.style.fill.cx;
-          delete el.style.fill.cy;
-          delete el.style.fill.r;
+        if (!isShape(el)) return;
+        const g = el.style.fill;
+        if (isBitmapFill(g)) g.m = [1, 0, 0, 1, 0, 0];
+        else if (isGradient(g)) {
+          delete g.cx;
+          delete g.cy;
+          delete g.r;
         }
       });
     },
@@ -1663,7 +1772,8 @@ function gradientTool(st: StageApi): Tool {
       const h = handles(t);
       ctx.strokeStyle = ACCENT;
       ctx.lineWidth = 1;
-      if (t.g.type === 'radial') {
+      if (h.box) strokePoly(ctx, [...h.box, h.box[0]]);
+      else if (h.radial) {
         ctx.beginPath();
         ctx.arc(h.c.x, h.c.y, Math.hypot(h.e.x - h.c.x, h.e.y - h.c.y), 0, Math.PI * 2);
         ctx.stroke();

@@ -12,7 +12,7 @@ import { autoDetectRenderer, ColorMatrixFilter, Container, FillGradient, Graphic
 import { cameraMatrix, elementMatrix, findLayer, instanceElapsed, layerMatrix, layerVisible, resolveLayer, symbolFrame } from './evaluate';
 import { boundsOfPoints, mul, scale as scaleM, translate, type Mat, type Rect } from './geometry';
 import { getImage } from './media';
-import { findItem, findSymbol, gradientFrame, isShape, type Element, type InstanceEl, type Layer, type ShapeEl, type Timeline } from './model';
+import { findItem, findSymbol, gradientFrame, isBitmapFill, isShape, type Element, type InstanceEl, type Layer, type ShapeEl, type Timeline } from './model';
 import { drawElement, drawLayerContent, elementBounds, renderTimeline, textMetrics, type RenderOptions } from './render';
 import { buildShape, isFilledStroke, outlinePoints } from './shapes';
 
@@ -28,6 +28,7 @@ const detScale = (m: Mat) => Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1
 /** Shapes PixiJS draws natively, with the same result as Canvas 2D. */
 function nativeShape(s: ShapeEl): boolean {
   if (s.cuts?.length) return false;
+  if (isBitmapFill(s.style.fill)) return false; // bitmap fills: drawn by Canvas 2D
   if (s.kind === 'bezier' && s.contours?.length) return false; // holes
   if (s.style.dash === 'dashed' || s.style.dash === 'dotted' || s.style.dash === 'rough') return false;
   return true;
@@ -52,7 +53,7 @@ function shapeContext(s: ShapeEl): GraphicsContext {
     path();
     const f = s.style.fill;
     if (typeof f === 'string') g.fill(f);
-    else {
+    else if (f.type !== 'bitmap') {
       const b = localBounds(s);
       const { cx, cy, r, a } = gradientFrame(f, b);
       const colorStops = f.stops.map((st) => ({ offset: Math.min(1, Math.max(0, st.offset)), color: st.color }));

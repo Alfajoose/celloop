@@ -8,8 +8,12 @@ import { apply, mul, rotate, scale, translate, unionRects, type Mat, type Point 
 import { icon } from './icons';
 import {
   clone,
+  fillColor,
   insertKeyframe,
+  isBitmapFill,
+  isGradient,
   isShape,
+  type BitmapItem,
   type Ease,
   type Element,
   type Fill,
@@ -75,7 +79,7 @@ function panel(id: string, title: string, iconName: string, build: (el: HTMLElem
   };
 }
 
-const fillHex = (f: Fill): string => (typeof f === 'string' ? f : f ? f.stops[0]?.color ?? '#000000' : '#000000');
+const fillHex = (f: Fill): string => fillColor(f);
 
 // ---------------------------------------------------------------------------
 // Properties
@@ -134,7 +138,7 @@ export function colorPanel(app: App): PanelDef {
     const o = app.opts;
     const applyFill = (f: Fill, label = 'Fill Colour') => {
       if (target === 'stroke') {
-        const c = typeof f === 'string' ? f : f ? f.stops[0].color : o.strokeColor;
+        const c = f ? fillColor(f) : o.strokeColor;
         o.strokeColor = c;
         if (app.selection.length) app.editSelection('Stroke Colour', (x) => isShape(x) && (x.style.stroke = c));
       } else {
@@ -152,7 +156,7 @@ export function colorPanel(app: App): PanelDef {
     const chip = (which: 'stroke' | 'fill') => {
       const b = h('button', { class: `chip ${which}${target === which ? ' active' : ''}`, title: which === 'stroke' ? 'Stroke colour' : 'Fill colour' });
       const c = which === 'stroke' ? o.strokeColor : o.fillColor;
-      b.style.background = typeof c === 'string' ? c : c ? gradientCss(c) : 'repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0/8px 8px';
+      b.style.background = typeof c === 'string' ? c : isGradient(c) ? gradientCss(c) : isBitmapFill(c) ? bitmapCss(app, c.assetId) : 'repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0/8px 8px';
       b.addEventListener('click', () => {
         target = which;
         app.emit('ui');
@@ -179,22 +183,38 @@ export function colorPanel(app: App): PanelDef {
       ),
     );
     const cur = target === 'stroke' ? o.strokeColor : o.fillColor;
+    const bitmaps = app.doc.library.filter((i): i is BitmapItem => i.kind === 'bitmap');
     const type = cur === null ? 'none' : typeof cur === 'string' ? 'solid' : cur.type;
     el.append(
       row(
         'Colour type',
-        select(type, target === 'stroke' ? [['solid', 'Solid colour']] : [['none', 'None'], ['solid', 'Solid colour'], ['linear', 'Linear gradient'], ['radial', 'Radial gradient']], (v) => {
-          if (v === 'none') applyFill(null);
-          else if (v === 'solid') applyFill(fillHex(cur));
-          else applyFill({ type: v as Gradient['type'], angle: 0, stops: typeof cur === 'object' && cur ? cur.stops : [{ offset: 0, color: fillHex(cur) }, { offset: 1, color: '#ffffff' }] }, 'Gradient');
-        }),
+        select(
+          type,
+          target === 'stroke'
+            ? [['solid', 'Solid colour']]
+            : [['none', 'None'], ['solid', 'Solid colour'], ['linear', 'Linear gradient'], ['radial', 'Radial gradient'], ...(bitmaps.length ? ([['bitmap', 'Bitmap fill']] as [string, string][]) : [])],
+          (v) => {
+            if (v === 'none') applyFill(null);
+            else if (v === 'solid') applyFill(fillHex(cur));
+            else if (v === 'bitmap') applyFill({ type: 'bitmap', assetId: bitmaps[0].id, m: [1, 0, 0, 1, 0, 0] }, 'Bitmap Fill');
+            else applyFill({ type: v as Gradient['type'], angle: 0, stops: isGradient(cur) ? cur.stops : [{ offset: 0, color: fillHex(cur) }, { offset: 1, color: '#ffffff' }] }, 'Gradient');
+          },
+        ),
       ),
     );
     if (type === 'solid' || target === 'stroke') {
       const hex = fillHex(cur);
       const input = text(hex, (v) => /^#?[0-9a-f]{6}$/i.test(v) && applyFill(v.startsWith('#') ? v : `#${v}`));
       el.append(h('div', { class: 'grid2' }, row('Colour', color(hex, (v) => applyFill(v))), row('Hex', input)));
-    } else if (cur && typeof cur === 'object') {
+    } else if (isBitmapFill(cur)) {
+      el.append(
+        row(
+          'Bitmap',
+          select(cur.assetId, bitmaps.map((b): [string, string] => [b.id, b.name]), (v) => applyFill({ ...clone(cur), assetId: v }, 'Bitmap Fill')),
+        ),
+        hint('The picture tiles across the shape. Move, scale and rotate it with the Gradient Transform tool (F).'),
+      );
+    } else if (isGradient(cur)) {
       const g = clone(cur);
       const bar = h('div', { class: 'gradient-bar' });
       bar.style.background = `linear-gradient(90deg, ${g.stops.map((s) => `${s.color} ${s.offset * 100}%`).join(', ')})`;
@@ -223,6 +243,11 @@ export function colorPanel(app: App): PanelDef {
     }
     el.append(hint(app.selection.length ? 'Changes apply to the selection and new shapes.' : 'Changes apply to new shapes.'));
   });
+}
+
+function bitmapCss(app: App, id: string): string {
+  const it = app.doc.library.find((i) => i.id === id);
+  return it && it.kind === 'bitmap' ? `url("${it.src}") center / cover` : '#808080';
 }
 
 function gradientCss(g: Gradient): string {

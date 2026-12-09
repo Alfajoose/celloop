@@ -130,6 +130,7 @@ module.exports = function buildFixture() {
         { id: 'line', kind: 'line', x: 380, y: 220, w: 60, h: 40, style: style(null, '#37474f', 5) },
         { id: 'label', kind: 'text', x: 460, y: 215, text: 'Hello\nCreateJS', font: 'Arial', size: 20, color: '#263238', bold: false, italic: true, align: 'left', lineHeight: 1.3 },
         { id: 'pic', kind: 'bitmap', assetId: 'bmp_pic', w: 96, h: 72, tf: T(540, 300) },
+        { id: 'bfill', kind: 'rect', x: 0, y: 0, w: 90, h: 50, radius: 8, style: style({ type: 'bitmap', assetId: 'bmp_pic', m: [0.5, 0.2, -0.2, 0.5, 3, 4] }, '#000000', 2), tf: T(20, 400) },
         { id: 'grp', kind: 'group', tf: T(20, 300, { r: 10 }), children: [{ id: 'g1', kind: 'rect', x: 0, y: 0, w: 40, h: 30, radius: 0, style: style('#90caf9', '#0d47a1', 2) }, { id: 'g2', kind: 'oval', x: 30, y: 10, w: 30, h: 30, start: 0, end: 360, inner: 0, style: style('#ef9a9a', '#b71c1c', 2) }] },
         { id: 'cutme', kind: 'rect', x: 80, y: 300, w: 60, h: 50, radius: 0, style: style('#a1887f', '#3e2723', 2), cuts: [{ pts: [100, 310, 130, 310, 130, 340, 100, 340] }] },
         { id: 'pie', kind: 'oval', x: 160, y: 300, w: 60, h: 60, start: 30, end: 300, inner: 0.4, style: style('#ce93d8', '#4a148c', 2) },

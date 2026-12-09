@@ -461,3 +461,34 @@ export function clipPaint(mark: ShapeEl, others: { id: string; kind: string }[],
   const fill = isFilledStroke(mark) ? mark.style.stroke : mark.style.fill;
   return fromLayer(area, { ...mark, tf: undefined } as ShapeEl, mark.id, { stroke: '', strokeWidth: 0, fill });
 }
+
+/**
+ * Magic Wand: split a shape's fill by a region (closed loops in the shape's
+ * local space, flat x, y lists). Returns the part inside the region (new id)
+ * and what is left (keeps the shape's id; null when nothing is left).
+ */
+export function splitByRegion(el: ShapeEl, loops: number[][], newId: string): { inside: BezierEl; rest: ShapeEl | null } | null {
+  if (!loops.length) return null;
+  const d = new PathData(null, 4);
+  for (const l of loops) {
+    for (let i = 0; i < l.length; i += 2) (i ? d.lineTo(l[i], l[i + 1]) : d.moveTo(l[i], l[i + 1]));
+    d.closePath();
+  }
+  const region = new (P().CompoundPath)({ pathData: d.toString(), insert: false, fillRule: 'evenodd' });
+  const area = areaOf(el);
+  const inPart = area.intersect(region, { insert: false });
+  if (empty(inPart)) return null;
+  const restPart = area.subtract(region, { insert: false });
+  const style = noStroke(el.style);
+  const inside = toBezier(childPaths(inPart), el, newId, style, true);
+  if (!inside) return null;
+  delete inside.cuts;
+  let rest: ShapeEl | null = empty(restPart) ? null : toBezier(childPaths(restPart), el, el.id, clone(el.style), true);
+  if (rest) delete rest.cuts;
+  if (!rest && el.style.stroke && el.style.strokeWidth > 0) {
+    // The fill is gone but the outline stays.
+    rest = clone(el);
+    rest.style.fill = null;
+  }
+  return { inside, rest };
+}

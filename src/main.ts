@@ -23,7 +23,7 @@ import { icon } from './icons';
 import { autoLipSync } from './lipsync';
 import { MenuBar, showContextMenu, type Menu, type MenuEntry, type MenuItem } from './menubar';
 import { missingFonts } from './fonts';
-import { createDoc, findSymbol, normalizeDoc, retimeDoc, uid, type Doc, type ShapeEl, type SymbolType } from './model';
+import { createDoc, fillColor, findSymbol, normalizeDoc, retimeDoc, uid, type Doc, type ShapeEl, type SymbolType } from './model';
 import { alignPanel, colorPanel, infoPanel, swatchesPanel, TOOL_TITLES, transformPanel, type Services } from './panels';
 import { actionsPanel, assetsPanel, framePickerPanel, importFiles, motionEditorPanel, pickFiles } from './panels2';
 import { LibraryPanel } from './react/LibraryPanel';
@@ -1109,7 +1109,7 @@ function updateToolbar(): void {
   if (stroke) stroke.value = app.opts.strokeColor.slice(0, 7);
   if (fill) {
     const f = app.opts.fillColor;
-    fill.value = (typeof f === 'string' ? f : f?.stops[0]?.color ?? '#ffffff').slice(0, 7);
+    fill.value = fillColor(f, '#ffffff').slice(0, 7);
     fill.classList.toggle('off', !app.opts.fillOn);
   }
   const obj = bar.querySelector<HTMLElement>('[data-toggle="object"]');

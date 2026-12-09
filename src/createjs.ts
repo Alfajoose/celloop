@@ -31,6 +31,7 @@ import {
   etf,
   findItem,
   findSymbol,
+  isBitmapFill,
   isShape,
   labels as timelineLabels,
   walkElements,
@@ -167,6 +168,7 @@ export function shapeGraphics(s: ShapeEl): string {
   }
   const fill = s.kind === 'line' ? null : s.style.fill;
   if (typeof fill === 'string') g.add(`.f(${js(fill)})`);
+  else if (fill?.type === 'bitmap') g.add(`.bf(cl.img(${js(fill.assetId)}),"repeat",cl.bm(${js(fill.assetId)},${fill.m.map((v) => num(v, 4)).join(',')}))`);
   else if (fill) {
     const b = localBounds(s);
     const { cx, cy, r, a } = gradientFrame(fill, b);
@@ -1211,6 +1213,12 @@ const RUNTIME = String.raw`var cl = window.cl = {
 		if (im) return im;
 		var c = document.createElement("canvas"); c.width = c.height = 1; return c;
 	},
+	/** Bitmap-fill matrix: the fill's matrix, from the library size of the picture to the loaded image's pixels. */
+	bm: function(id, a, b, c, d, e, f) {
+		var im = cl.img(id), it = lib.bitmapSizes && lib.bitmapSizes[id];
+		var kx = it && im.width ? it[0] / im.width : 1, ky = it && im.height ? it[1] / im.height : 1;
+		return new cjs.Matrix2D(a * kx, b * kx, c * ky, d * ky, e, f);
+	},
 	set: function(o, props) { for (var k in props) o[k] = props[k]; return o; },
 	group: function(kids) { var c = new cjs.Container(); for (var i = 0; i < kids.length; i++) c.addChild(kids[i]); return c; },
 	text: function(text, font, color, lineHeight, align) {
@@ -1417,7 +1425,11 @@ export function translateToCreateJS(doc: Doc): CreateJSPublish {
     for (const l of tl.layers)
       for (const k of l.keyframes) {
         if (k.sound) usedSounds.add(k.sound.assetId);
-        for (const e of walkElements(k.elements)) if (e.kind === 'bitmap') usedBitmaps.add(e.assetId);
+        for (const e of walkElements(k.elements)) {
+          if (e.kind === 'bitmap') usedBitmaps.add(e.assetId);
+          const bf = isShape(e) ? e.style.fill : null;
+          if (isBitmapFill(bf)) usedBitmaps.add(bf.assetId);
+        }
       }
   };
   for (const s of doc.scenes) scanTl(s.timeline);
@@ -1477,6 +1489,7 @@ var p; // shortcut to the prototype of each class
 
 lib.properties = ${js(properties)};
 lib.images = lib.images || {};
+lib.bitmapSizes = ${js(Object.fromEntries(doc.library.flatMap((it) => (it.kind === 'bitmap' ? [[it.id, [it.width, it.height]]] : []))))};
 
 ${classes.join('\n\n')}
 

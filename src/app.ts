@@ -20,6 +20,7 @@ import {
   createTimeline,
   defaultFx,
   etf,
+  findItem,
   findSymbol,
   insertKeyframe,
   isShape,
@@ -129,7 +130,9 @@ export interface ToolOptions {
   eraserMode: 'normal' | 'fills' | 'lines' | 'selectedFills' | 'inside' | 'faucet' | 'objects';
   brushMode: 'normal' | 'fills' | 'behind' | 'selection' | 'inside';
   pencilMode: 'straighten' | 'smooth' | 'ink';
-  lassoMode: 'freehand' | 'polygon';
+  lassoMode: 'freehand' | 'polygon' | 'wand';
+  /** Magic Wand: how different a colour may be and still be picked (0..200). */
+  wandThreshold: number;
   eraserSize: number;
   rectRadius: number;
   ovalStart: number;
@@ -179,6 +182,7 @@ export class App {
     brushMode: 'normal',
     pencilMode: 'ink',
     lassoMode: 'freehand',
+    wandThreshold: 20,
     eraserSize: 16,
     rectRadius: 0,
     ovalStart: 0,
@@ -895,6 +899,23 @@ export class App {
             for (const e of r.elements) if (e.kind !== 'erase') parts.push(place(e, lm));
           }
         } else if (cur.kind === 'text' && cur.text.length > 1) parts = this.splitText(cur);
+        else if (cur.kind === 'bitmap' && !cur.mesh) {
+          // A bitmap becomes a shape filled with the picture (Magic Wand and the Gradient Transform tool work on it).
+          const item = findItem(this.doc, cur.assetId);
+          if (!item || item.kind !== 'bitmap') continue;
+          const shape: Element = {
+            id: uid('e'),
+            kind: 'rect',
+            x: 0,
+            y: 0,
+            w: cur.w,
+            h: cur.h,
+            radius: 0,
+            style: { stroke: '', strokeWidth: 0, fill: { type: 'bitmap', assetId: item.id, m: [cur.w / Math.max(1, item.width), 0, 0, cur.h / Math.max(1, item.height), 0, 0] } },
+          };
+          if (cur.tf) shape.tf = clone(cur.tf);
+          parts = [shape];
+        }
         if (!parts) continue;
         kf.elements.splice(idx, 1, ...parts);
         newSel.push(...parts.map((p) => ({ layerId: layer.id, id: p.id })));
