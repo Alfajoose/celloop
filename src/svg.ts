@@ -3,7 +3,7 @@
 // gradients, text and images, with masks, erasing, colour effects, filters
 // and blend modes expressed as SVG masks, filters and mix-blend-mode.
 
-import { compositeOp, type Filter } from './effects';
+import { compositeOp, isPixelFilter, pixelFilterList, stopAt, type Filter, type FilterStop } from './effects';
 import { cameraMatrix, elementMatrix, findLayer, instanceElapsed, layerMatrix, layerVisible, resolveLayer, symbolFrame } from './evaluate';
 import { boundsOfPoints, invert, mul, type Mat, type Point, type Rect } from './geometry';
 import { findItem, findSymbol, gradientFrame, isShape, type BitmapEl, type Doc, type Element, type Fill, type InstanceEl, type Layer, type ShapeEl, type TextEl, type Timeline } from './model';
@@ -188,8 +188,75 @@ class Writer {
       parts.push(`<feComponentTransfer in="${last}" result="${o}"><feFuncR ${f}/><feFuncG ${f}/><feFuncB ${f}/></feComponentTransfer>`);
       last = o;
     };
+    // Bevels and gradient glows first, like the other renderers (see pixelFilters).
+    for (const f of pixelFilterList(el.filters)) {
+      const r = (f.angle * Math.PI) / 180;
+      const v = vec(Math.cos(r) * f.distance, Math.sin(r) * f.distance);
+      const moved = (sx: number) => {
+        const b = next();
+        const o = next();
+        parts.push(`<feGaussianBlur in="SourceAlpha" stdDeviation="${len(f.blur / 2)}" result="${b}"/>`, `<feOffset in="${b}" dx="${n(v.x * sx)}" dy="${n(v.y * sx)}" result="${o}"/>`);
+        return o;
+      };
+      const layers: string[] = [];
+      /** An alpha signal (0..1) coloured through gradient stops: the alpha is copied to RGB, then looked up. */
+      const lookup = (sig: string, stops: FilterStop[]) => {
+        const m = next();
+        const o = next();
+        const N = 32;
+        const tab = [0, 1, 2, 3].map((ch) => {
+          const vals: string[] = [];
+          for (let i = 0; i <= N; i++) vals.push(n(stopAt(stops, i / N)[ch]));
+          return vals.join(' ');
+        });
+        parts.push(
+          `<feColorMatrix in="${sig}" type="matrix" values="0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0" result="${m}"/>`,
+          `<feComponentTransfer in="${m}" result="${o}"><feFuncR type="table" tableValues="${tab[0]}"/><feFuncG type="table" tableValues="${tab[1]}"/><feFuncB type="table" tableValues="${tab[2]}"/><feFuncA type="table" tableValues="${tab[3]}"/></feComponentTransfer>`,
+        );
+        return o;
+      };
+      const arith = (a: string, b: string, k2: number, k3: number, k4 = 0) => {
+        const o = next();
+        parts.push(`<feComposite in="${a}" in2="${b}" operator="arithmetic" k1="0" k2="${n(k2)}" k3="${n(k3)}" k4="${n(k4)}" result="${o}"/>`);
+        return o;
+      };
+      if (f.kind === 'bevel') {
+        const L = moved(-1);
+        const S = moved(1);
+        for (const [a, b, col, al] of [
+          [S, L, f.shadow, f.shadowAlpha],
+          [L, S, f.highlight, f.highlightAlpha],
+        ] as [string, string, string, number][]) {
+          const sig = arith(a, b, f.strength, -f.strength);
+          const fl = next();
+          const o = next();
+          parts.push(`<feFlood flood-color="${esc(col)}" flood-opacity="${n(al)}" result="${fl}"/>`, `<feComposite in="${fl}" in2="${sig}" operator="in" result="${o}"/>`);
+          layers.push(o);
+        }
+      } else if (f.kind === 'gradientBevel') {
+        const L = moved(-1);
+        const S = moved(1);
+        // t = (1 - v) / 2 with v = (L - S) · strength, clamped by the filter.
+        layers.push(lookup(arith(S, L, f.strength / 2, -f.strength / 2, 0.5), f.stops));
+      } else {
+        const G = moved(1);
+        // Inner glows grow from the edge inwards: 1 - G.
+        const sig = f.type === 'inner' ? arith(G, G, -f.strength, 0, f.strength) : arith(G, G, f.strength, 0);
+        layers.push(lookup(sig, f.stops));
+      }
+      // Where the effect shows: inside the artwork, outside it, or both.
+      const shown = layers.map((l) => {
+        if (f.type === 'full') return l;
+        const o = next();
+        parts.push(`<feComposite in="${l}" in2="SourceAlpha" operator="${f.type === 'inner' ? 'in' : 'out'}" result="${o}"/>`);
+        return o;
+      });
+      const out = next();
+      parts.push(`<feMerge result="${out}">${f.knockout ? '' : `<feMergeNode in="${last}"/>`}${shown.map((l) => `<feMergeNode in="${l}"/>`).join('')}</feMerge>`);
+      last = out;
+    }
     for (const f of (el.filters ?? []) as Filter[]) {
-      if (!f.on) continue;
+      if (!f.on || isPixelFilter(f)) continue;
       if (f.kind === 'blur' && f.amount > 0) {
         const o = next();
         parts.push(`<feGaussianBlur in="${last}" stdDeviation="${len(f.amount)}" result="${o}"/>`);

@@ -1,7 +1,7 @@
 // Rendering of timelines and elements. The same code draws the editor stage,
 // exports and the published player, so the picture always matches.
 
-import { compositeOp, filterCSS } from './effects';
+import { compositeOp, filterCSS, pixelFilterList, pixelFilters } from './effects';
 import {
   cameraMatrix,
   elementMatrix,
@@ -306,13 +306,21 @@ function drawInstance(ctx: CanvasRenderingContext2D, el: InstanceEl, elapsed: nu
     const op = compositeOp(el.blend);
     if (filter || op !== 'source-over') composite = { filter, op };
   }
+  const px = env.opts.outline ? [] : pixelFilterList(el.filters);
+  if (px.length && !composite) composite = { filter: '', op: 'source-over' };
+  const T0 = ctx.getTransform();
+  const kx = Math.sqrt(Math.abs(T0.a * T0.d - T0.b * T0.c));
   if (!needsFx && !composite) draw(ctx);
   else
     offscreen(
       ctx,
       draw,
-      needsFx
+      needsFx || px.length
         ? (o) => {
+            if (!needsFx) {
+              pixelFilters(o.canvas, px, kx);
+              return;
+            }
             o.setTransform(1, 0, 0, 1, 0, 0);
             o.globalCompositeOperation = 'source-atop';
             if (fx.tint && fx.tintAmount > 0) {
@@ -325,6 +333,9 @@ function drawInstance(ctx: CanvasRenderingContext2D, el: InstanceEl, elapsed: nu
               o.fillStyle = fx.brightness > 0 ? '#ffffff' : '#000000';
               o.fillRect(0, 0, o.canvas.width, o.canvas.height);
             }
+            o.globalCompositeOperation = 'source-over';
+            o.globalAlpha = 1;
+            if (px.length) pixelFilters(o.canvas, px, kx);
           }
         : undefined,
       composite,

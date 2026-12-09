@@ -12,7 +12,7 @@
 // instead of drifting.
 
 import { namedEase } from './eases';
-import { compositeOp, filterCSS } from './effects';
+import { compositeOp, filterCSS, pixelFilterList, pixelFilters } from './effects';
 import createjsSource from 'createjs/builds/1.0.0/createjs.min.js?raw';
 import {
   cameraMatrix,
@@ -758,7 +758,10 @@ class Translator {
         }
         const c: Record<string, string> = {};
         const use = this.effectUse(el);
-        if (use.filters) c.clFx = js(filterCSS(el.filters, 1));
+        if (use.filters) {
+          c.clFx = js(filterCSS(el.filters, 1));
+          c.clPx = JSON.stringify(pixelFilterList(el.filters));
+        }
         if (use.blend) c.compositeOperation = js(compositeOp(el.blend));
         let sf: number | undefined;
         if (sym.type === 'graphic') {
@@ -801,7 +804,7 @@ class Translator {
         for (const k of l.keyframes)
           for (const e of walkElements(k.elements))
             if (e.kind === 'instance' && e.id === el.id) {
-              if (filterCSS(e.filters)) use.filters = true;
+              if (filterCSS(e.filters) || pixelFilterList(e.filters).length) use.filters = true;
               if (e.blend) use.blend = true;
             }
     };
@@ -1249,6 +1252,7 @@ const RUNTIME = String.raw`var cl = window.cl = {
 			var x = c.getContext("2d");
 			x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height); x.setTransform(t);
 			var r = draw.call(this, x, ignoreCache);
+			if (o.clPx && o.clPx.length) cl.px(c, o.clPx, k);
 			ctx.save();
 			ctx.setTransform(1, 0, 0, 1, 0, 0);
 			if (o.clFx && "filter" in ctx) ctx.filter = o.clFx.replace(/(-?[\d.]+)px/g, function(m, v) { return (v * k) + "px"; });
@@ -1259,6 +1263,8 @@ const RUNTIME = String.raw`var cl = window.cl = {
 		};
 		return o;
 	},
+	/** Bevel, Gradient Glow and Gradient Bevel on the flattened pixels (the editor's own pass). */
+	px: ${pixelFilters.toString()},
 	/** Named eases (power, sine, expo, circ, back, elastic, bounce): the editor's own formulas. */
 	ease: function(name) { var f = ${namedEase.toString()}; return function(p) { return f(name, p); }; },
 	/** Custom easing curve from the Motion Editor (cubic Bézier, like CSS). */

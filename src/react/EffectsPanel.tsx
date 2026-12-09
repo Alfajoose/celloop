@@ -1,9 +1,53 @@
 // Effects panel (React): filters and blend modes for symbol instances.
 
 import type { App } from '../app';
-import { BLEND_MODES, defaultFilter, FILTER_NAMES, type BlendMode, type Filter, type FilterKind } from '../effects';
+import { BLEND_MODES, defaultFilter, FILTER_NAMES, type BevelType, type BlendMode, type Filter, type FilterKind, type FilterStop } from '../effects';
 import type { InstanceEl } from '../model';
 import { Button, Check, ColorInput, Hint, Row, Section, Select, Slider } from './kit';
+
+const BEVEL_TYPES: [BevelType, string][] = [
+  ['inner', 'Inner'],
+  ['outer', 'Outer'],
+  ['full', 'Full'],
+];
+
+/** Gradient stops of a Gradient Glow / Gradient Bevel: colour, opacity and position of each. */
+function StopsEditor({ stops, set }: { stops: FilterStop[]; set: (stops: FilterStop[]) => void }) {
+  const change = (i: number, p: Partial<FilterStop>) => set(stops.map((s, j) => (j === i ? { ...s, ...p } : { ...s })).sort((a, b) => a.offset - b.offset));
+  return (
+    <>
+      <div className="filter-gradient" style={{ height: 12, borderRadius: 3, margin: '4px 0', background: `linear-gradient(90deg, ${stops.map((s) => `${s.color}${Math.round(s.alpha * 255).toString(16).padStart(2, '0')} ${Math.round(s.offset * 100)}%`).join(', ')}), repeating-conic-gradient(#999 0 25%, #ddd 0 50%) 0 0 / 8px 8px` }} />
+      {stops.map((s, i) => (
+        <Row key={i} label={`${Math.round(s.offset * 100)}%`}>
+          <ColorInput value={s.color} onChange={(v) => change(i, { color: v })} />
+          <input type="range" min={0} max={100} value={Math.round(s.alpha * 100)} title="Opacity" onChange={(e) => change(i, { alpha: Number(e.target.value) / 100 })} />
+          <input type="number" min={0} max={100} value={Math.round(s.offset * 100)} title="Position" style={{ width: 48 }} onChange={(e) => change(i, { offset: Math.min(1, Math.max(0, Number(e.target.value) / 100)) })} />
+          {stops.length > 2 && (
+            <Button title="Remove stop" onClick={() => set(stops.filter((_, j) => j !== i))}>
+              ×
+            </Button>
+          )}
+        </Row>
+      ))}
+      {stops.length < 16 && (
+        <Button
+          onClick={() => {
+            // A new stop halfway along the widest gap.
+            let gap = 0;
+            let at = 0.5;
+            for (let i = 0; i + 1 < stops.length; i++) if (stops[i + 1].offset - stops[i].offset > gap) {
+              gap = stops[i + 1].offset - stops[i].offset;
+              at = (stops[i].offset + stops[i + 1].offset) / 2;
+            }
+            set([...stops, { offset: at, color: '#ffffff', alpha: 1 }].sort((a, b) => a.offset - b.offset));
+          }}
+        >
+          Add stop
+        </Button>
+      )}
+    </>
+  );
+}
 
 function FilterControls({ f, set }: { f: Filter; set: (label: string, patch: Partial<Filter>) => void }) {
   const n = (label: string, key: string, v: number, min: number, max: number, unit = '') => (
@@ -35,6 +79,37 @@ function FilterControls({ f, set }: { f: Filter; set: (label: string, patch: Par
           </Row>
         </>
       );
+    case 'bevel':
+    case 'gradientGlow':
+    case 'gradientBevel': {
+      const name = FILTER_NAMES[f.kind];
+      return (
+        <>
+          {n('Blur', 'blur', f.blur, 0, 100, ' px')}
+          <Slider label="Strength" value={Math.round(f.strength * 100)} min={0} max={500} unit="%" onChange={(x) => set(name, { strength: x / 100 })} />
+          {n('Angle', 'angle', f.angle, -180, 180, '°')}
+          {n('Distance', 'distance', f.distance, -100, 100, ' px')}
+          <Row label="Type">
+            <Select<BevelType> value={f.type} options={BEVEL_TYPES} onChange={(v) => set(name, { type: v })} />
+          </Row>
+          <Check label="Knockout" value={f.knockout} title="Hide the artwork and keep only the effect" onChange={(v) => set(name, { knockout: v })} />
+          {f.kind === 'bevel' ? (
+            <>
+              <Row label="Highlight">
+                <ColorInput value={f.highlight} onChange={(v) => set(name, { highlight: v })} />
+              </Row>
+              <Slider label="Highlight opacity" value={Math.round(f.highlightAlpha * 100)} min={0} max={100} unit="%" onChange={(x) => set(name, { highlightAlpha: x / 100 })} />
+              <Row label="Shadow">
+                <ColorInput value={f.shadow} onChange={(v) => set(name, { shadow: v })} />
+              </Row>
+              <Slider label="Shadow opacity" value={Math.round(f.shadowAlpha * 100)} min={0} max={100} unit="%" onChange={(x) => set(name, { shadowAlpha: x / 100 })} />
+            </>
+          ) : (
+            <StopsEditor stops={f.stops} set={(stops) => set(name, { stops } as Partial<Filter>)} />
+          )}
+        </>
+      );
+    }
     case 'adjust':
       return (
         <>
@@ -57,7 +132,7 @@ export function EffectsPanel({ app }: { app: App; rev: number }) {
   const setF = (i: number, label: string, patch: Partial<Filter>) =>
     edit(label, (x) => {
       const f = x.filters?.[i];
-      if (f && f.kind === filters[i].kind) Object.assign(f, patch);
+      if (f && f.kind === filters[i].kind) Object.assign(f, structuredClone(patch));
     });
   const move = (i: number, d: number) =>
     edit('Reorder Filters', (x) => {

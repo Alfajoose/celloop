@@ -172,13 +172,13 @@ module.exports = function buildFixture() {
       kf(
         0,
         [
-          inst('fxA', 'sym_head', T(60, 250), { filters: [{ kind: 'shadow', on: true, angle: 45, distance: 6, blur: 3, color: '#000000', alpha: 0.7 }, { kind: 'glow', on: true, blur: 4, color: '#00e5ff', alpha: 1, strength: 2 }] }),
+          inst('fxA', 'sym_head', T(60, 250), { filters: [{ kind: 'shadow', on: true, angle: 45, distance: 6, blur: 3, color: '#000000', alpha: 0.7 }, { kind: 'glow', on: true, blur: 4, color: '#00e5ff', alpha: 1, strength: 2 }, { kind: 'bevel', on: true, angle: 45, distance: 4, blur: 4, strength: 1, highlight: '#ffffff', highlightAlpha: 1, shadow: '#000000', shadowAlpha: 1, type: 'inner', knockout: false }] }),
           inst('fxB', 'sym_blink', T(160, 270, { sx: 2, sy: 2 }), { blend: 'multiply', filters: [{ kind: 'adjust', on: true, brightness: 0, contrast: 0, saturation: 0, hue: 0 }, { kind: 'blur', on: true, amount: 0 }] }),
         ],
         { tween: tw('classic') },
       ),
       kf(12, [
-        inst('fxA', 'sym_head', T(60, 250), { filters: [{ kind: 'shadow', on: true, angle: 45, distance: 6, blur: 3, color: '#000000', alpha: 0.7 }, { kind: 'glow', on: true, blur: 4, color: '#00e5ff', alpha: 1, strength: 2 }] }),
+        inst('fxA', 'sym_head', T(60, 250), { filters: [{ kind: 'shadow', on: true, angle: 45, distance: 6, blur: 3, color: '#000000', alpha: 0.7 }, { kind: 'glow', on: true, blur: 4, color: '#00e5ff', alpha: 1, strength: 2 }, { kind: 'bevel', on: true, angle: 45, distance: 4, blur: 4, strength: 1, highlight: '#ffffff', highlightAlpha: 1, shadow: '#000000', shadowAlpha: 1, type: 'inner', knockout: false }] }),
         inst('fxB', 'sym_blink', T(160, 270, { sx: 2, sy: 2 }), { blend: 'multiply', filters: [{ kind: 'adjust', on: true, brightness: 20, contrast: 30, saturation: -50, hue: 120 }, { kind: 'blur', on: true, amount: 3 }] }),
       ]),
     ]),
