@@ -538,6 +538,70 @@ Click a shape with a gradient fill. Drag the centre to move the gradient and the
 Polygon Lasso ¦ Lazo poligonal ¦ Lasso polygonal ¦ Polygon-Lasso ¦ Laço poligonal ¦ 多角形なげなわ ¦ 多边形套索
 Polygon Lasso: click the corners, then click the first point, double-click or press Enter. Shift adds to the selection. ¦ Lazo poligonal: haz clic en las esquinas y luego en el primer punto, haz doble clic o pulsa Intro. Mayús añade a la selección. ¦ Lasso polygonal : cliquez sur les angles, puis sur le premier point, double-cliquez ou appuyez sur Entrée. Maj ajoute à la sélection. ¦ Polygon-Lasso: Klicken Sie auf die Ecken, dann auf den ersten Punkt, doppelklicken oder Eingabe drücken. Umschalt erweitert die Auswahl. ¦ Laço poligonal: clique nos cantos e depois no primeiro ponto, clique duas vezes ou pressione Enter. Shift adiciona à seleção. ¦ 多角形なげなわ: 角をクリックし、最初の点をクリック、ダブルクリック、または Enter で確定。Shift で選択に追加。 ¦ 多边形套索：单击各个角，再单击第一个点、双击或按 Enter。Shift 添加到所选内容。
 
+# 0.8.0
+Angle ¦ Ángulo ¦ Angle ¦ Winkel ¦ Ângulo ¦ 角度 ¦ 角度
+Distance ¦ Distancia ¦ Distance ¦ Abstand ¦ Distância ¦ 距離 ¦ 距离
+Blur ¦ Desenfoque ¦ Flou ¦ Weichzeichnen ¦ Desfoque ¦ ぼかし ¦ 模糊
+Glow ¦ Iluminado ¦ Rayonnement ¦ Glühen ¦ Brilho ¦ グロー ¦ 发光
+Drop Shadow ¦ Sombra ¦ Ombre portée ¦ Schlagschatten ¦ Sombra projetada ¦ ドロップシャドウ ¦ 投影
+Gradient Glow ¦ Iluminado degradado ¦ Rayonnement dégradé ¦ Verlaufsglühen ¦ Brilho em gradiente ¦ グラデーショングロー ¦ 渐变发光
+Gradient Bevel ¦ Bisel degradado ¦ Biseau dégradé ¦ Verlaufsabschrägung ¦ Chanfro em gradiente ¦ グラデーションベベル ¦ 渐变斜角
+Knockout ¦ Extractor ¦ Masquage ¦ Aussparen ¦ Vazado ¦ ノックアウト ¦ 挖空
+Hide the artwork and keep only the effect ¦ Oculta el dibujo y deja solo el efecto ¦ Masquer l’illustration et ne garder que l’effet ¦ Grafik ausblenden, nur den Effekt behalten ¦ Oculta a arte e mantém só o efeito ¦ アートワークを隠して効果だけを残す ¦ 隐藏图稿，只保留效果
+Highlight ¦ Resaltado ¦ Lumière ¦ Glanzlicht ¦ Realce ¦ ハイライト ¦ 高光
+Shadow ¦ Sombra ¦ Ombre ¦ Schatten ¦ Sombra ¦ シャドウ ¦ 阴影
+Highlight opacity ¦ Opacidad del resaltado ¦ Opacité de la lumière ¦ Deckkraft des Glanzlichts ¦ Opacidade do realce ¦ ハイライトの不透明度 ¦ 高光不透明度
+Shadow opacity ¦ Opacidad de la sombra ¦ Opacité de l’ombre ¦ Deckkraft des Schattens ¦ Opacidade da sombra ¦ シャドウの不透明度 ¦ 阴影不透明度
+Strength ¦ Intensidad ¦ Intensité ¦ Stärke ¦ Intensidade ¦ 強さ ¦ 强度
+Inner ¦ Interior ¦ Intérieur ¦ Innen ¦ Interno ¦ 内側 ¦ 内侧
+Outer ¦ Exterior ¦ Extérieur ¦ Außen ¦ Externo ¦ 外側 ¦ 外侧
+Full ¦ Completo ¦ Complet ¦ Vollständig ¦ Completo ¦ 全体 ¦ 全部
+Add stop ¦ Añadir parada ¦ Ajouter un point ¦ Farbpunkt hinzufügen ¦ Adicionar parada ¦ 分岐点を追加 ¦ 添加色标
+Remove stop ¦ Quitar parada ¦ Supprimer le point ¦ Farbpunkt entfernen ¦ Remover parada ¦ 分岐点を削除 ¦ 删除色标
+Position ¦ Posición ¦ Position ¦ Position ¦ Posição ¦ 位置 ¦ 位置
+Opacity ¦ Opacidad ¦ Opacité ¦ Deckkraft ¦ Opacidade ¦ 不透明度 ¦ 不透明度
+Stop ¦ Detener ¦ Arrêt ¦ Stopp ¦ Parar ¦ 停止 ¦ 停止
+Gradient ¦ Degradado ¦ Dégradé ¦ Verlauf ¦ Gradiente ¦ グラデーション ¦ 渐变
+Bitmap fill ¦ Relleno de mapa de bits ¦ Remplissage bitmap ¦ Bitmapfüllung ¦ Preenchimento de bitmap ¦ ビットマップ塗り ¦ 位图填充
+Bitmap Fill ¦ Relleno de mapa de bits ¦ Remplissage bitmap ¦ Bitmapfüllung ¦ Preenchimento de bitmap ¦ ビットマップ塗り ¦ 位图填充
+Bitmap Fill Transform ¦ Transformar relleno de mapa de bits ¦ Transformer le remplissage bitmap ¦ Bitmapfüllung transformieren ¦ Transformar preenchimento de bitmap ¦ ビットマップ塗りの変形 ¦ 变形位图填充
+The picture tiles across the shape. Move, scale and rotate it with the Gradient Transform tool (F). ¦ La imagen se repite en mosaico por la forma. Muévela, escálala y gírala con la herramienta Transformar degradado (F). ¦ L’image se répète en mosaïque dans la forme. Déplacez-la, redimensionnez-la et faites-la pivoter avec l’outil Transformation de dégradé (F). ¦ Das Bild wird in der Form gekachelt. Mit dem Verlaufswerkzeug (F) verschieben, skalieren und drehen. ¦ A imagem se repete em mosaico pela forma. Mova, redimensione e gire com a ferramenta Transformar gradiente (F). ¦ 画像はシェイプ全体にタイル状に並びます。グラデーション変形ツール (F) で移動・拡大縮小・回転できます。 ¦ 图片会平铺在形状中。使用渐变变形工具 (F) 移动、缩放和旋转它。
+Gradient Transform works on shapes with a gradient or bitmap fill ¦ Transformar degradado funciona con formas con relleno degradado o de mapa de bits ¦ La transformation de dégradé s’applique aux formes à remplissage dégradé ou bitmap ¦ Das Verlaufswerkzeug wirkt auf Formen mit Verlaufs- oder Bitmapfüllung ¦ Transformar gradiente funciona em formas com preenchimento de gradiente ou bitmap ¦ グラデーション変形はグラデーションまたはビットマップ塗りのシェイプに使えます ¦ 渐变变形适用于带渐变或位图填充的形状
+Magic Wand ¦ Varita mágica ¦ Baguette magique ¦ Zauberstab ¦ Varinha mágica ¦ 自動選択 ¦ 魔术棒
+Threshold ¦ Umbral ¦ Seuil ¦ Schwellenwert ¦ Limite ¦ しきい値 ¦ 阈值
+Magic Wand works on broken-apart bitmaps: select a bitmap and choose Modify › Break Apart ¦ La varita mágica funciona con mapas de bits separados: selecciona un mapa de bits y elige Modificar › Separar ¦ La baguette magique agit sur les bitmaps séparés : sélectionnez un bitmap et choisissez Modification › Séparer ¦ Der Zauberstab wirkt auf getrennte Bitmaps: Bitmap auswählen und Modifizieren › Teilen wählen ¦ A varinha mágica funciona em bitmaps separados: selecione um bitmap e escolha Modificar › Separar ¦ 自動選択は分解したビットマップに使えます。ビットマップを選択して 修正 › 分解 を選んでください ¦ 魔术棒适用于已分离的位图：选择位图后选择 修改 › 分离
+Add Shape Hint ¦ Añadir consejo de forma ¦ Ajouter un repère de forme ¦ Formmarke hinzufügen ¦ Adicionar dica de forma ¦ シェイプヒントを追加 ¦ 添加形状提示
+Remove All Hints ¦ Quitar todos los consejos ¦ Supprimer tous les repères ¦ Alle Marken entfernen ¦ Remover todas as dicas ¦ すべてのヒントを削除 ¦ 删除所有提示
+Move Shape Hint ¦ Mover consejo de forma ¦ Déplacer le repère de forme ¦ Formmarke verschieben ¦ Mover dica de forma ¦ シェイプヒントを移動 ¦ 移动形状提示
+Shape hints need a shape tween: put the playhead on its first keyframe ¦ Los consejos de forma necesitan una interpolación de forma: pon la cabeza lectora en su primer fotograma clave ¦ Les repères de forme nécessitent une interpolation de forme : placez la tête de lecture sur sa première image-clé ¦ Formmarken brauchen ein Form-Tween: Abspielkopf auf sein erstes Schlüsselbild setzen ¦ Dicas de forma precisam de uma interpolação de forma: coloque a agulha no primeiro quadro-chave ¦ シェイプヒントにはシェイプトゥイーンが必要です。再生ヘッドを最初のキーフレームに置いてください ¦ 形状提示需要补间形状：将播放头放在它的第一个关键帧上
+Edit Multiple Frames ¦ Editar varios fotogramas ¦ Modifier plusieurs images ¦ Mehrere Bilder bearbeiten ¦ Editar vários quadros ¦ 複数フレームを編集 ¦ 编辑多个帧
+Edit multiple frames ¦ Editar varios fotogramas ¦ Modifier plusieurs images ¦ Mehrere Bilder bearbeiten ¦ Editar vários quadros ¦ 複数フレームを編集 ¦ 编辑多个帧
+Nudge ¦ Desplazar ¦ Décaler ¦ Verschieben ¦ Deslocar ¦ 微調整 ¦ 微移
+Remove Pin ¦ Quitar alfiler ¦ Supprimer l’épingle ¦ Pin entfernen ¦ Remover pino ¦ ピンを削除 ¦ 删除图钉
+Freeze Pin ¦ Fijar alfiler ¦ Figer l’épingle ¦ Pin fixieren ¦ Congelar pino ¦ ピンを固定 ¦ 冻结图钉
+Unfreeze Pin ¦ Liberar alfiler ¦ Libérer l’épingle ¦ Pin lösen ¦ Descongelar pino ¦ ピンの固定を解除 ¦ 解冻图钉
+Click a bitmap or shape to add a pin, drag a pin to bend the artwork. Alt+click a pin to freeze it (frozen pins hold their part still); double-click a pin to remove it. Break symbols apart first to warp their artwork. ¦ Haz clic en un mapa de bits o forma para añadir un alfiler y arrástralo para doblar el dibujo. Alt+clic fija un alfiler (los fijos mantienen quieta su zona); doble clic lo quita. Separa los símbolos antes de deformarlos. ¦ Cliquez sur un bitmap ou une forme pour ajouter une épingle, faites-la glisser pour déformer l’illustration. Alt+clic fige une épingle (elle maintient sa zone) ; double-clic la supprime. Séparez d’abord les symboles pour les déformer. ¦ Auf ein Bitmap oder eine Form klicken, um einen Pin zu setzen; Pin ziehen, um die Grafik zu biegen. Alt+Klick fixiert einen Pin (er hält seinen Bereich fest); Doppelklick entfernt ihn. Symbole vorher teilen, um sie zu verkrümmen. ¦ Clique num bitmap ou forma para adicionar um pino e arraste-o para dobrar a arte. Alt+clique congela um pino (ele segura sua região); clique duplo o remove. Separe os símbolos antes de deformá-los. ¦ ビットマップやシェイプをクリックしてピンを追加し、ピンをドラッグしてアートワークを曲げます。Alt+クリックでピンを固定（その部分を動かさない）、ダブルクリックで削除します。シンボルは先に分解してください。 ¦ 单击位图或形状添加图钉，拖动图钉弯曲图稿。Alt+单击可冻结图钉（冻结的图钉固定其区域）；双击删除图钉。元件需先分离才能变形。
+3D Rotation ¦ Rotación 3D ¦ Rotation 3D ¦ 3D-Drehung ¦ Rotação 3D ¦ 3D 回転 ¦ 3D 旋转
+3D Translation ¦ Traslación 3D ¦ Translation 3D ¦ 3D-Versetzung ¦ Translação 3D ¦ 3D 移動 ¦ 3D 平移
+3D Position ¦ Posición 3D ¦ Position 3D ¦ 3D-Position ¦ Posição 3D ¦ 3D 位置 ¦ 3D 位置
+3D Position and View ¦ Posición y vista 3D ¦ Position et vue 3D ¦ 3D-Position und -Ansicht ¦ Posição e visualização 3D ¦ 3D 位置と表示 ¦ 3D 定位和视图
+Rotation X ¦ Rotación X ¦ Rotation X ¦ Drehung X ¦ Rotação X ¦ X 回転 ¦ X 旋转
+Rotation Y ¦ Rotación Y ¦ Rotation Y ¦ Drehung Y ¦ Rotação Y ¦ Y 回転 ¦ Y 旋转
+Perspective ¦ Perspectiva ¦ Perspective ¦ Perspektive ¦ Perspectiva ¦ 遠近法 ¦ 透视
+Perspective angle ¦ Ángulo de perspectiva ¦ Angle de perspective ¦ Perspektivwinkel ¦ Ângulo de perspectiva ¦ 遠近法の角度 ¦ 透视角度
+Vanishing X ¦ Punto de fuga X ¦ Point de fuite X ¦ Fluchtpunkt X ¦ Ponto de fuga X ¦ 消点 X ¦ 消失点 X
+Vanishing Y ¦ Punto de fuga Y ¦ Point de fuite Y ¦ Fluchtpunkt Y ¦ Ponto de fuga Y ¦ 消点 Y ¦ 消失点 Y
+Reset 3D Rotation ¦ Restablecer rotación 3D ¦ Réinitialiser la rotation 3D ¦ 3D-Drehung zurücksetzen ¦ Redefinir rotação 3D ¦ 3D 回転をリセット ¦ 重置 3D 旋转
+Reset Z ¦ Restablecer Z ¦ Réinitialiser Z ¦ Z zurücksetzen ¦ Redefinir Z ¦ Z をリセット ¦ 重置 Z
+The 3D tools work on movie clip instances ¦ Las herramientas 3D funcionan con instancias de clip de película ¦ Les outils 3D s’appliquent aux occurrences de clip ¦ Die 3D-Werkzeuge wirken auf Movieclip-Instanzen ¦ As ferramentas 3D funcionam em instâncias de clipe de filme ¦ 3D ツールはムービークリップインスタンスに使えます ¦ 3D 工具适用于影片剪辑实例
+Drag a movie clip sideways to turn it about its vertical (Y) axis and up or down to turn it about X. Shift-drag turns it flat (Z). Double-click resets. ¦ Arrastra un clip de película a los lados para girarlo sobre su eje vertical (Y) y arriba o abajo para girarlo sobre X. Mayús+arrastrar lo gira en plano (Z). Doble clic lo restablece. ¦ Faites glisser un clip latéralement pour le tourner autour de son axe vertical (Y), et vers le haut ou le bas pour le tourner autour de X. Maj+glisser le tourne à plat (Z). Double-clic réinitialise. ¦ Movieclip seitlich ziehen dreht ihn um die senkrechte Achse (Y), nach oben oder unten um X. Umschalt+Ziehen dreht ihn flach (Z). Doppelklick setzt zurück. ¦ Arraste um clipe de filme para os lados para girá-lo no eixo vertical (Y) e para cima ou para baixo para girá-lo em X. Shift+arrastar gira no plano (Z). Clique duplo redefine. ¦ ムービークリップを左右にドラッグすると縦軸 (Y)、上下にドラッグすると X 軸を中心に回転します。Shift+ドラッグで平面回転 (Z)。ダブルクリックでリセット。 ¦ 左右拖动影片剪辑绕垂直轴 (Y) 旋转，上下拖动绕 X 轴旋转。按住 Shift 拖动在平面内旋转 (Z)。双击重置。
+Drag a movie clip to move it, Shift-drag up or down to move it nearer or further (Z). Double-click resets Z. ¦ Arrastra un clip de película para moverlo; Mayús+arrastrar arriba o abajo lo acerca o aleja (Z). Doble clic restablece Z. ¦ Faites glisser un clip pour le déplacer ; Maj+glisser vers le haut ou le bas le rapproche ou l’éloigne (Z). Double-clic réinitialise Z. ¦ Movieclip ziehen verschiebt ihn; Umschalt+Ziehen nach oben oder unten bringt ihn näher oder weiter weg (Z). Doppelklick setzt Z zurück. ¦ Arraste um clipe de filme para movê-lo; Shift+arrastar para cima ou para baixo o aproxima ou afasta (Z). Clique duplo redefine Z. ¦ ムービークリップをドラッグして移動、Shift+上下ドラッグで手前・奥へ移動 (Z)。ダブルクリックで Z をリセット。 ¦ 拖动影片剪辑移动它，按住 Shift 上下拖动使其靠近或远离 (Z)。双击重置 Z。
+Snap to Pixels ¦ Ajustar a píxeles ¦ Accrocher aux pixels ¦ An Pixeln ausrichten ¦ Ajustar aos pixels ¦ ピクセルにスナップ ¦ 贴紧至像素
+Snap to pixels ¦ Ajustar a píxeles ¦ Accrocher aux pixels ¦ An Pixeln ausrichten ¦ Ajustar aos pixels ¦ ピクセルにスナップ ¦ 贴紧至像素
+Scale spans (keep the length in seconds when the frame rate changes) ¦ Escalar intervalos (mantener la duración en segundos al cambiar la velocidad) ¦ Mettre à l’échelle les plages (garder la durée en secondes si la cadence change) ¦ Bereiche skalieren (Dauer in Sekunden bei geänderter Bildrate beibehalten) ¦ Escalar intervalos (manter a duração em segundos ao mudar a taxa de quadros) ¦ スパンを拡大縮小（フレームレート変更時に秒数を保持） ¦ 缩放范围（更改帧速率时保持秒数）
+Missing fonts ¦ Fuentes que faltan ¦ Polices manquantes ¦ Fehlende Schriften ¦ Fontes ausentes ¦ 見つからないフォント ¦ 缺少的字体
+Text in these fonts is shown with a fallback font until you install them or pick another font in Properties. ¦ El texto en estas fuentes se muestra con una fuente sustituta hasta que las instales o elijas otra en Propiedades. ¦ Le texte dans ces polices s’affiche avec une police de remplacement jusqu’à ce que vous les installiez ou en choisissiez une autre dans Propriétés. ¦ Text in diesen Schriften wird mit einer Ersatzschrift angezeigt, bis du sie installierst oder in den Eigenschaften eine andere wählst. ¦ O texto nessas fontes aparece com uma fonte substituta até você instalá-las ou escolher outra em Propriedades. ¦ これらのフォントのテキストは、インストールするかプロパティで別のフォントを選ぶまで代替フォントで表示されます。 ¦ 使用这些字体的文本将以替代字体显示，直到您安装它们或在属性中选择其他字体。
+
 # Eases: family names, then the endings.
 @ease Ease ¦ Suavizado ¦ Accélération ¦ Beschleunigung ¦ Atenuação ¦ イージング ¦ 缓动
 @ease Sine ¦ Seno ¦ Sinus ¦ Sinus ¦ Seno ¦ サイン ¦ 正弦

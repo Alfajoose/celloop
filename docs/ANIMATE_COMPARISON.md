@@ -25,7 +25,7 @@ Status: **Same**: works the way the manual describes. **Different**: works, but 
 | Selection (V): click, marquee, drag, pull an edge of raw art | Same | |
 | Subselection (A): anchors and handles, holes | Same | Double-click the outline to add a point; Delete removes one. |
 | Lasso (L) and Polygon Lasso | Same | Selects whole objects; Animate can also cut part of a raw shape. |
-| Magic Wand | Missing | Needs bitmaps broken apart into colour regions. |
+| Magic Wand | Same | Lasso › Magic Wand mode, with a Threshold. Works on bitmaps broken apart with Ctrl+B. |
 | Free Transform (Q): scale, rotate, skew, move pivot | Same | |
 | Gradient Transform (F) | Same | Move the centre, rotate and resize; double-click resets. Radial gradients stay circular (no squash). |
 | Pen (P): corners, curves, close, Enter to finish | Same | Fixed in 0.7.1: Enter and Escape did nothing before. |
@@ -41,12 +41,12 @@ Status: **Same**: works the way the manual describes. **Different**: works, but 
 | Union, Intersect, Punch, Crop, Exclude | Same | Modify › Combine Objects. |
 | Convert Lines to Fills, Expand/Inset Fill, Smooth, Straighten, Optimize Curves | Same | Modify › Shape. |
 | Solid, linear and radial gradient fills | Same | |
-| Bitmap fills | Missing | |
+| Bitmap fills | Same | Colour panel › Bitmap fill, or Break Apart a bitmap. The Gradient Transform tool (F) moves, scales and rotates the tile. |
 | Stroke width, dashed/dotted styles | Same | |
 | Stroke caps (none, round, square), joins (round, bevel, miter), miter limit | Same | Convert Lines to Fills always uses round ends. |
 | Variable-width strokes | Same | Brush pressure; there is no Width tool to edit width afterwards. |
 | Text (T): font, size, bold, italic, alignment, line height, letter spacing | Same | CreateJS publishing drops letter spacing and says so in its report. |
-| Missing-font warning on open | Missing | |
+| Missing-font warning on open | Same | Lists the fonts and draws their text with a fallback font. |
 
 ## Timing (chapters 11–16)
 
@@ -59,12 +59,12 @@ Status: **Same**: works the way the manual describes. **Different**: works, but 
 | Normal, folder, mask, guide, camera and audio layers | Same | |
 | Show/hide, lock, outline view, layer parenting | Same | Parenting keeps the child's position on screen. |
 | Onion skin with range and tint | Same | Ghost frames are drawn by the editor only and never exported. |
-| Edit Multiple Frames | Missing | |
+| Edit Multiple Frames | Same | Timeline button. Moving or nudging the selection moves it in every keyframe inside the onion-skin range. |
 | Motion tweens with editable motion paths, orient to path | Same | |
 | Classic tweens and shape tweens | Same | |
-| Shape hints | Missing | Shape tweens match the outlines automatically; there are no hint markers to correct them. |
+| Shape hints | Same | Modify › Shape › Add Shape Hint (Ctrl+Shift+H), up to 26 lettered hints. Hints that cross over are ignored, as in Animate. |
 | Easing presets, custom curves, Motion Editor | Same | |
-| Changing frame rate while keeping duration | Missing | Changing fps keeps the frame count, so the animation gets longer or shorter. |
+| Changing frame rate while keeping duration | Same | Document Settings › Scale spans. |
 
 ## Symbols and assets (chapters 17–18)
 
@@ -75,7 +75,7 @@ Status: **Same**: works the way the manual describes. **Different**: works, but 
 | Loop, Play Once, Single Frame, first frame; Frame Picker | Same | |
 | Library folders, search, previews, use counts, safe delete | Same | |
 | Import to Stage / Library: PNG, JPEG, SVG, audio | Same | SVG keeps blurs, shadows, colour changes and blend modes. |
-| Import PSD / AI layers | Missing | |
+| Import PSD / AI layers | Different | PSD (8-bit RGB or greyscale) comes in as a graphic symbol with one layer per Photoshop layer. Adjustment layers, layer effects and text stay flattened. AI files are not read: export SVG from Illustrator, which imports as editable shapes. |
 | Relinking missing media | Missing | Media is stored inside the project file, so nothing can go missing. |
 | FLA / XFL | Missing | CelLoop has its own format (.celloop or an uncompressed folder). |
 
@@ -85,11 +85,11 @@ Status: **Same**: works the way the manual describes. **Different**: works, but 
 |---|---|---|
 | Layer parenting and cutout rigs | Same | |
 | Asset Warp with bones | Same | |
-| Asset Warp joint freezing, hard/soft bones, pin propagation | Missing | |
+| Asset Warp joint freezing, hard/soft bones, pin propagation | Different | Pins and freezing (Alt+click) work. There are no hard/soft bones and no pin propagation across frames. |
 | Bone tool with IK | Same | |
 | Audio on the timeline with waveforms | Same | |
 | Sound sync Event and Stream | Same | |
-| Sound sync Start and Stop | Missing | |
+| Sound sync Start and Stop | Same | |
 | Auto lip-sync to a mouth symbol | Same | |
 
 ## Production (chapters 22–25)
@@ -98,15 +98,15 @@ Status: **Same**: works the way the manual describes. **Different**: works, but 
 |---|---|---|
 | Camera: pan, zoom, rotate | Same | |
 | Layer depth and parallax | Same | |
-| 3D Rotation (W) and 3D Translation (G) | Missing | CelLoop uses W for Asset Warp. |
+| 3D Rotation (W) and 3D Translation (G) | Different | 3D Rotation is Shift+W, because W is Asset Warp. Works on movie clips with perspective angle and vanishing point. HTML5 Canvas publishing flattens 3D to the nearest 2D transform. |
 | Layer masks, animated masks, guide layers | Same | |
 | Filters: blur, drop shadow, glow, adjust colour | Same | |
-| Filters: bevel, gradient glow, gradient bevel | Missing | |
+| Filters: bevel, gradient glow, gradient bevel | Same | Inner, outer and full, with knockout. Gradient stops are editable. Tweens between keyframes. |
 | Colour effects: alpha, brightness, tint | Same | |
 | Blend modes (multiply, screen, overlay, lighten, darken, difference, add, subtract, invert and more) | Same | |
 | Align, distribute, match size, align to stage | Same | |
 | Snap to grid, guides and objects; rulers | Same | |
-| Snap to pixels | Missing | |
+| Snap to pixels | Same | View › Snap to Pixels. |
 | Hand, Zoom, Rotate View, Space to pan | Same | Changing the view is never an undo step. |
 
 ## Delivery (chapters 26–28)
@@ -124,7 +124,7 @@ Status: **Same**: works the way the manual describes. **Different**: works, but 
 All the default shortcuts in the manual match, except:
 
 - **Pencil** is **Shift+Y**, as in current versions of Animate. **Y** opens the Paint Brush.
-- **Bone** is **M** and **Asset Warp** is **W**. The manual has no 3D tools to clash with.
+- **Bone** is **M** and **Asset Warp** is **W**, so **3D Rotation** is **Shift+W**. **3D Translation** is **G**.
 - **Redo** is Ctrl+Y, and Ctrl+Shift+Z also works.
 
 Every shortcut can be changed in Edit › Keyboard Shortcuts.
@@ -138,6 +138,5 @@ Both happened because the tool keys were never passed to the tools.
 
 ## Still missing
 
-Shape hints, 3D Rotation/Translation, Edit Multiple Frames, Magic Wand, bitmap fills, bevel and gradient filters,
-sound sync Start/Stop, Asset Warp joint freezing and pins, snap to pixels, keeping duration when the fps changes,
-PSD/AI import, and a missing-font warning. These are candidates for the next versions.
+Asset Warp hard/soft bones and pin propagation, reading AI files directly, FLA/XFL, and SWF/AIR.
+Relinking media isn't needed, because media is stored inside the project file.

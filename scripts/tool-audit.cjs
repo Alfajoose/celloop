@@ -501,8 +501,10 @@ async function main() {
       return app.resolved().elements.map((x) => x.kind);
     });
     check('Shape tween', shapeMid.length === 1 && shapeMid[0] !== 'oval' && shapeMid[0] !== 'rect', `circle morphs to a square (frame 11 shows ${shapeMid})`);
-    const hints = await ed(() => [...document.querySelectorAll('.menu-item, [title]')].some((n) => /shape hint/i.test(n.textContent + (n.getAttribute('title') ?? ''))));
-    check('Shape tween', hints, 'Shape Hints');
+    await ed(() => globalThis.celloop_editor.app.setFrame(0));
+    await key('Control+Shift+H');
+    const hints = await ed(() => globalThis.celloop_editor.app.layer.keyframes.map((k) => k.hints?.length ?? 0));
+    check('Shape tween', hints.filter((n) => n === 1).length === 2, `Ctrl+Shift+H adds a shape hint to the start and end keyframes (${hints})`);
 
     // Symbols
     console.log('Symbols');
@@ -524,7 +526,114 @@ async function main() {
     check('Button symbol', btn && btn.frames >= 4, 'button has Up / Over / Down / Hit frames');
 
     // 3D
-    check('3D Rotation (W) / Translation (G)', false, 'no 3D tools for movie clips');
+    console.log('3D');
+    await fresh();
+    await key('r');
+    await drag([[300, 300], [380, 360]]);
+    await ed(() => globalThis.celloop_editor.app.selectAll());
+    await key('F8');
+    await page.locator('dialog.form-dialog input').first().fill('Card');
+    await page.locator('dialog.form-dialog select').first().selectOption('movieclip');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(150);
+    await key('Shift+W');
+    await drag([[340, 330], [400, 310]]);
+    const d3 = (await els())[0]?.d3;
+    check('3D Rotation (Shift+W)', d3 && d3.ry > 10 && d3.rx > 1, `dragging a movie clip turns it in 3D (${JSON.stringify(d3)})`);
+    await key('g');
+    await drag([[340, 330], [340, 380]], ['Shift']);
+    const d3z = (await els())[0]?.d3;
+    check('3D Translation (G)', d3z && d3z.z > 20, `Shift-drag moves it in depth (z ${d3z?.z})`);
+    const persp = await ed(async () => {
+      const e = globalThis.celloop_editor;
+      const before = await e.framePixels(e.app.doc, e.movieFrames(e.app.doc)[0]);
+      const el = e.app.resolved().elements[0];
+      return { w: e.app.selectionBounds()?.w, kind: el.kind, filled: before.data.some((v, i) => i % 4 === 0 && v < 200) };
+    });
+    check('3D Rotation (Shift+W)', persp.filled && persp.w > 0, `drawn in perspective (bounds ${persp.w?.toFixed(1)} px wide)`);
+    // Effects panel: the new filters on the same movie clip.
+    await ed(() => globalThis.celloop_editor.dock.show('effects'));
+    await page.waitForTimeout(150);
+    const fx = await ed(() => [...document.querySelectorAll('button')].map((b) => b.textContent.trim()));
+    check('Filters', ['Bevel', 'Gradient Glow', 'Gradient Bevel'].every((n) => fx.includes(n)), 'Effects panel offers Bevel, Gradient Glow and Gradient Bevel');
+
+    // Bitmap fills and the Magic Wand
+    console.log('Bitmap fill / Magic Wand');
+    await fresh();
+    await ed(async () => {
+      const { app } = globalThis.celloop_editor;
+      const c = document.createElement('canvas');
+      c.width = 100;
+      c.height = 80;
+      const x = c.getContext('2d');
+      x.fillStyle = '#ff0000';
+      x.fillRect(0, 0, 50, 80);
+      x.fillStyle = '#0000ff';
+      x.fillRect(50, 0, 50, 80);
+      app.edit('Import', () => {
+        app.doc.library.push({ id: 'bm', kind: 'bitmap', name: 'Pic.png', folder: '', src: c.toDataURL(), width: 100, height: 80 });
+        app.layer.keyframes[0].elements.push({ id: 'b1', kind: 'bitmap', assetId: 'bm', w: 200, h: 160, tf: { x: 300, y: 300, r: 0, sx: 1, sy: 1, kx: 0, ky: 0, px: 0, py: 0 } });
+      });
+      app.selection = [{ layerId: app.layer.id, id: 'b1' }];
+      await new Promise((r) => setTimeout(r, 300));
+    });
+    await key('Control+b');
+    let bf = await els();
+    check('Break Apart bitmap', bf.length === 1 && bf[0].style?.fill?.type === 'bitmap', `Ctrl+B turns a bitmap into a bitmap-filled shape (${bf[0]?.kind})`);
+    await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      app.setTool('lasso');
+      app.opts.lassoMode = 'wand';
+      app.emit('ui');
+    });
+    await click(330, 340);
+    await page.waitForTimeout(400);
+    bf = await els();
+    await key('Delete');
+    const afterWand = await els();
+    const red = await pixel(330, 340);
+    check('Magic Wand', bf.length === 2 && afterWand.length === 1 && !(red[0] > 200 && red[2] < 60), `selects the red half as its own shape; Delete removes it (${bf.length} → ${afterWand.length})`);
+
+    // Edit Multiple Frames
+    console.log('Edit Multiple Frames');
+    await fresh();
+    await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      const st = { stroke: '#000000', strokeWidth: 0, fill: '#00aa00' };
+      app.edit('setup', () => {
+        app.layer.keyframes = [0, 1, 2].map((f) => ({ frame: f, elements: [{ id: 'g' + f, kind: 'rect', x: 100 + f * 50, y: 100, w: 40, h: 40, radius: 0, style: st }], transform: { x: 0, y: 0, rotation: 0, scale: 1, alpha: 1, px: 0, py: 0 }, tween: null }));
+      });
+      app.setFrame(1);
+      app.onionBefore = 2;
+      app.onionAfter = 2;
+      globalThis.celloop_editor.commands.run('view.editMultiple');
+      app.selectAll();
+    });
+    await key('Shift+ArrowDown');
+    const multi = await ed(() => globalThis.celloop_editor.app.layer.keyframes.map((k) => k.elements[0].tf?.y ?? 0));
+    await ed(() => globalThis.celloop_editor.commands.run('view.editMultiple'));
+    check('Edit Multiple Frames', multi.every((y) => y === 10), `nudging moves the artwork in every keyframe of the range (${multi})`);
+
+    // Asset Warp pins
+    console.log('Asset Warp pins');
+    await fresh();
+    await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      app.edit('setup', () => app.layer.keyframes[0].elements.push({ id: 'w', kind: 'rect', x: 100, y: 100, w: 200, h: 100, radius: 0, style: { stroke: '#000000', strokeWidth: 0, fill: '#0000ff' } }));
+      app.setTool('warp');
+    });
+    await click(110, 150);
+    await page.keyboard.down('Alt');
+    await click(110, 150);
+    await page.keyboard.up('Alt');
+    await drag([[290, 150], [290, 250]]);
+    const warp = await ed(() => {
+      const e = globalThis.celloop_editor.app.layer.keyframes[0].elements[0];
+      const ys = (side) => Math.max(...e.pts.filter((_, i) => i % 2 === 1 && side(e.pts[i - 1])));
+      return { pins: e.pins, left: ys((x) => x < 105), right: ys((x) => x > 295) };
+    });
+    check('Asset Warp', warp.pins?.length === 2 && warp.pins[0].frozen, `click adds pins, Alt+click freezes one (${warp.pins?.length} pins)`);
+    check('Asset Warp', warp.left < 215 && warp.right > 270, `the frozen pin holds its side (left edge ${warp.left.toFixed(0)}, dragged edge ${warp.right.toFixed(0)})`);
 
     // Views
     console.log('View');

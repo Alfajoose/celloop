@@ -19,13 +19,16 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
 - Every menu item is a command. You can change any shortcut in **Edit › Keyboard Shortcuts**.
 
 **Tools**
-- Selection (move, or bend raw edges to reshape them), Subselection (points and handles on every contour, holes included; double-click the outline to add a point), Lasso and Polygon Lasso, Free Transform, and Gradient Transform (F) to move, rotate and resize a gradient fill.
+- Selection (move, or bend raw edges to reshape them), Subselection (points and handles on every contour, holes included; double-click the outline to add a point), Lasso, Polygon Lasso and Magic Wand (selects a colour region of a broken-apart bitmap), Free Transform, and Gradient Transform (F) to move, rotate and resize a gradient or bitmap fill.
 - Drawing: Pen, Pencil and Line, plus Classic, Fluid and Paint brushes. The brushes are pressure-sensitive with a pen tablet such as XP-Pen or Wacom. Brush modes: Paint Normal, Fills, Behind, Selection and Inside. Pencil modes: Straighten, Smooth and Ink.
 - Shapes: Rectangle and Oval primitives, and PolyStar.
 - Paint Bucket with gap closing, Ink Bottle, Eyedropper, and Text with letter spacing.
 - Eraser modes: Erase Normal, Fills, Lines, Selected Fills and Inside, the Faucet (removes a whole fill or outline with one click), and Erase Objects.
 - Strokes have caps (none, round, square), joins (round, bevel, miter) and a miter limit.
-- Bone (IK), Asset Warp, Hand, Zoom, Rotate View and Camera.
+- Bone (IK), Asset Warp (pins; Alt+click freezes a pin so its part holds still), Hand, Zoom, Rotate View and Camera.
+- **3D Rotation** (Shift+W) and **3D Translation** (G) for movie clips, with a perspective angle and vanishing point in the Doc properties.
+- **Bitmap fills:** fill any shape with a tiled picture (Colour panel › Bitmap fill), or Break Apart a bitmap to get one.
+- **View › Snap to Pixels** puts drawing and moving on whole stage pixels.
 - Merge Drawing and Object Drawing modes (switch with J).
 - **Modify › Combine Objects** (Boolean operations, computed with Paper.js) on two or more filled shapes on one layer:
   - **Union**, **Intersect** and **Exclude** make one shape with the top shape's fill and stroke.
@@ -36,6 +39,7 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
   - **Smooth** and **Straighten**.
   - **Convert Lines to Fills** turns a stroke into a filled shape; a shape with a fill becomes its fill plus the stroke shape on top.
   - **Expand Fill** grows or insets a filled shape by a distance.
+  - **Add Shape Hint** (Ctrl+Shift+H) and **Remove All Hints**: lettered markers that tell a shape tween which points go where.
 
 See [docs/ANIMATE_COMPARISON.md](docs/ANIMATE_COMPARISON.md) for a chapter-by-chapter comparison with Adobe Animate.
 
@@ -47,7 +51,7 @@ See [docs/ANIMATE_COMPARISON.md](docs/ANIMATE_COMPARISON.md) for a chapter-by-ch
 - Properties, with Tool, Object, Frame and Doc tabs.
 - Library, Assets, Color (solid and gradients), Swatches, Align, Transform and Info.
 - **Effects:** filters and blend modes for symbol instances.
-  - Filters: Blur, Drop Shadow, Glow and Adjust Colour (brightness, contrast, saturation and hue). You can stack them, reorder them and turn each one on or off.
+  - Filters: Blur, Drop Shadow, Glow, Bevel, Gradient Glow, Gradient Bevel and Adjust Colour (brightness, contrast, saturation and hue). Bevels and glows can be inner, outer or full, with knockout. You can stack them, reorder them and turn each one on or off.
   - Blend modes: Multiply, Screen, Overlay, Darken, Lighten, Add, Difference and the rest of the standard set.
   - Filters tween when both keyframes have the same filters in the same order.
 - Frame Picker, Motion Editor (easing curves), Actions, Output, History and Scene.
@@ -59,6 +63,9 @@ See [docs/ANIMATE_COMPARISON.md](docs/ANIMATE_COMPARISON.md) for a chapter-by-ch
 - Layers: drag to reorder, show/hide, lock, outlines.
 - Layer types: folders, guide, mask, audio and camera layers, plus layer parenting.
 - Frame editing: copy and paste frames, reverse frames, labels, and drag a span's end to retime it.
+- **Edit Multiple Frames:** moves the selection in every keyframe of the onion-skin range at once.
+- Document Settings › **Scale spans** keeps the length in seconds when you change the frame rate.
+- Sound sync: Event, Start, Stop and Stream.
 
 **Symbols and character work**
 - Symbol types: graphic, movie clip and button.
@@ -66,6 +73,7 @@ See [docs/ANIMATE_COMPARISON.md](docs/ANIMATE_COMPARISON.md) for a chapter-by-ch
 - Frame Picker for mouth sets.
 - Auto Lip-Sync from a voice track.
 - Audio layers with scrubbing.
+- **Photoshop import:** a `.psd` comes in as a graphic symbol with one layer per Photoshop layer, in order, with their names, opacity and visibility.
 - A ready-made talking head, blinking eyes and mouth poses in Assets.
 
 **Test and publish**
@@ -93,6 +101,7 @@ See [docs/ANIMATE_COMPARISON.md](docs/ANIMATE_COMPARISON.md) for a chapter-by-ch
     - The output is close but not pixel-identical: in testing, 99.5% or more of pixels match the editor on every frame. Every approximation is listed in `compatibility-report.txt` and shown when you publish.
 
 **Files**
+- Opening a document whose fonts aren't installed lists them; their text uses a fallback font until you install them or choose another.
 - A `.celloop` file is a zip package. You can also **Save as Uncompressed Folder** (`DOMDocument.json`, `LIBRARY/`, `media/`), which works well with version control.
 - Crash recovery: unsaved work is written to a recovery file and offered back the next time CelLoop starts.
 - In the desktop app, double-clicking a `.celloop` file opens it in CelLoop.
@@ -112,6 +121,7 @@ Every frame comes from the same renderer, so the stage, the exports and the publ
 | K / S / I | Bucket / Ink / Eyedropper | Ctrl+Enter | Test Movie |
 | E / T | Eraser / Text | Ctrl+G / Ctrl+Shift+G | Group / ungroup |
 | M / W | Bone / Asset Warp | Ctrl+B | Break apart |
+| Shift+W / G | 3D Rotation / 3D Translation | Ctrl+Shift+H | Add shape hint |
 | H / Z / C | Hand / Zoom / Camera | Ctrl+Shift+V | Paste in place |
 | Space | Temporary hand | Ctrl+L / Ctrl+F3 | Library / Properties |
 | | | Shift+F12 / Ctrl+Shift+F12 | Publish (CelLoop player / CreateJS) |
@@ -159,7 +169,7 @@ The simplest way to get a Windows installer is GitHub Actions:
 1. Open **Actions → Desktop builds → Run workflow**.
 2. When it finishes, download the `CelLoop-Windows` artifact.
 
-Pushing a tag such as `v0.7.1` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
+Pushing a tag such as `v0.8.0` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
 
 ## Project layout
 
