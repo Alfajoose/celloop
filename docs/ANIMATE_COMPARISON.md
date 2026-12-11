@@ -75,7 +75,7 @@ Status: **Same**: works the way the manual describes. **Different**: works, but 
 | Loop, Play Once, Single Frame, first frame; Frame Picker | Same | |
 | Library folders, search, previews, use counts, safe delete | Same | |
 | Import to Stage / Library: PNG, JPEG, SVG, audio | Same | SVG keeps blurs, shadows, colour changes and blend modes. |
-| Import PSD / AI layers | Different | PSD (8-bit RGB or greyscale) comes in as a graphic symbol with one layer per Photoshop layer. Adjustment layers, layer effects and text stay flattened. AI files are not read: export SVG from Illustrator, which imports as editable shapes. |
+| Import PSD / AI layers | Different | PSD (8-bit RGB or greyscale) comes in as a graphic symbol with one layer per Photoshop layer; adjustment layers, layer effects and text stay flattened. AI (and PDF) files come in as editable shapes from the PDF copy Illustrator saves inside them: fills, strokes, CMYK and spot colours, gradients, clipping, opacity and hidden layers. Opacity masks come in as pictures, text is skipped (create outlines first), and AI layers arrive as one layer. Files saved without “Create PDF Compatible File” can't be read. |
 | Relinking missing media | Missing | Media is stored inside the project file, so nothing can go missing. |
 | FLA / XFL | Missing | CelLoop has its own format (.celloop or an uncompressed folder). |
 
@@ -85,7 +85,7 @@ Status: **Same**: works the way the manual describes. **Different**: works, but 
 |---|---|---|
 | Layer parenting and cutout rigs | Same | |
 | Asset Warp with bones | Same | |
-| Asset Warp joint freezing, hard/soft bones, pin propagation | Different | Pins and freezing (Alt+click) work. There are no hard/soft bones and no pin propagation across frames. |
+| Asset Warp joint freezing, hard/soft bones, pin propagation | Same | With a pin selected, a click adds a joint joined to it by a bone. Dragging a joint turns the chain about the nearest frozen joint (inverse kinematics). Shift+click switches a bone between soft (bends the artwork) and hard (carries it rigidly); Alt+click freezes a joint. Pin propagation and mesh density are in Properties. Classic tweens between two poses turn the bones. |
 | Bone tool with IK | Same | |
 | Audio on the timeline with waveforms | Same | |
 | Sound sync Event and Stream | Same | |
@@ -138,5 +138,5 @@ Both happened because the tool keys were never passed to the tools.
 
 ## Still missing
 
-Asset Warp hard/soft bones and pin propagation, reading AI files directly, FLA/XFL, and SWF/AIR.
+FLA/XFL and SWF/AIR. CelLoop has its own file format, and Flash is no longer supported by browsers.
 Relinking media isn't needed, because media is stored inside the project file.

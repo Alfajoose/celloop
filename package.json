@@ -1,6 +1,6 @@
 {
   "name": "celloop",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "CelLoop — a free 2D animation studio for the desktop",
   "scripts": {
     "build:player": "vite build --config vite.player.config.ts",

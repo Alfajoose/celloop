@@ -629,11 +629,81 @@ async function main() {
     await drag([[290, 150], [290, 250]]);
     const warp = await ed(() => {
       const e = globalThis.celloop_editor.app.layer.keyframes[0].elements[0];
-      const ys = (side) => Math.max(...e.pts.filter((_, i) => i % 2 === 1 && side(e.pts[i - 1])));
-      return { pins: e.pins, left: ys((x) => x < 105), right: ys((x) => x > 295) };
+      const near = (x, y) => { let best = null, d = Infinity; for (let i = 0; i < e.warpRest.length; i += 2) { const k = Math.hypot(e.warpRest[i] - x, e.warpRest[i + 1] - y); if (k < d) { d = k; best = { x: e.pts[i], y: e.pts[i + 1] }; } } return best; };
+      return { pins: e.pins, left: near(100, 200), right: near(300, 200) };
     });
-    check('Asset Warp', warp.pins?.length === 2 && warp.pins[0].frozen, `click adds pins, Alt+click freezes one (${warp.pins?.length} pins)`);
-    check('Asset Warp', warp.left < 215 && warp.right > 270, `the frozen pin holds its side (left edge ${warp.left.toFixed(0)}, dragged edge ${warp.right.toFixed(0)})`);
+    check('Asset Warp', warp.pins?.length === 2 && warp.pins[0].frozen && warp.pins[1].parent === 0, `click adds pins, the second joined to the first by a bone; Alt+click freezes one (${warp.pins?.length} pins)`);
+    check('Asset Warp', Math.abs(warp.left.y - 200) < 12 && Math.abs(warp.pins[1].x - 290) < 2 && Math.abs(warp.pins[1].y - 250) < 2 && warp.right.y > 240, `the bone turns about the frozen pin: its end follows the pointer, the far corner swings down (${warp.right.y.toFixed(0)}), the frozen side stays (${warp.left.y.toFixed(0)})`);
+    // Hard and soft bones: the middle of a soft limb bends, a hard one stays straight.
+    const bend = async (hard) => {
+      await fresh();
+      await ed(() => {
+        const { app } = globalThis.celloop_editor;
+        app.edit('setup', () => app.layer.keyframes[0].elements.push({ id: 'w', kind: 'rect', x: 100, y: 130, w: 300, h: 40, radius: 0, style: { stroke: '#000000', strokeWidth: 0, fill: '#0000ff' } }));
+        app.setTool('warp');
+      });
+      await click(110, 150);
+      await page.keyboard.down('Alt');
+      await click(110, 150);
+      await page.keyboard.up('Alt');
+      await click(390, 150);
+      if (hard) {
+        await page.keyboard.down('Shift');
+        await click(390, 150);
+        await page.keyboard.up('Shift');
+      }
+      await drag([[390, 150], [110, 430]]);
+      return ed(() => {
+        const e = globalThis.celloop_editor.app.layer.keyframes[0].elements[0];
+        let best = 0, d = Infinity;
+        for (let i = 0; i < e.warpRest.length; i += 2) { const k = Math.hypot(e.warpRest[i] - 250, e.warpRest[i + 1] - 130); if (k < d) { d = k; best = i; } }
+        return { hard: !!e.pins[1].hard, mid: { x: e.pts[best], y: e.pts[best + 1] } };
+      });
+    };
+    const hardB = await bend(true);
+    const softB = await bend(false);
+    check('Asset Warp', hardB.hard && Math.abs(hardB.mid.x - 130) < 15, `Shift+click makes a hard bone: the limb turns rigidly (middle at x ${hardB.mid.x.toFixed(0)})`);
+    check('Asset Warp', !softB.hard && softB.mid.x > hardB.mid.x + 25, `a soft bone bends the limb (middle at x ${softB.mid.x.toFixed(0)})`);
+    // Pin propagation: a pin added on one keyframe appears on the other.
+    await fresh();
+    await ed(() => {
+      const { app } = globalThis.celloop_editor;
+      app.edit('setup', () => {
+        const k0 = app.layer.keyframes[0];
+        k0.elements.push({ id: 'w', kind: 'rect', x: 100, y: 100, w: 200, h: 100, radius: 0, style: { stroke: '#000000', strokeWidth: 0, fill: '#0000ff' } });
+        app.layer.keyframes.push({ ...JSON.parse(JSON.stringify(k0)), frame: 10 });
+      });
+      app.setTool('warp');
+    });
+    await click(120, 150);
+    await ed(() => { const a = globalThis.celloop_editor.app; a.frame = 10; a.emit('frame'); });
+    const prop = await ed(() => globalThis.celloop_editor.app.layer.keyframes.map((k) => k.elements[0].pins?.length ?? 0));
+    check('Asset Warp', prop[0] === 1 && prop[1] === 1, `Pin propagation adds the pin to the asset's other keyframes (${prop})`);
+    await undo();
+    const prop2 = await ed(() => globalThis.celloop_editor.app.layer.keyframes.map((k) => k.elements[0].pins?.length ?? 0));
+    check('Asset Warp', prop2[0] === 0 && prop2[1] === 0, `one undo removes it everywhere (${prop2})`);
+
+    // Illustrator / PDF import: a PDF-compatible file through File › Import to Stage.
+    console.log('Illustrator import');
+    await fresh();
+    {
+      const fs = require('node:fs');
+      const os = require('node:os');
+      const content = 'q 1 0 0 1 50 50 cm 0.2 0.6 0.9 rg 0 0 m 0 100 l 100 100 l 100 0 l h f Q 1 0 0 RG 6 w 200 50 m 260 150 300 50 350 120 c S';
+      const pdf = `%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 400 200] /Contents 4 0 R /Resources << >> >> endobj\n4 0 obj << /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n%%EOF`;
+      const file = path.join(os.tmpdir(), 'celloop-audit.ai');
+      fs.writeFileSync(file, pdf);
+      const [fc] = await Promise.all([page.waitForEvent('filechooser'), ed(() => globalThis.celloop_editor.commands.run('file.importStage'))]);
+      await fc.setFiles(file);
+      await page.waitForFunction(() => globalThis.celloop_editor.app.doc.library.length > 0, null, { timeout: 10000 }).catch(() => {});
+      const ai = await ed(() => {
+        const { app } = globalThis.celloop_editor;
+        const sym = app.doc.library.find((i) => i.kind === 'symbol');
+        const els = sym ? sym.timeline.layers[0].keyframes[0].elements : [];
+        return { n: els.length, fills: els.map((e) => e.style?.fill), strokes: els.map((e) => e.style?.stroke), placed: app.layer.keyframes[0].elements.length };
+      });
+      check('Import .ai', ai.n === 2 && ai.placed === 1 && ai.fills.includes('#3399e6') && ai.strokes.includes('#ff0000'), `an Illustrator (PDF-compatible) file comes in as editable shapes (${ai.n} shapes, fills ${ai.fills.join(' ')})`);
+    }
 
     // Views
     console.log('View');

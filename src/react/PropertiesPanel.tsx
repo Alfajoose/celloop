@@ -11,6 +11,7 @@ import { defaultTween, findItem, findSymbol, isShape, keyframeAt, type Doc, type
 import { EASES, FONTS, fillHex, invertSafe, setRot, setScale, setSkew, TOOL_TITLES, type Services } from '../panels';
 import type { Stage } from '../stage';
 import { BtnRow, Button, Check, ColorInput, Grid2, Hint, Icon, NumInput, Row, Section, Segmented, Select, Slider, TextArea, TextInput } from './kit';
+import { removePin } from '../warp';
 
 type Tab = 'tool' | 'object' | 'frame' | 'doc';
 type Props = { app: App; stage: Stage; svc: Services; rev: number };
@@ -381,7 +382,7 @@ function ToolProps({ app }: { app: App }) {
       body = <Hint>Drag from one piece to another to link them with a bone. Then pose the chain by dragging with the Selection tool; posing on a new frame makes a keyframe.</Hint>;
       break;
     case 'warp':
-      body = <Hint>Click a bitmap or shape to add a pin, drag a pin to bend the artwork. Alt+click a pin to freeze it (frozen pins hold their part still); double-click a pin to remove it. Break symbols apart first to warp their artwork.</Hint>;
+      body = <WarpOptions app={app} />;
       break;
     case 'camera':
       body = <Hint>Drag to move the camera, Shift-drag to rotate, scroll to zoom. Double-click resets. Animate it with keyframes on the Camera layer.</Hint>;
@@ -912,6 +913,47 @@ function DocProps({ app, stage }: { app: App; stage: Stage }) {
           <Button onClick={() => stage.centerStage()}>Center stage</Button>
         </BtnRow>
       </Section>
+    </>
+  );
+}
+
+/** Asset Warp: mesh density, pin propagation and the selected joint. */
+function WarpOptions({ app }: { app: App }) {
+  const o = app.opts;
+  const set = (fn: () => void) => {
+    fn();
+    app.emit('ui');
+  };
+  const w = app.warpPin;
+  const layer = w ? app.findLayer(w.layerId) : undefined;
+  const pin = w && layer ? app.resolved(layer).elements.find((e) => e.id === w.id)?.pins?.[w.i] : undefined;
+  return (
+    <>
+      <Section title="Asset Warp">
+        <Slider label="Mesh density" value={o.warpDensity} min={2} max={20} onChange={(v) => set(() => (o.warpDensity = v))} />
+        <Check label="Pin propagation" title="Adding, removing or changing a pin does the same in the asset's other keyframes" value={o.warpPropagate} onChange={(v) => set(() => (o.warpPropagate = v))} />
+      </Section>
+      {pin && w ? (
+        <Section title="Joint">
+          <Check label="Frozen" value={!!pin.frozen} onChange={(v) => app.editWarpPin(v ? 'Freeze Pin' : 'Unfreeze Pin', (pins, i) => pins.map((q, k) => (k === i ? { ...q, frozen: v || undefined } : q)))} />
+          {pin.parent !== undefined ? (
+            <Row label="Bone">
+              <Select
+                value={pin.hard ? 'hard' : 'soft'}
+                options={[
+                  ['soft', 'Soft'],
+                  ['hard', 'Hard'],
+                ]}
+                onChange={(v) => app.editWarpPin(v === 'hard' ? 'Hard Bone' : 'Soft Bone', (pins, i) => pins.map((q, k) => (k === i ? { ...q, hard: v === 'hard' || undefined } : q)))}
+              />
+            </Row>
+          ) : null}
+          <BtnRow>
+            <Button onClick={() => app.editWarpPin('Remove Pin', (pins, i) => removePin(pins, i))}>Remove pin</Button>
+          </BtnRow>
+        </Section>
+      ) : null}
+      <Hint>Click the artwork to add a pin; with a pin selected, the next click adds one joined to it by a bone. Drag a pin to bend: bones turn about the nearest frozen joint. Alt+click freezes a pin, Shift+click switches its bone between soft (bends) and hard (stays rigid), double-click removes it, Esc starts a new chain. Break symbols apart first to warp their artwork.</Hint>
     </>
   );
 }

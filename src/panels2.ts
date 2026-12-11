@@ -49,8 +49,11 @@ export async function importFiles(app: App, files: File[], toStage: boolean): Pr
         await importSvgFile(app, file, base, toStage);
       } else if (/\.psd$/i.test(file.name) || file.type === 'image/vnd.adobe.photoshop') {
         await importPsdFile(app, file, base, toStage);
-      } else if (/\.ai$/i.test(file.name) || file.type === 'application/postscript' || file.type === 'application/illustrator') {
-        app.notify(`${file.name}: Illustrator files can't be read directly. In Illustrator choose File › Export › Export As › SVG, then import the SVG: its shapes, gradients and effects come in editable.`);
+      } else if (/\.(ai|pdf)$/i.test(file.name) || file.type === 'application/postscript' || file.type === 'application/illustrator' || file.type === 'application/pdf') {
+        // Illustrator files carry a PDF copy of their artwork: read it as vectors.
+        const { pdfToSVG } = await import('./pdf');
+        const res = await pdfToSVG(new Uint8Array(await file.arrayBuffer()));
+        await importSvgText(app, file.name, res.svg, base, toStage, res.notes);
       } else if (file.type.startsWith('image/')) {
         const { width, height } = await loadImageSize(src);
         const item: LibraryItem = { id: uid('bmp'), kind: 'bitmap', name: uniqueName(app.doc, base), folder: '', src, width, height };
@@ -134,9 +137,15 @@ async function importPsdFile(app: App, file: File, base: string, toStage: boolea
 
 /** SVG files come in as editable shapes inside a new graphic symbol. */
 async function importSvgFile(app: App, file: File, base: string, toStage: boolean): Promise<void> {
+  await importSvgText(app, file.name, await file.text(), base, toStage);
+}
+
+async function importSvgText(app: App, fileName: string, text: string, base: string, toStage: boolean, skipped: string[] = []): Promise<void> {
+  const file = { name: fileName };
   const { importSVGText } = await import('./svgImport');
-  const res = importSVGText(await file.text());
-  if (!res.elements.length) return app.notify(`${file.name}: nothing to import`);
+  const res = importSVGText(text);
+  res.notes.push(...skipped.filter((n) => !res.notes.includes(n)));
+  if (!res.elements.length) return app.notify(`${file.name}: nothing to import${res.notes.length ? ` (not imported: ${res.notes.join(', ')})` : ''}`);
   const tl = createTimeline(1, 'Artwork');
   tl.layers[0].keyframes[0].elements = res.elements;
   const sym: SymbolItem = { id: uid('sym'), kind: 'symbol', name: uniqueName(app.doc, base), type: 'graphic', folder: '', timeline: tl };

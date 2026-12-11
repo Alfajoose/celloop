@@ -28,8 +28,10 @@ import {
   type ShapeEl,
   type Style,
   type TextEl,
+  type WarpPin,
 } from './model';
 import { bucketFill, GAP_PX } from './paint';
+import { applyWarp, bindWarp, deformPoint, removePin, restPoint, solvePose, warpCtx } from './warp';
 import { traceMask, wandMask } from './magicWand';
 import { has3D } from './three';
 import { getImage } from './media';
@@ -2135,11 +2137,42 @@ export function drawBones(st: StageApi, ctx: CanvasRenderingContext2D): void {
 }
 
 // ---------------------------------------------------------------------------
-// Asset Warp (W): bend bitmaps and shapes with a soft brush
+// Asset Warp (W): pins and bones that bend bitmaps and shapes
+
+/** Make an element warpable: bitmaps get a mesh, shapes become dense enough outlines to bend smoothly. */
+function warpable(el: Element, density: number): Element | null {
+  if (el.kind === 'bitmap') {
+    if (!el.mesh) {
+      const cols = Math.max(2, Math.round(density * (el.w >= el.h ? 1 : el.w / el.h)));
+      const rows = Math.max(2, Math.round(density * (el.h > el.w ? 1 : el.h / el.w)));
+      return { ...el, mesh: { cols, rows, pts: meshGrid(el.w, el.h, cols, rows) } };
+    }
+    return el;
+  }
+  if (!isShape(el)) return null;
+  let ed: BezierEl | PathEl = toBezier(el);
+  if (ed.kind === 'bezier' && ed.nodes.length < 12 && !ed.contours) {
+    // A few corners bend badly: divide the outline into short segments.
+    const pts = shapeOutline(ed).pts;
+    const closed = ed.closed;
+    const b = localBounds(ed);
+    const step = b ? Math.max(b.w, b.h) / (Math.max(2, density) * 3) : 10;
+    const flat: number[] = [];
+    pts.forEach((q, i) => {
+      flat.push(q.x, q.y);
+      const n = pts[(i + 1) % pts.length];
+      if (i === pts.length - 1 && !closed) return;
+      const k = Math.floor(Math.hypot(n.x - q.x, n.y - q.y) / step);
+      for (let j = 1; j <= k; j++) flat.push(q.x + ((n.x - q.x) * j) / (k + 1), q.y + ((n.y - q.y) * j) / (k + 1));
+    });
+    ed = { id: ed.id, kind: 'path', pts: flat, closed: ed.closed, style: ed.style, tf: ed.tf, object: ed.object, cuts: ed.cuts, pins: ed.pins };
+  }
+  return ed;
+}
 
 function warpTool(st: StageApi): Tool {
   const app = st.app;
-  let drag: { layer: Layer; id: string; origin: Element; local: Point; radius: number; pin: number; frozen: Point[] } | null = null;
+  let drag: { layer: Layer; id: string; pin: number; start: WarpPin[]; moved: boolean } | null = null;
   /** The pins of an element on screen. */
   const pinsOnScreen = (layer: Layer, el: Element) => {
     const m = mul(layerToScreen(st, layer), elementMatrix(el.tf));
@@ -2152,49 +2185,76 @@ function warpTool(st: StageApi): Tool {
     }
     return null;
   };
+  const activate = (layer: Layer, id: string, i: number) => {
+    app.warpPin = { layerId: layer.id, id, i };
+    app.selection = [{ layerId: layer.id, id }];
+    app.emit('ui');
+  };
+  /** Add a pin (rest position r, hanging from `parent`) to the same asset in the layer's other keyframes. */
+  const propagateAdd = (layer: Layer, here: Keyframe, id: string, r: Point, parent: number | undefined, count: number) => {
+    if (!app.opts.warpPropagate) return;
+    for (const kf of layer.keyframes) {
+      if (kf === here) continue;
+      const i = kf.elements.findIndex((e) => e.id === id);
+      if (i < 0) continue;
+      const e = warpable(kf.elements[i], app.opts.warpDensity);
+      if (!e || !bindWarp(e)) continue;
+      const pins = e.pins ?? [];
+      // Only rigs that match this one pin for pin.
+      if (pins.length !== count || (parent !== undefined && !pins[parent])) continue;
+      const pos = deformPoint(r, pins, warpCtx(e.warpRest as number[]));
+      e.pins = [...pins, { x: pos.x, y: pos.y, rx: r.x, ry: r.y, ...(parent !== undefined ? { parent } : {}) }];
+      applyWarp(e);
+      kf.elements[i] = e;
+    }
+  };
   return {
     cursor: 'crosshair',
     down(p) {
       const onPin = pinAt(p.screen);
-      if (onPin && p.alt) {
-        // Alt+click a pin: freeze or unfreeze it.
-        app.editSelection(onPin.el.pins?.[onPin.i]?.frozen ? 'Unfreeze Pin' : 'Freeze Pin', (e) => {
-          const q = e.id === onPin.el.id ? e.pins?.[onPin.i] : undefined;
-          if (q) q.frozen = !q.frozen;
-        });
+      if (onPin && (p.alt || p.shift)) {
+        // Alt+click a pin: freeze or unfreeze it. Shift+click: make the bone to it hard or soft.
+        activate(onPin.layer, onPin.el.id, onPin.i);
+        const pin = onPin.el.pins?.[onPin.i];
+        if (p.shift && pin?.parent === undefined) return app.notify('Shift+click a joint that hangs from another to switch its bone between soft and hard');
+        if (p.alt) app.editWarpPin(pin?.frozen ? 'Unfreeze Pin' : 'Freeze Pin', (pins, i) => pins.map((q, k) => (k === i ? { ...q, frozen: !pin?.frozen || undefined } : q)));
+        else app.editWarpPin(pin?.hard ? 'Soft Bone' : 'Hard Bone', (pins, i) => pins.map((q, k) => (k === i ? { ...q, hard: !pin?.hard || undefined } : q)));
         return;
       }
       const hit = onPin ? { layer: onPin.layer, el: onPin.el } : (st.hitTest(p.t, [app.layer]) ?? st.hitTest(p.t));
-      if (!hit) return;
+      if (!hit) {
+        // A click away from the artwork: the next pin starts a new rig instead of hanging from this one.
+        app.warpPin = null;
+        app.emit('ui');
+        return;
+      }
       if (hit.el.kind !== 'bitmap' && !isShape(hit.el)) return app.notify('Asset Warp works on bitmaps and shapes (break instances apart first)');
       app.beginGesture('Asset Warp');
       const kf = app.editTarget(hit.layer, true);
-      let el = kf?.elements.find((e) => e.id === hit.el.id);
-      if (!kf || !el) return app.cancelGesture();
-      if (el.kind === 'bitmap' && !el.mesh) el.mesh = { cols: 6, rows: 6, pts: meshGrid(el.w, el.h, 6, 6) };
-      if (isShape(el)) {
-        let ed: Element = toBezier(el);
-        if (ed.kind === 'bezier' && ed.nodes.length < 12) {
-          // Densify so the warp bends smoothly.
-          const flat = shapeOutline(ed).pts.flatMap((q) => [q.x, q.y]);
-          ed = { id: ed.id, kind: 'path', pts: flat, closed: ed.closed, style: ed.style, tf: ed.tf, object: ed.object, cuts: ed.cuts, pins: ed.pins };
-        }
-        replaceEl(kf, ed);
-        el = ed;
-      }
-      const q = toLayer(app, hit.layer, p.t);
-      let local = apply(invert(elementMatrix(el.tf)), q.x, q.y);
-      // A click away from the pins adds one there.
+      const idx = kf ? kf.elements.findIndex((e) => e.id === hit.el.id) : -1;
+      const el = kf && idx >= 0 ? warpable(kf.elements[idx], app.opts.warpDensity) : null;
+      if (!kf || !el || !bindWarp(el)) return app.cancelGesture();
+      kf.elements[idx] = el;
       el.pins ??= [];
       let pin = onPin ? onPin.i : -1;
       if (pin < 0) {
-        el.pins.push({ x: Math.round(local.x * 100) / 100, y: Math.round(local.y * 100) / 100 });
+        // A click adds a pin. With a joint selected on the same asset, the new one hangs from it: a bone joins them.
+        const q = toLayer(app, hit.layer, p.t);
+        const local = apply(invert(elementMatrix(el.tf)), q.x, q.y);
+        const count = el.pins.length;
+        const r = count ? restPoint(local, el.pins, warpCtx(el.warpRest as number[])) : local;
+        const w = app.warpPin;
+        const parent = w && w.layerId === hit.layer.id && w.id === el.id && w.i < count ? w.i : undefined;
+        const round = (v: number) => Math.round(v * 100) / 100;
+        el.pins.push({ x: round(local.x), y: round(local.y), rx: round(r.x), ry: round(r.y), ...(parent !== undefined ? { parent } : {}) });
         pin = el.pins.length - 1;
-      } else local = { x: el.pins[pin].x, y: el.pins[pin].y };
-      const b = elementBounds({ ...el, tf: undefined } as Element, app.doc);
-      const frozen = el.pins.filter((q2, i) => i !== pin && q2.frozen).map((q2) => ({ x: q2.x, y: q2.y }));
-      drag = { layer: hit.layer, id: el.id, origin: clone(el), local, radius: b ? Math.max(b.w, b.h) * 0.35 : 50, pin, frozen };
-      app.selection = [{ layerId: hit.layer.id, id: el.id }];
+        applyWarp(el);
+        propagateAdd(hit.layer, kf, el.id, r, parent, count);
+      } else if (el.pins[pin]?.frozen) {
+        app.notify('Frozen pins hold still: Alt+click to unfreeze');
+      }
+      activate(hit.layer, el.id, pin);
+      drag = { layer: hit.layer, id: el.id, pin, start: clone(el.pins), moved: false };
     },
     drag(p) {
       if (!drag) return;
@@ -2202,15 +2262,9 @@ function warpTool(st: StageApi): Tool {
       if (!el) return;
       const q = toLayer(app, drag.layer, p.t);
       const local = apply(invert(elementMatrix(el.tf)), q.x, q.y);
-      const dx = local.x - drag.local.x;
-      const dy = local.y - drag.local.y;
-      displace(el, drag.origin, drag.local, dx, dy, drag.radius, drag.frozen);
-      // The pins ride on the artwork: the dragged one follows the pointer, the frozen ones stay.
-      const o = drag.origin.pins ?? [];
-      const probe: Element = { id: '', kind: 'path', pts: o.flatMap((q2) => [q2.x, q2.y]), closed: false, style: { stroke: '', strokeWidth: 0, fill: null } };
-      const moved = clone(probe);
-      displace(moved, probe, drag.local, dx, dy, drag.radius, drag.frozen);
-      el.pins = o.map((q2, i) => (i === drag?.pin ? { ...q2, x: local.x, y: local.y } : q2.frozen ? { ...q2 } : { ...q2, x: (moved as PathEl).pts[i * 2], y: (moved as PathEl).pts[i * 2 + 1] }));
+      el.pins = solvePose(drag.start, drag.pin, local);
+      applyWarp(el);
+      drag.moved = true;
       app.emit('frame');
     },
     up() {
@@ -2222,15 +2276,19 @@ function warpTool(st: StageApi): Tool {
       drag = null;
       app.cancelGesture();
     },
+    key(e) {
+      if (e.key !== 'Escape' || !app.warpPin) return false;
+      app.warpPin = null;
+      app.emit('ui');
+      return true;
+    },
     dbl(p) {
-      // Double-click a pin: remove it.
+      // Double-click a pin: remove it (its children hang from its parent).
       const onPin = pinAt(p.screen);
       if (!onPin) return;
-      app.editSelection('Remove Pin', (e) => {
-        if (e.id !== onPin.el.id || !e.pins) return;
-        e.pins.splice(onPin.i, 1);
-        if (!e.pins.length) delete e.pins;
-      });
+      app.editWarpPin('Remove Pin', (pins, i) => removePin(pins, i), { layerId: onPin.layer.id, id: onPin.el.id, i: onPin.i });
+      app.warpPin = null;
+      app.emit('ui');
     },
     overlay(ctx) {
       for (const { layer, el } of app.selectedElements()) {
@@ -2246,14 +2304,26 @@ function warpTool(st: StageApi): Tool {
           for (let c = 0; c <= cols; c++) strokePoly(ctx, Array.from({ length: rows + 1 }, (_, r) => P(c, r)));
         }
         const pins = pinsOnScreen(layer, el);
-        // Pins joined in the order they were placed, like Animate's bones.
-        if (pins.length > 1) {
-          ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-          strokePoly(ctx, pins);
-        }
+        // Bones: soft ones thin and white, hard ones thick and orange.
+        (el.pins ?? []).forEach((q, i) => {
+          if (q.parent === undefined || !pins[q.parent]) return;
+          ctx.lineWidth = q.hard ? 4 : 2;
+          ctx.strokeStyle = q.hard ? 'rgba(255,160,40,0.95)' : 'rgba(255,255,255,0.85)';
+          strokePoly(ctx, [pins[q.parent], pins[i]]);
+        });
+        ctx.lineWidth = 1;
+        const w = app.warpPin;
         pins.forEach((q, i) => {
           if (el.pins?.[i]?.frozen) square(ctx, q, 5, '#ff5a5a');
           else circle(ctx, q, 5, '#fff');
+          if (w && w.id === el.id && w.layerId === layer.id && w.i === i) {
+            ctx.strokeStyle = '#2d8ceb';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(q.x, q.y, 9, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.lineWidth = 1;
+          }
         });
       }
     },

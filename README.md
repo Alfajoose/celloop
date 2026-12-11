@@ -25,7 +25,8 @@ A free 2D animation studio for the desktop. You draw with a pen tablet, build sy
 - Paint Bucket with gap closing, Ink Bottle, Eyedropper, and Text with letter spacing.
 - Eraser modes: Erase Normal, Fills, Lines, Selected Fills and Inside, the Faucet (removes a whole fill or outline with one click), and Erase Objects.
 - Strokes have caps (none, round, square), joins (round, bevel, miter) and a miter limit.
-- Bone (IK), Asset Warp (pins; Alt+click freezes a pin so its part holds still), Hand, Zoom, Rotate View and Camera.
+- Bone (IK), Asset Warp, Hand, Zoom, Rotate View and Camera.
+- **Asset Warp rigs:** pins joined by bones bend bitmaps and shapes. Drag a joint and the chain turns about the nearest frozen joint. Soft bones bend the artwork smoothly, hard bones carry it rigidly (Shift+click). Alt+click freezes a joint. Mesh density and pin propagation (adding a pin to every keyframe of the asset) are in Properties. A classic tween between two poses swings the bones instead of squashing the artwork.
 - **3D Rotation** (Shift+W) and **3D Translation** (G) for movie clips, with a perspective angle and vanishing point in the Doc properties.
 - **Bitmap fills:** fill any shape with a tiled picture (Colour panel › Bitmap fill), or Break Apart a bitmap to get one.
 - **View › Snap to Pixels** puts drawing and moving on whole stage pixels.
@@ -74,6 +75,7 @@ See [docs/ANIMATE_COMPARISON.md](docs/ANIMATE_COMPARISON.md) for a chapter-by-ch
 - Auto Lip-Sync from a voice track.
 - Audio layers with scrubbing.
 - **Photoshop import:** a `.psd` comes in as a graphic symbol with one layer per Photoshop layer, in order, with their names, opacity and visibility.
+- **Illustrator and PDF import:** an `.ai` (saved with “Create PDF Compatible File”, Illustrator's default) or `.pdf` comes in as editable shapes: fills, strokes, CMYK and spot colours, gradients, clipping paths, opacity and hidden layers. Opacity masks come in as pictures; convert text to outlines first.
 - A ready-made talking head, blinking eyes and mouth poses in Assets.
 
 **Test and publish**
@@ -169,7 +171,7 @@ The simplest way to get a Windows installer is GitHub Actions:
 1. Open **Actions → Desktop builds → Run workflow**.
 2. When it finishes, download the `CelLoop-Windows` artifact.
 
-Pushing a tag such as `v0.8.0` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
+Pushing a tag such as `v0.9.0` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
 
 ## Project layout
 
@@ -220,6 +222,7 @@ Licences for the bundled libraries are listed in [THIRD_PARTY_NOTICES.md](THIRD_
 
 ## Roadmap
 
-- [ ] Code-signed installers and auto-update
-- [x] SVG import
-- [ ] Multiple document windows
+- [x] Auto-update
+- [x] SVG, Photoshop and Illustrator import
+- [x] Multiple document windows
+- [ ] Code-signed installers (needs a code-signing certificate)

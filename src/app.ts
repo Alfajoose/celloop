@@ -44,7 +44,9 @@ import {
   type SymbolType,
   type TextEl,
   type Timeline,
+  type WarpPin,
 } from './model';
+import { applyWarp, bindWarp } from './warp';
 import { elementBounds, textMetrics } from './render';
 import { shapeOutline } from './shapes';
 import { writeRecovery } from './storage';
@@ -136,6 +138,10 @@ export interface ToolOptions {
   lassoMode: 'freehand' | 'polygon' | 'wand';
   /** Magic Wand: how different a colour may be and still be picked (0..200). */
   wandThreshold: number;
+  /** Asset Warp: mesh cells across a bitmap, and how finely shapes are divided (2..20). */
+  warpDensity: number;
+  /** Asset Warp: adding, removing or changing a pin does the same in the asset's other keyframes. */
+  warpPropagate: boolean;
   eraserSize: number;
   rectRadius: number;
   ovalStart: number;
@@ -186,6 +192,8 @@ export class App {
     pencilMode: 'ink',
     lassoMode: 'freehand',
     wandThreshold: 20,
+    warpDensity: 6,
+    warpPropagate: true,
     eraserSize: 16,
     rectRadius: 0,
     ovalStart: 0,
@@ -209,6 +217,8 @@ export class App {
   onion = false;
   /** Edit Multiple Frames: keyframes inside the onion-skin range show at full strength and move with the selection. */
   editMultiple = false;
+  /** Asset Warp: the joint the next pin hangs from, and the one Properties edits. */
+  warpPin: { layerId: string; id: string; i: number } | null = null;
   onionBefore = 2;
   onionAfter = 2;
   loop = true;
@@ -393,6 +403,27 @@ export class App {
     }
   }
 
+  /** Change the selected Asset Warp joint, in this keyframe and (with pin propagation) the asset's other keyframes. */
+  editWarpPin(label: string, op: (pins: WarpPin[], i: number) => WarpPin[], at = this.warpPin): void {
+    if (!at) return;
+    const layer = this.findLayer(at.layerId);
+    if (!layer) return;
+    this.edit(label, () => {
+      const here = this.editTarget(layer, true);
+      const kfs = this.opts.warpPropagate ? layer.keyframes : here ? [here] : [];
+      for (const kf of kfs)
+        for (const el of kf.elements) {
+          if (el.id !== at.id || !el.pins || at.i >= el.pins.length) continue;
+          bindWarp(el);
+          const pins = op(el.pins, at.i);
+          if (pins.length) el.pins = pins;
+          else delete el.pins;
+          applyWarp(el);
+        }
+    });
+    this.emit('ui');
+  }
+
   beginGesture(label: string): void {
     this.gesture = { snapshot: JSON.stringify(this.doc), label };
   }
@@ -464,6 +495,7 @@ export class App {
 
   openDocument(doc: Doc, path: string | null = null): void {
     this.stop();
+    this.warpPin = null;
     const s = new Session(doc);
     s.path = path;
     // Replace a pristine untitled tab instead of piling up empties.
@@ -1183,6 +1215,7 @@ export class App {
   }
 
   setTool(tool: ToolId): void {
+    if (tool !== this.tool) this.warpPin = null;
     this.tool = tool;
     this.emit('ui');
   }

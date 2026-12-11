@@ -26,8 +26,10 @@ import {
   type Timeline,
   type Transform,
   type Tween,
+  type WarpPin,
 } from './model';
 import { shapeOutline } from './shapes';
+import { applyWarp, geometry } from './warp';
 
 // ---------------------------------------------------------------------------
 // Matrices
@@ -163,11 +165,55 @@ function lerpFx(a: ColorFx, b: ColorFx, t: number): ColorFx {
 
 const lerpArr = (a: number[], b: number[], t: number) => a.map((v, i) => lerp(v, b[i], t));
 
+/** Two poses of the same Asset Warp rig, in between. */
+function lerpPose(a: Element, b: Element, t: number): Partial<Element> | null {
+  if (!a.warpRest || !b.warpRest || a.warpRest.length !== b.warpRest.length || !a.pins || !b.pins || a.pins.length !== b.pins.length) return null;
+  if (a.pins.some((p, i) => p.parent !== b.pins?.[i].parent)) return null;
+  // Roots move in a line; bones turn (the short way) and change length, so limbs swing.
+  const bp = b.pins;
+  const pins: WarpPin[] = [];
+  a.pins.forEach((p, i) => {
+    const q = bp[i];
+    const o: WarpPin = { ...p, rx: lerp(p.rx ?? p.x, q.rx ?? q.x, t), ry: lerp(p.ry ?? p.y, q.ry ?? q.y, t), x: lerp(p.x, q.x, t), y: lerp(p.y, q.y, t) };
+    const par = p.parent;
+    if (par !== undefined && par < i && a.pins?.[par]) {
+      const pa = (a.pins as WarpPin[])[par], pb = bp[par];
+      const a0 = Math.atan2(p.y - pa.y, p.x - pa.x), a1 = Math.atan2(q.y - pb.y, q.x - pb.x);
+      let da = a1 - a0;
+      while (da > Math.PI) da -= 2 * Math.PI;
+      while (da < -Math.PI) da += 2 * Math.PI;
+      const ang = a0 + da * t;
+      const len = lerp(Math.hypot(p.x - pa.x, p.y - pa.y), Math.hypot(q.x - pb.x, q.y - pb.y), t);
+      o.x = pins[par].x + Math.cos(ang) * len;
+      o.y = pins[par].y + Math.sin(ang) * len;
+    }
+    pins.push(o);
+  });
+  const rest = lerpArr(a.warpRest, b.warpRest, t);
+  const probe = { ...a, pins, warpRest: rest } as Element;
+  if (probe.kind === 'bitmap' && probe.mesh) probe.mesh = { ...probe.mesh };
+  applyWarp(probe);
+  const g = geometry(probe);
+  if (!g) return null;
+  const out: Record<string, unknown> = { pins, warpRest: rest };
+  if (probe.kind === 'path') out.pts = probe.pts;
+  else if (probe.kind === 'bezier') out.nodes = probe.nodes;
+  else if (probe.kind === 'bitmap') out.mesh = probe.mesh;
+  return out as Partial<Element>;
+}
+
 /** Interpolate two versions of the same element (classic/motion tween). */
 export function lerpElement(a: Element, b: Element, t: number, spins = 0): Element {
   const tf = lerpTf(a.tf, b.tf, t, spins);
   const out = { ...a, tf } as Element;
   if (a.kind !== b.kind) return out;
+  const posed = lerpPose(a, b, t);
+  if (posed) {
+    // Asset Warp rigs tween their pose, then bend the source, so bones turn instead of shrinking.
+    Object.assign(out, posed);
+    if ('style' in a && 'style' in b) Object.assign(out, { style: lerpStyle(a.style, (b as typeof a).style, t) });
+    return out;
+  }
   switch (a.kind) {
     case 'path': {
       const bb = b as PathEl;

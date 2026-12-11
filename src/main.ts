@@ -360,7 +360,7 @@ async function exportSheet(): Promise<void> {
 }
 
 async function importToStage(toStage: boolean): Promise<void> {
-  const files = await pickFiles('image/*,.svg,.psd,.ai,audio/*,.celloop', true);
+  const files = await pickFiles('image/*,.svg,.psd,.ai,.pdf,audio/*,.celloop', true);
   const projects = files.filter((f) => f.name.endsWith('.celloop'));
   for (const f of projects) {
     // Import a project's library into this document.
@@ -1498,7 +1498,7 @@ void startup();
     gpuScene(g, x, mf.tl, mf.frame, { doc: d }, !transparent);
     x.restore();
     return { pixels: x.getImageData(0, 0, d.width, d.height), stats: { ...g.stats }, name: g.name };
-  }, ffmpeg: async (d: Doc, o: import('./ffmpegExport').FFSettings) => (await import('./ffmpegExport')).ffmpegExport(d, o, () => {}), ffmpegFrame: async (b: Uint8Array, ext: string, f?: number) => (await import('./ffmpegExport')).ffmpegFramePNG(b, ext, f), svg: async (d: Doc, f: number) => {
+  }, ffmpeg: async (d: Doc, o: import('./ffmpegExport').FFSettings) => (await import('./ffmpegExport')).ffmpegExport(d, o, () => {}), ffmpegFrame: async (b: Uint8Array, ext: string, f?: number) => (await import('./ffmpegExport')).ffmpegFramePNG(b, ext, f), pdfToSVG: async (b: Uint8Array) => (await import('./pdf')).pdfToSVG(b), svg: async (d: Doc, f: number) => {
   const mf = movieFrames(d)[f];
   return (await import('./svg')).frameSVG(d, mf.tl, mf.frame);
 } };

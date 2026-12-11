@@ -11,6 +11,7 @@
 
 import { isNamedEase, type NamedEase } from './eases';
 import { normBlend, normFilters, type BlendMode, type Filter } from './effects';
+import { normPins } from './warp';
 
 // ---------------------------------------------------------------------------
 // Styles
@@ -129,12 +130,22 @@ interface Base {
   cuts?: Cut[];
   /** Asset Warp pins (local space); frozen pins hold their part of the artwork still. */
   pins?: WarpPin[];
+  /** Asset Warp: the undeformed source geometry (see warp.ts). */
+  warpRest?: number[];
 }
 
 export interface WarpPin {
+  /** Posed position. */
   x: number;
   y: number;
+  /** Rest position on the undeformed source (defaults to x, y). */
+  rx?: number;
+  ry?: number;
   frozen?: boolean;
+  /** Index of the pin this one hangs from: the two are joined by a bone. */
+  parent?: number;
+  /** The bone from the parent is hard (moves its artwork rigidly) rather than soft. */
+  hard?: boolean;
 }
 
 export interface Cut {
@@ -773,6 +784,11 @@ function normElement(raw: unknown): Element | null {
       return null;
   }
   if (e.tf !== undefined) e.tf = { ...etf(), ...(isObj(e.tf) ? e.tf : {}) };
+  if (e.pins !== undefined) {
+    e.pins = normPins(e.pins);
+    if (!e.pins) delete e.pins;
+  }
+  if (e.warpRest !== undefined && !(Array.isArray(e.warpRest) && e.warpRest.every((v) => typeof v === 'number' && Number.isFinite(v)))) delete e.warpRest;
   return e as unknown as Element;
 }
 
