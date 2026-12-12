@@ -151,6 +151,22 @@ describe('CreateJS publish: translation', () => {
     expect(project).toContain('.name = "mask";');
   });
 
+  it('composites soft masks and draws 3D clips in perspective', () => {
+    const d = docWith([rect('a', 0)], 4);
+    const tl = d.scenes[0].timeline;
+    tl.layers.push({ ...tl.layers[0], id: 'soft1', name: 'Soft', type: 'mask', softMask: true, keyframes: [{ ...tl.layers[0].keyframes[0], elements: [rect('m', 0)] }] });
+    tl.layers[0].maskId = 'soft1';
+    const sym = symbol('s', 'Card', 'movieclip', 1, [[rect('t', 0)]]);
+    tl.layers[0].keyframes[0].elements.push(inst('i', 's', etf(50, 50), { d3: { rx: 30, ry: 20, z: 40 } }));
+    const { project, report } = translateToCreateJS(normalizeDoc({ ...d, library: [sym] }));
+    expect(project).toMatch(/cl\.sm\(this\.softMasked\d*, this\.softMask\d*\);/);
+    expect(project).not.toContain('.mask = this.');
+    expect(project).toMatch(/cl\.p3\(this\.instance\d*\);/);
+    expect(project).toMatch(/clQ2x:/);
+    expect(report.join()).toContain('perspective');
+    expect(() => new Function(project)).not.toThrow();
+  });
+
   it('keeps syntax errors in scripts from breaking the whole file', () => {
     const d = docWith([], 4);
     d.scenes[0].timeline.layers[0].keyframes[0].script = 'stop(;';

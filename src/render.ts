@@ -458,6 +458,22 @@ export function drawLayerContent(ctx: CanvasRenderingContext2D, tl: Timeline, la
   ctx.restore();
 }
 
+/** A soft mask: each pixel's brightness (times its opacity) becomes its opacity, as SVG luminance masks do. */
+export function luminanceToAlpha(c: CanvasRenderingContext2D): void {
+  const w = c.canvas.width,
+    h = c.canvas.height;
+  if (!w || !h) return;
+  const img = c.getImageData(0, 0, w, h);
+  const d = img.data;
+  for (let p = 0; p < d.length; p += 4) {
+    if (!d[p + 3]) continue;
+    const a = ((0.2125 * d[p] + 0.7154 * d[p + 1] + 0.0721 * d[p + 2]) / 255) * d[p + 3];
+    d[p] = d[p + 1] = d[p + 2] = 0;
+    d[p + 3] = a;
+  }
+  c.putImageData(img, 0, 0);
+}
+
 /** Draw a timeline at a frame. Buttons skip their Hit frame. */
 export function renderTimeline(ctx: CanvasRenderingContext2D, tl: Timeline, frame: number, env: Env, isButton = false): void {
   if (isButton && frame === 3) return;
@@ -481,6 +497,7 @@ export function renderTimeline(ctx: CanvasRenderingContext2D, tl: Timeline, fram
         const so = shape.getContext('2d') as CanvasRenderingContext2D;
         so.setTransform(o.getTransform());
         drawLayerContent(so, tl, layer, frame, { ...env, opts: { ...opts, outline: undefined } });
+        if (layer.softMask) luminanceToAlpha(so);
         o.setTransform(1, 0, 0, 1, 0, 0);
         o.drawImage(shape, 0, 0);
         giveBack(shape);

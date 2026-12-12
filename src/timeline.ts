@@ -462,6 +462,7 @@ export class TimelinePanel {
       { key: 'name', label: 'Name', type: 'text', value: l.name },
       { key: 'type', label: 'Type', type: 'select', value: l.type, options: [['normal', 'Normal'], ['folder', 'Folder'], ['mask', 'Mask'], ['guide', 'Guide'], ['audio', 'Audio'], ['camera', 'Camera']] },
       { key: 'mask', label: 'Masked by', type: 'select', value: l.maskId ?? '', options: [['', 'None'], ...masks.map((m) => [m.id, m.name] as [string, string])] },
+      { key: 'soft', label: 'Soft mask (brightness sets opacity)', type: 'checkbox', value: !!l.softMask },
       { key: 'color', label: 'Outline color', type: 'color', value: l.color },
       { key: 'outline', label: 'View as outlines', type: 'checkbox', value: l.outline },
       { key: 'visible', label: 'Show', type: 'checkbox', value: l.visible },
@@ -472,6 +473,8 @@ export class TimelinePanel {
       l.name = String(r.name).trim() || l.name;
       l.type = r.type as LayerType;
       l.maskId = (r.mask as string) || null;
+      if (l.type === 'mask' && r.soft) l.softMask = true;
+      else delete l.softMask;
       l.color = String(r.color);
       l.outline = !!r.outline;
       l.visible = !!r.visible;

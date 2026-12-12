@@ -179,9 +179,11 @@ async function importSvgText(app: App, fileName: string, text: string, base: str
     });
     app.selection = [{ layerId: layer.id, id }];
   }
-  const shapes = [...res.elements, ...res.symbols.flatMap((s) => s.timeline.layers[0].keyframes[0].elements)].filter((e) => e.kind === 'bezier').length;
+  const shapes = [...res.elements, ...res.symbols.flatMap((s) => s.timeline.layers.filter((l) => l.type !== 'mask').flatMap((l) => l.keyframes[0].elements))].filter((e) => e.kind === 'bezier').length;
   const texts = res.elements.filter((e) => e.kind === 'text').length;
-  app.notify(`Imported ${file.name}: ${shapes} shape${shapes === 1 ? '' : 's'}${texts ? `, ${texts} text field${texts === 1 ? '' : 's'}` : ''}${res.bitmaps.length ? `, ${res.bitmaps.length} image(s)` : ''}${res.symbols.length ? `, ${res.symbols.length} with effects` : ''} ${each.length > 1 ? `on ${each.length} layers ` : ''}as symbol “${sym.name}”${res.notes.length ? `. Not imported: ${res.notes.join(', ')}` : ''}`);
+  const maskSyms = res.symbols.filter((s) => s.timeline.layers.some((l) => l.softMask)).length;
+  const fxSyms = res.symbols.length - maskSyms;
+  app.notify(`Imported ${file.name}: ${shapes} shape${shapes === 1 ? '' : 's'}${texts ? `, ${texts} text field${texts === 1 ? '' : 's'}` : ''}${res.bitmaps.length ? `, ${res.bitmaps.length} image(s)` : ''}${fxSyms ? `, ${fxSyms} with effects` : ''}${maskSyms ? `, ${maskSyms} with opacity masks` : ''} ${each.length > 1 ? `on ${each.length} layers ` : ''}as symbol “${sym.name}”${res.notes.length ? `. Not imported: ${res.notes.join(', ')}` : ''}`);
 }
 
 export function pickFiles(accept: string, multiple = true): Promise<File[]> {

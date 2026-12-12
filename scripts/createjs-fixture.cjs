@@ -243,6 +243,21 @@ module.exports = function buildFixture() {
       { type: 'mask' },
     ),
   );
+  // Soft mask: a white-to-black radial gradient fades stripes out (brightness sets opacity).
+  const stripes2 = [];
+  for (let i = 0; i < 6; i++) stripes2.push({ id: `ss${i}`, kind: 'rect', x: 200 + i * 16, y: 290, w: 8, h: 80, radius: 0, style: style(i % 2 ? '#ff9800' : '#009688', '#000000', 0) });
+  layers.push(layer('l_softed', 'Soft stripes', [kf(0, stripes2)], { maskId: 'l_soft' }));
+  layers.push(
+    layer(
+      'l_soft',
+      'Soft mask',
+      [
+        kf(0, [{ id: 'glowhole', kind: 'oval', x: 200, y: 290, w: 90, h: 80, start: 0, end: 360, inner: 0, style: style({ type: 'radial', angle: 0, stops: [{ offset: 0, color: '#ffffff' }, { offset: 0.5, color: '#999999' }, { offset: 1, color: '#000000' }] }, '#000000', 0) }], { tween: tw('classic') }),
+        kf(12, [{ id: 'glowhole', kind: 'oval', x: 220, y: 300, w: 70, h: 60, start: 0, end: 360, inner: 0, style: style({ type: 'radial', angle: 0, stops: [{ offset: 0, color: '#ffffff' }, { offset: 0.5, color: '#999999' }, { offset: 1, color: '#000000' }] }, '#000000', 0) }]),
+      ],
+      { type: 'mask', softMask: true },
+    ),
+  );
   // Parenting: a hand follows the forearm.
   layers.push(
     layer('l_arm', 'Arm', [

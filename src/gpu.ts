@@ -189,7 +189,7 @@ export class GpuRenderer {
         const masked = tl.layers.filter((l) => l.maskId === layer.id && layerVisible(tl, l));
         if (opts.editor && opts.outline === undefined && !layer.visible) continue;
         if (!masked.length) continue;
-        if (!stencilable(resolveLayer(layer, frame).elements)) {
+        if (layer.softMask || !stencilable(resolveLayer(layer, frame).elements)) {
           // Mask artwork with text, bitmaps or symbols: Canvas 2D composites the masked group.
           const only = new Set([layer, ...masked]);
           const sub: Timeline = { ...tl, layers: tl.layers.map((l) => (only.has(l) ? l : { ...l, type: 'guide' as const })) };

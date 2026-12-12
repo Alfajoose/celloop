@@ -371,6 +371,8 @@ export interface Layer {
   parentId: string | null;
   parentRest?: number[];
   collapsed?: boolean;
+  /** Mask layers: the mask's brightness (white shows, black hides) sets the opacity, like an Illustrator opacity mask. */
+  softMask?: boolean;
   keyframes: Keyframe[];
 }
 
@@ -852,6 +854,7 @@ function normTimeline(raw: unknown, fallbackLength: number): Timeline {
       collapsed: lr.collapsed === true,
       keyframes,
     });
+    if (lr.softMask === true && layer.type === 'mask') layer.softMask = true;
     if (Array.isArray(lr.parentRest) && lr.parentRest.length === 6) layer.parentRest = lr.parentRest.map(Number);
     tl.layers.push(layer);
   }

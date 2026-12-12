@@ -7,7 +7,7 @@ import Paper from 'paper/dist/paper-core';
 import { setMatrix } from './evaluate';
 import { mul, type Mat } from './geometry';
 import { normBlend, type BlendMode, type Filter } from './effects';
-import { createTimeline, defaultFx, etf, fillColor, uid, type BezierEl, type BezierNode, type BitmapItem, type Element, type Fill, type Gradient, type InstanceEl, type StrokeStyle, type SymbolItem, type TextEl } from './model';
+import { createLayer, createTimeline, defaultFx, etf, fillColor, uid, type BezierEl, type BezierNode, type BitmapItem, type Element, type Fill, type Gradient, type InstanceEl, type StrokeStyle, type SymbolItem, type TextEl } from './model';
 
 export interface SvgImport {
   elements: Element[];
@@ -111,6 +111,8 @@ function colour(v: string | null | undefined, alpha = 1): { color: string; alpha
   const named: Record<string, string> = { black: '#000000', white: '#ffffff', red: '#ff0000', green: '#008000', blue: '#0000ff', yellow: '#ffff00', gray: '#808080', grey: '#808080', orange: '#ffa500', purple: '#800080' };
   return { color: named[c.toLowerCase()] ?? '#000000', alpha };
 }
+
+const SVGNS = 'http://www.w3.org/2000/svg';
 
 function styleProp(el: globalThis.Element, name: string): string | null {
   const st = el.getAttribute('style') ?? '';
@@ -270,6 +272,31 @@ export function importSVGText(text: string): SvgImport {
       if (el.getAttribute('style')) el.setAttribute('style', (el.getAttribute('style') ?? '').replace(new RegExp(`(^|;)\\s*${prop}\\s*:[^;]*`, 'i'), '$1'));
       notes.add('Pattern fills (first colour used)');
     }
+  // Masks: the masked element and its mask's artwork go side by side in a tagged group, which the
+  // walk turns into a symbol with a soft mask layer (brightness sets opacity, as in SVG).
+  for (const el of [...root.querySelectorAll('[mask], [style*="mask"]')]) {
+    if (el.closest('defs, clipPath, mask, pattern, symbol')) continue;
+    const ref = /^url\(\s*['"]?#([^'")]+)/.exec(styleProp(el, 'mask') ?? el.getAttribute('mask') ?? '')?.[1];
+    const def = ref ? dom.getElementById(ref) : null;
+    if (def?.nodeName !== 'mask' || def.getAttribute('maskContentUnits') === 'objectBoundingBox') continue;
+    const wrap = dom.createElementNS(SVGNS, 'g');
+    const t = el.getAttribute('transform');
+    if (t) wrap.setAttribute('transform', t);
+    wrap.setAttribute('data-paper-data', JSON.stringify({ clMask: 1 }));
+    const art = dom.createElementNS(SVGNS, 'g');
+    for (const k of [...def.childNodes]) art.appendChild(k.cloneNode(true));
+    // An alpha mask keeps only opacity: its artwork turns white so that brightness equals opacity.
+    if (/alpha/.test(def.getAttribute('mask-type') ?? styleProp(def, 'mask-type') ?? ''))
+      for (const k of [art, ...art.querySelectorAll('*')]) {
+        for (const a of ['fill', 'stroke']) if (k.getAttribute(a) && k.getAttribute(a) !== 'none' && !/^url/.test(k.getAttribute(a) ?? '')) k.setAttribute(a, '#ffffff');
+        if (k.nodeName === 'stop') k.setAttribute('stop-color', '#ffffff');
+      }
+    el.parentNode?.replaceChild(wrap, el);
+    el.removeAttribute('transform');
+    el.removeAttribute('mask');
+    if (el.getAttribute('style')) el.setAttribute('style', (el.getAttribute('style') ?? '').replace(/(^|;)\s*mask\s*:[^;]*/i, '$1'));
+    wrap.append(art, el);
+  }
   // Filters, blend modes and group opacity: tag the element so the walk wraps its artwork in a symbol.
   const fxList: SvgFx[] = [];
   const tag = (el: globalThis.Element, fx: SvgFx) => {
@@ -310,7 +337,8 @@ export function importSVGText(text: string): SvgImport {
       if (el.getAttribute('style')) el.setAttribute('style', (el.getAttribute('style') ?? '').replace(/(^|;)\s*opacity\s*:[^;]*/i, '$1'));
     }
   }
-  for (const tag of ['mask', 'foreignObject']) if (root.getElementsByTagName(tag).length) notes.add(`SVG ${tag} elements`);
+  if ([...root.querySelectorAll('[mask]')].some((e) => !e.closest('mask'))) notes.add('SVG masks in object-box units');
+  if (root.getElementsByTagName('foreignObject').length) notes.add('SVG foreignObject elements');
 
   const saved = P.settings.applyMatrix;
   P.settings.applyMatrix = false;
@@ -367,6 +395,25 @@ export function importSVGText(text: string): SvgImport {
       if (filters.length) inst.filters = filters;
       if (fx.blend) inst.blend = fx.blend;
       out.push(inst);
+      return;
+    }
+    if (it instanceof P.Group && it.data?.clMask && it.children.length === 2) {
+      const maskArt: Element[] = [];
+      const inner: Element[] = [];
+      walk(it.children[0], null, maskArt);
+      walk(it.children[1], clip, inner);
+      if (!inner.length) return;
+      if (!maskArt.length) return; // a mask with nothing in it hides everything
+      const tl = createTimeline(1, 'Artwork');
+      const ml = createLayer('Opacity mask', 'mask');
+      ml.softMask = true;
+      ml.keyframes[0].elements = maskArt;
+      tl.layers[0].keyframes[0].elements = inner;
+      tl.layers[0].maskId = ml.id;
+      tl.layers.unshift(ml);
+      const sym: SymbolItem = { id: uid('sym'), kind: 'symbol', name: `Masked ${symbols.length + 1}`, type: 'graphic', folder: '', timeline: tl };
+      symbols.push(sym);
+      out.push({ id: uid('e'), kind: 'instance', symbolId: sym.id, loop: 'single', firstFrame: 0, fx: defaultFx() });
       return;
     }
     if (it instanceof P.Group) {

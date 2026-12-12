@@ -1092,10 +1092,8 @@ export async function pdfToSVG(bytes: Uint8Array): Promise<PdfSvg> {
     const alpha = isName(type) && type.n === 'Alpha';
     const mid = id('m');
     defs.push(`<mask id="${mid}" maskUnits="userSpaceOnUse" x="${f(x0)}" y="${f(y0)}" width="${f(x1 - x0)}" height="${f(y1 - y0)}"${alpha ? ' style="mask-type:alpha"' : ''}>${content.join('')}</mask>`);
-    masked = true;
     return mid;
   };
-  let masked = false;
 
   const run = async (content: Uint8Array, res: Dict | undefined, depth: number): Promise<void> => {
     const lx = new Lexer(content);
@@ -1556,78 +1554,11 @@ export async function pdfToSVG(bytes: Uint8Array): Promise<PdfSvg> {
   // PDF y runs up from the bottom of the page; SVG y runs down.
   const doc = (parts: string[]) =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="${f(w)}" height="${f(h)}" viewBox="0 0 ${f(w)} ${f(h)}"><defs>${defs.join('')}</defs><g transform="matrix(1 0 0 -1 ${f(-x0)} ${f(y1)})">${parts.join('')}</g></svg>`;
-  const finish = async (svg: string) => (masked ? await rasterMasks(svg, x0, y1, notes) : svg);
-  const res: PdfSvg = { svg: await finish(doc(body)), notes: [] };
+  // Opacity masks stay SVG masks: the importer makes them soft mask layers.
+  const res: PdfSvg = { svg: doc(body), notes: [] };
   const used = layerList.map((_, i) => i).filter((i) => bodyLayer.includes(i));
   if (layerList.length > 1 && used.length)
-    res.layers = await Promise.all(
-      used.map(async (i) => ({ name: layerList[i].name || 'Artwork', hidden: layerList[i].hidden, svg: await finish(doc(body.filter((_, k) => bodyLayer[k] === i))) })),
-    );
+    res.layers = used.map((i) => ({ name: layerList[i].name || 'Artwork', hidden: layerList[i].hidden, svg: doc(body.filter((_, k) => bodyLayer[k] === i)) }));
   res.notes = [...notes];
   return res;
-}
-
-/** CelLoop shapes have no opacity masks: draw each masked part exactly and bring it in as a picture. */
-async function rasterMasks(svg: string, x0: number, y1: number, notes: Set<string>): Promise<string> {
-  if (typeof document === 'undefined' || typeof DOMParser === 'undefined') {
-    notes.add('opacity masks');
-    return svg;
-  }
-  const dom = new DOMParser().parseFromString(svg, 'image/svg+xml');
-  const root = dom.documentElement;
-  const defs = root.querySelector('defs');
-  const flip = root.querySelector('svg > g');
-  const W = Number(root.getAttribute('width')), H = Number(root.getAttribute('height'));
-  const groups = [...root.querySelectorAll('g[mask]')].filter((g) => !g.parentElement?.closest('g[mask]'));
-  const k = Math.min(3, 4096 / Math.max(W, H, 1));
-  const ser = new XMLSerializer();
-  for (const g of groups) {
-    const one = `<svg xmlns="http://www.w3.org/2000/svg" width="${W * k}" height="${H * k}" viewBox="0 0 ${W} ${H}">${defs ? ser.serializeToString(defs) : ''}<g transform="${flip?.getAttribute('transform') ?? ''}">${ser.serializeToString(g)}</g></svg>`;
-    const img = new Image();
-    img.src = URL.createObjectURL(new Blob([one], { type: 'image/svg+xml' }));
-    try {
-      await img.decode();
-    } catch {
-      continue;
-    }
-    const c = document.createElement('canvas');
-    c.width = Math.ceil(W * k);
-    c.height = Math.ceil(H * k);
-    const x = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
-    x.drawImage(img, 0, 0);
-    URL.revokeObjectURL(img.src);
-    // Trim to the painted pixels.
-    const px = x.getImageData(0, 0, c.width, c.height).data;
-    let l = c.width, t = c.height, r = -1, b = -1;
-    for (let yy = 0; yy < c.height; yy++)
-      for (let xx = 0; xx < c.width; xx++)
-        if (px[(yy * c.width + xx) * 4 + 3]) {
-          if (xx < l) l = xx;
-          if (xx > r) r = xx;
-          if (yy < t) t = yy;
-          if (yy > b) b = yy;
-        }
-    if (r < 0) {
-      g.remove();
-      continue;
-    }
-    const cw = r - l + 1, ch = b - t + 1;
-    const crop = document.createElement('canvas');
-    crop.width = cw;
-    crop.height = ch;
-    (crop.getContext('2d') as CanvasRenderingContext2D).drawImage(c, l, t, cw, ch, 0, 0, cw, ch);
-    const im = dom.createElementNS('http://www.w3.org/2000/svg', 'image');
-    // Placed in SVG pixels, undoing the page flip of the group it sits in.
-    im.setAttribute('transform', `matrix(1 0 0 -1 ${x0} ${y1})`);
-    im.setAttribute('x', String(l / k));
-    im.setAttribute('y', String(t / k));
-    im.setAttribute('width', String(cw / k));
-    im.setAttribute('height', String(ch / k));
-    im.setAttribute('preserveAspectRatio', 'none');
-    im.setAttribute('href', crop.toDataURL('image/png'));
-    g.replaceWith(im);
-  }
-  // The masks are drawn into the pictures now.
-  if (!root.querySelector('g[mask]')) for (const m of [...root.querySelectorAll('mask')]) m.remove();
-  return ser.serializeToString(dom);
 }

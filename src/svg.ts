@@ -394,7 +394,7 @@ class Writer {
         if (!content) continue;
         const shape = this.layerContent(tl, layer, frame, P, depth, path, clipFrame);
         const id = this.id('m');
-        this.defs.push(`<mask id="${id}" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000" style="mask-type:alpha">${shape}</mask>`);
+        this.defs.push(`<mask id="${id}" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000" style="mask-type:${layer.softMask ? 'luminance' : 'alpha'}">${shape}</mask>`);
         out += `<g mask="url(#${id})">${content}</g>`;
         continue;
       }

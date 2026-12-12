@@ -532,8 +532,33 @@ class Translator {
     // Display objects, top of the stack first (TweenJS adds them at index 0 in order).
     const order = this.drawOrder(tl).reverse();
     const masks = new Map<string, string>();
+    /** Soft masks: the masked layers draw into one clip, composited through the mask's brightness (cl.sm). */
+    const soft = new Map<string, string>();
     for (const { layer, mask } of order) {
       let maskName: string | null = null;
+      if (mask?.softMask) {
+        let lc = soft.get(mask.id);
+        if (!lc) {
+          lc = this.objName('softMasked');
+          const mc = this.objName('softMask');
+          soft.set(mask.id, lc);
+          this.report.add('Soft masks are composited from cached bitmaps each frame', `${where} › ${mask.name}`);
+          out.decls.push(`this.${lc} = new cjs.MovieClip({ mode: "synched", loop: -1 });`, `this.${mc} = new cjs.MovieClip({ mode: "synched", loop: -1 });`);
+          const mu = this.layerObjects(tl, mask, cams, `${where} › ${mask.name}`);
+          for (const o of mu.objs) {
+            out.decls.push(...o.decl, this.tweenSource(o, offset, total, `this.${mc}.timeline`));
+            out.after.push(...o.after);
+          }
+          out.after.push(`cl.sm(this.${lc}, this.${mc});`);
+          out.tweens.push(`this.timeline.addTween(cjs.Tween.get(this.${lc}).wait(${total}));`, `this.timeline.addTween(cjs.Tween.get(this.${mc}).wait(${total}));`);
+        }
+        const unit = this.layerObjects(tl, layer, cams, `${where} › ${layer.name}`);
+        for (const o of unit.objs) {
+          out.decls.push(...o.decl, this.tweenSource(o, offset, total, `this.${lc}.timeline`));
+          out.after.push(...o.after);
+        }
+        continue;
+      }
       if (mask) {
         maskName = masks.get(mask.id) ?? null;
         if (!maskName) {
@@ -1287,6 +1312,39 @@ const RUNTIME = String.raw`var cl = window.cl = {
 			return r;
 		};
 		return o;
+	},
+	/** Soft mask: the masked clip drawn flat, kept where the mask clip is bright (luminance times opacity). */
+	sm: function(lc, mc) {
+		var mdraw = mc.draw, draw = lc.draw;
+		mc.draw = function() { return true; };
+		lc.draw = function(ctx, ignoreCache) {
+			var t = ctx.getTransform(), W = ctx.canvas.width, H = ctx.canvas.height;
+			var get = function() {
+				var c = cl.pool.pop() || document.createElement("canvas");
+				if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+				var x = c.getContext("2d", { willReadFrequently: true });
+				x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, W, H); x.globalCompositeOperation = "source-over"; x.globalAlpha = 1; x.setTransform(t);
+				return c;
+			};
+			var a = get(), m = get(), ax = a.getContext("2d"), mx = m.getContext("2d");
+			draw.call(this, ax, ignoreCache);
+			mdraw.call(mc, mx, ignoreCache);
+			mx.setTransform(1, 0, 0, 1, 0, 0);
+			var img = mx.getImageData(0, 0, W, H), d = img.data;
+			for (var p = 0; p < d.length; p += 4) {
+				if (!d[p + 3]) continue;
+				var v = (0.2125 * d[p] + 0.7154 * d[p + 1] + 0.0721 * d[p + 2]) / 255 * d[p + 3];
+				d[p] = d[p + 1] = d[p + 2] = 0; d[p + 3] = v;
+			}
+			mx.putImageData(img, 0, 0);
+			ax.setTransform(1, 0, 0, 1, 0, 0);
+			ax.globalCompositeOperation = "destination-in";
+			ax.drawImage(m, 0, 0);
+			ax.globalCompositeOperation = "source-over";
+			ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(a, 0, 0); ctx.restore();
+			cl.pool.push(a, m);
+			return true;
+		};
 	},
 	/** A movie clip in 3D: drawn flat into a picture, laid onto its projected box (clQ0–3, from clB) by triangles. */
 	p3: function(o) {

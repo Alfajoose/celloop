@@ -29,6 +29,9 @@ describe('SVG export', () => {
     expect(svg).toMatch(/<feGaussianBlur in="r\d+" stdDeviation="2"/);
     expect(svg).toContain('opacity="0.5" filter="url(#');
     expect(svg).toContain('mix-blend-mode:multiply');
+    d.scenes[0].timeline.layers[1].softMask = true;
+    expect(frameSVG(d, d.scenes[0].timeline, 0)).toContain('style="mask-type:luminance"');
+    expect(normalizeDoc(JSON.parse(JSON.stringify(d))).scenes[0].timeline.layers[1].softMask).toBe(true);
     expect(frameSVG(d, d.scenes[0].timeline, 0, { transparent: true })).not.toContain(`fill="${d.background}"`);
   });
 });
