@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('celloop', {
   openProject: () => ipcRenderer.invoke('open-project'),
-  openProjectFolder: () => ipcRenderer.invoke('open-project-folder'),
+  openProjectFolder: (kind) => ipcRenderer.invoke('open-project-folder', kind),
   saveProject: (data, path, suggestedName) => ipcRenderer.invoke('save-project', data, path, suggestedName),
   saveFolder: (files, suggestedName) => ipcRenderer.invoke('save-folder', files, suggestedName),
   saveFile: (data, suggestedName, filterName, extensions) => ipcRenderer.invoke('save-file', data, suggestedName, filterName, extensions),

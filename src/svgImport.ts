@@ -410,7 +410,7 @@ export function importSVGText(text: string): SvgImport {
       ml.keyframes[0].elements = maskArt;
       tl.layers[0].keyframes[0].elements = inner;
       tl.layers[0].maskId = ml.id;
-      tl.layers.unshift(ml);
+      tl.layers.push(ml);
       const sym: SymbolItem = { id: uid('sym'), kind: 'symbol', name: `Masked ${symbols.length + 1}`, type: 'graphic', folder: '', timeline: tl };
       symbols.push(sym);
       out.push({ id: uid('e'), kind: 'instance', symbolId: sym.id, loop: 'single', firstFrame: 0, fx: defaultFx() });

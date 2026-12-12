@@ -144,13 +144,13 @@ async function importSvgText(app: App, fileName: string, text: string, base: str
   const file = { name: fileName };
   const { importSVGText } = await import('./svgImport');
   const tl = createTimeline(1, 'Artwork');
-  // Illustrator layers become timeline layers, the top one first.
+  // Illustrator layers become timeline layers (bottom first, as CelLoop stores them).
   const each = parts?.length ? parts.map((p) => ({ ...p, res: importSVGText(p.svg) })).filter((p) => p.res.elements.length) : [];
   const res = each.length ? { elements: each.flatMap((p) => p.res.elements), bitmaps: each.flatMap((p) => p.res.bitmaps), symbols: each.flatMap((p) => p.res.symbols), notes: [...new Set(each.flatMap((p) => p.res.notes))] } : importSVGText(text);
   res.notes.push(...skipped.filter((n) => !res.notes.includes(n)));
   if (!res.elements.length) return app.notify(`${file.name}: nothing to import${res.notes.length ? ` (not imported: ${res.notes.join(', ')})` : ''}`);
   if (each.length) {
-    tl.layers = each.reverse().map((p) => {
+    tl.layers = each.map((p) => {
       const l = createTimeline(1, p.name).layers[0];
       l.visible = !p.hidden;
       l.keyframes[0].elements = p.res.elements;

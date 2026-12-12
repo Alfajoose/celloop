@@ -201,12 +201,13 @@ ipcMain.handle('open-project', async (event) => {
   return readProjectFile(res.filePaths[0]);
 });
 
-ipcMain.handle('open-project-folder', async (event) => {
-  const res = await dialog.showOpenDialog(winOf(event), { title: 'Open uncompressed project folder', properties: ['openDirectory'] });
+ipcMain.handle('open-project-folder', async (event, kind) => {
+  const xfl = kind === 'xfl';
+  const res = await dialog.showOpenDialog(winOf(event), { title: xfl ? 'Open Animate XFL folder' : 'Open uncompressed project folder', properties: ['openDirectory'] });
   if (res.canceled || res.filePaths.length === 0) return null;
   const dir = res.filePaths[0];
   const files = await readTree(dir);
-  if (!files.some((f) => f.path === 'DOMDocument.json')) throw new Error('That folder has no DOMDocument.json');
+  if (xfl ? !files.some((f) => /(^|\/)DOMDocument\.xml$/i.test(f.path.replace(/\\/g, '/'))) : !files.some((f) => f.path === 'DOMDocument.json')) throw new Error(xfl ? 'That folder has no DOMDocument.xml (it is not an XFL folder)' : 'That folder has no DOMDocument.json');
   return { path: dir, files };
 });
 

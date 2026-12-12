@@ -164,6 +164,59 @@ async function open(folder = false): Promise<void> {
   });
 }
 
+/** Open an Animate document: an FLA file, or an XFL folder. */
+async function openAnimate(folder: boolean): Promise<void> {
+  await guard('Open Animate Document', async () => {
+    let files: Map<string, Uint8Array>;
+    let name = 'Imported';
+    if (folder) {
+      if (desktop) {
+        const r = await desktop.openProjectFolder('xfl');
+        if (!r) return;
+        files = new Map(r.files.map((f) => [f.path, f.data]));
+        name = r.path.split(/[\\/]/).filter(Boolean).pop() ?? name;
+      } else {
+        const picked = await pickFolderFiles();
+        if (!picked.length) return;
+        files = new Map(await Promise.all(picked.map(async (f) => [f.webkitRelativePath || f.name, new Uint8Array(await f.arrayBuffer())] as [string, Uint8Array])));
+        name = (picked[0].webkitRelativePath || '').split('/')[0] || name;
+      }
+    } else {
+      const [f] = await pickFiles('.fla', false);
+      if (!f) return;
+      files = await readZip(new Uint8Array(await f.arrayBuffer()));
+      name = f.name;
+    }
+    const { xflToDoc } = await import('./xfl');
+    const res = await xflToDoc(files, name);
+    const { computePeaks, getSound } = await import('./media');
+    for (const it of res.doc.library)
+      if (it.kind === 'sound')
+        try {
+          const buf = await getSound(it);
+          it.duration = Math.round(buf.duration * 1000) / 1000;
+          it.peaks = computePeaks(buf);
+        } catch {
+          res.notes.push(`sound “${it.name}” could not be decoded`);
+        }
+    app.openDocument(normalizeDoc(res.doc));
+    stage.fit();
+    const n = res.doc.library.filter((i) => i.kind === 'symbol').length;
+    toast(`Opened ${name}: ${res.doc.scenes.length} scene(s), ${n} symbol(s), ${res.doc.library.length - n} bitmap(s) and sound(s)${res.notes.length ? `. Not carried over: ${res.notes.join('; ')}` : ''}`);
+  });
+}
+
+/** Browser fallback: choose a folder and get every file in it. */
+function pickFolderFiles(): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.setAttribute('webkitdirectory', '');
+    input.onchange = () => resolve([...(input.files ?? [])]);
+    input.click();
+  });
+}
+
 async function closeTab(index: number): Promise<void> {
   const s = app.sessions[index];
   if (s?.dirty) {
@@ -500,6 +553,8 @@ commands.register([
   { id: 'file.new', label: 'New…', category: 'File', shortcut: 'Ctrl+N', run: () => void newDocument() },
   { id: 'file.open', label: 'Open…', category: 'File', shortcut: 'Ctrl+O', run: () => void open() },
   { id: 'file.openFolder', label: 'Open Uncompressed Folder…', category: 'File', run: () => void open(true), enabled: () => !!desktop },
+  { id: 'file.openFla', label: 'Open Animate File (FLA)…', category: 'File', run: () => void openAnimate(false) },
+  { id: 'file.openXfl', label: 'Open Animate Folder (XFL)…', category: 'File', run: () => void openAnimate(true) },
   { id: 'file.close', label: 'Close', category: 'File', shortcut: 'Ctrl+W', run: () => void closeTab(app.active) },
   { id: 'file.save', label: 'Save', category: 'File', shortcut: 'Ctrl+S', run: () => void save(false), global: true },
   { id: 'file.saveAs', label: 'Save As…', category: 'File', shortcut: 'Ctrl+Shift+S', run: () => void save(true) },
@@ -848,6 +903,8 @@ const menus: Menu[] = [
       mi('file.new'),
       mi('file.open'),
       mi('file.openFolder'),
+      mi('file.openFla'),
+      mi('file.openXfl'),
       { label: 'Open Recent', submenu: () => recentItems() },
       S,
       mi('file.close'),
@@ -1498,7 +1555,7 @@ void startup();
     gpuScene(g, x, mf.tl, mf.frame, { doc: d }, !transparent);
     x.restore();
     return { pixels: x.getImageData(0, 0, d.width, d.height), stats: { ...g.stats }, name: g.name };
-  }, ffmpeg: async (d: Doc, o: import('./ffmpegExport').FFSettings) => (await import('./ffmpegExport')).ffmpegExport(d, o, () => {}), ffmpegFrame: async (b: Uint8Array, ext: string, f?: number) => (await import('./ffmpegExport')).ffmpegFramePNG(b, ext, f), pdfToSVG: async (b: Uint8Array) => (await import('./pdf')).pdfToSVG(b), svg: async (d: Doc, f: number) => {
+  }, ffmpeg: async (d: Doc, o: import('./ffmpegExport').FFSettings) => (await import('./ffmpegExport')).ffmpegExport(d, o, () => {}), ffmpegFrame: async (b: Uint8Array, ext: string, f?: number) => (await import('./ffmpegExport')).ffmpegFramePNG(b, ext, f), pdfToSVG: async (b: Uint8Array) => (await import('./pdf')).pdfToSVG(b), xflToDoc: async (files: Map<string, Uint8Array>, name: string) => (await import('./xfl')).xflToDoc(files, name), svg: async (d: Doc, f: number) => {
   const mf = movieFrames(d)[f];
   return (await import('./svg')).frameSVG(d, mf.tl, mf.frame);
 } };

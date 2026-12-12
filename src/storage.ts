@@ -15,7 +15,7 @@ import { bytesText, isZip, readZip, textBytes, writeZip, type ZipEntry } from '.
 /** API exposed by the desktop app's preload script (absent in a browser). */
 export interface DesktopBridge {
   openProject(): Promise<{ path: string; data: Uint8Array; folder?: { path: string; data: Uint8Array }[] } | null>;
-  openProjectFolder(): Promise<{ path: string; files: { path: string; data: Uint8Array }[] } | null>;
+  openProjectFolder(kind?: 'xfl'): Promise<{ path: string; files: { path: string; data: Uint8Array }[] } | null>;
   saveProject(data: Uint8Array, path: string | null, suggestedName: string): Promise<string | null>;
   saveFolder(files: { path: string; data: Uint8Array }[], suggestedName: string): Promise<string | null>;
   saveFile(data: Uint8Array, suggestedName: string, filterName: string, extensions: string[]): Promise<string | null>;
