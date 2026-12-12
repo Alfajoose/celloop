@@ -72,6 +72,8 @@ async function main() {
         d.scenes[0].timeline = { frameCount: 24, layers: [{ ...d.scenes[0].timeline.layers[0], type: 'normal', parentId: null, keyframes: [{ frame: 0, elements: [], transform: { x: 0, y: 0, rotation: 0, scale: 1, alpha: 1, px: 0, py: 0 }, tween: null }] }] };
         d.library = [];
         openDoc(d);
+        // One tab at a time: a long tab bar wraps and moves the stage.
+        while (app.sessions.length > 1) app.closeDocument(0);
         app.opts.objectDrawing = false;
         app.setTool('select');
       });
@@ -703,6 +705,75 @@ async function main() {
         return { n: els.length, fills: els.map((e) => e.style?.fill), strokes: els.map((e) => e.style?.stroke), placed: app.layer.keyframes[0].elements.length };
       });
       check('Import .ai', ai.n === 2 && ai.placed === 1 && ai.fills.includes('#3399e6') && ai.strokes.includes('#ff0000'), `an Illustrator (PDF-compatible) file comes in as editable shapes (${ai.n} shapes, fills ${ai.fills.join(' ')})`);
+    }
+
+    // Animate FLA: a zipped XFL through File › Open Animate File (FLA).
+    console.log('Open FLA');
+    await fresh();
+    {
+      const fs = require('node:fs');
+      const os = require('node:os');
+      const zlib = require('node:zlib');
+      const dom = '<DOMDocument xmlns="http://ns.adobe.com/xfl/2008/" width="300" height="200" frameRate="12" backgroundColor="#FFFFCC"><symbols><Include href="Dot.xml"/></symbols><timelines><DOMTimeline name="Scene 1"><layers>' +
+        '<DOMLayer name="Dot"><frames><DOMFrame index="0" duration="10" tweenType="motion"><elements><DOMSymbolInstance libraryItemName="Dot"><matrix><Matrix tx="40" ty="100"/></matrix></DOMSymbolInstance></elements></DOMFrame>' +
+        '<DOMFrame index="10"><elements><DOMSymbolInstance libraryItemName="Dot"><matrix><Matrix tx="260" ty="100"/></matrix></DOMSymbolInstance></elements></DOMFrame></frames></DOMLayer></layers></DOMTimeline></timelines></DOMDocument>';
+      const dot = '<DOMSymbolItem xmlns="http://ns.adobe.com/xfl/2008/" name="Dot" symbolType="graphic"><timeline><DOMTimeline name="Dot"><layers><DOMLayer name="L"><frames><DOMFrame index="0"><elements><DOMShape>' +
+        '<fills><FillStyle index="1"><SolidColor color="#CC0000"/></FillStyle></fills><edges><Edge fillStyle1="1" edges="!-400 -400|400 -400!400 -400|400 400!400 400|-400 400!-400 400|-400 -400"/></edges></DOMShape></elements></DOMFrame></frames></DOMLayer></layers></DOMTimeline></timeline></DOMSymbolItem>';
+      // A stored (uncompressed) zip, as an FLA is a zip of its XFL folder.
+      const crcT = [...Array(256).keys()].map((n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+      const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+      const entries = [['DOMDocument.xml', Buffer.from(dom)], ['LIBRARY/Dot.xml', Buffer.from(dot)]];
+      const parts = [], central = [];
+      let off = 0;
+      for (const [name, data] of entries) {
+        const n = Buffer.from(name), z = zlib.deflateRawSync(data);
+        const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(8, 8); h.writeUInt32LE(crc(data), 14); h.writeUInt32LE(z.length, 18); h.writeUInt32LE(data.length, 22); h.writeUInt16LE(n.length, 26);
+        const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(8, 10); c.writeUInt32LE(crc(data), 16); c.writeUInt32LE(z.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(n.length, 28); c.writeUInt32LE(off, 42);
+        parts.push(h, n, z); central.push(c, n); off += 30 + n.length + z.length;
+      }
+      const cd = Buffer.concat(central), e = Buffer.alloc(22);
+      e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(entries.length, 8); e.writeUInt16LE(entries.length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+      const file = path.join(os.tmpdir(), 'celloop-audit.fla');
+      fs.writeFileSync(file, Buffer.concat([...parts, cd, e]));
+      const before = await ed(() => globalThis.celloop_editor.app.sessions.length);
+      const keep = await ed(() => JSON.stringify(globalThis.celloop_editor.app.doc));
+      const [fc] = await Promise.all([page.waitForEvent('filechooser'), ed(() => globalThis.celloop_editor.commands.run('file.openFla'))]);
+      await fc.setFiles(file);
+      await page.waitForFunction((n) => globalThis.celloop_editor.app.doc.name === 'celloop-audit' || globalThis.celloop_editor.app.sessions.length > n, before, { timeout: 10000 }).catch(() => {});
+      const fla = await ed(async () => {
+        const { app, framePixels, movieFrames } = globalThis.celloop_editor;
+        const d = app.doc;
+        const red = async (f) => { const px = await framePixels(d, movieFrames(d)[f]); let sx = 0, n = 0; for (let i = 0; i < px.data.length; i += 4) if (px.data[i] > 180 && px.data[i + 1] < 60) { sx += (i / 4) % d.width; n++; } return n ? Math.round(sx / n) : -1; };
+        return { name: d.name, w: d.width, bg: d.background, frames: d.scenes[0].timeline.frameCount, x0: await red(0), x5: await red(5), x10: await red(10) };
+      });
+      check('Open FLA', fla.name === 'celloop-audit' && fla.w === 300 && fla.bg === '#ffffcc' && fla.frames === 11, `an FLA opens as a new document (${fla.name}, ${fla.w}px, ${fla.frames} frames)`);
+      check('Open FLA', Math.abs(fla.x0 - 40) <= 1 && Math.abs(fla.x5 - 150) <= 2 && Math.abs(fla.x10 - 260) <= 1, `its classic tween plays (x ${fla.x0} → ${fla.x5} → ${fla.x10})`);
+      // Back to the audit document (the FLA may have replaced the empty tab).
+      await ed((k) => { const e = globalThis.celloop_editor; e.openDoc(e.normalizeDoc(JSON.parse(k))); e.stage.fit(); }, keep);
+      await page.waitForTimeout(300);
+    }
+
+    // Soft mask: brightness of the mask sets the opacity.
+    console.log('Soft mask');
+    await fresh();
+    {
+      const soft = await ed(async () => {
+        const { app, framePixels, movieFrames } = globalThis.celloop_editor;
+        const tl = app.timeline;
+        const base = tl.layers[0];
+        const mk = (id, x, fill) => ({ id, kind: 'rect', x, y: 0, w: 100, h: 100, radius: 0, style: { stroke: '#000000', strokeWidth: 0, fill } });
+        app.edit('setup', () => {
+          base.keyframes[0].elements = [mk('art', 0, '#ff0000')];
+          tl.layers.push({ ...JSON.parse(JSON.stringify(base)), id: 'softmask', name: 'Mask', type: 'mask', keyframes: [{ ...base.keyframes[0], elements: [mk('m1', 0, '#808080')] }] });
+          base.maskId = 'softmask';
+        });
+        const px = async () => { const p = await framePixels(app.doc, movieFrames(app.doc)[0]); return [...p.data.slice((50 * app.doc.width + 50) * 4, (50 * app.doc.width + 50) * 4 + 3)]; };
+        const hard = await px();
+        app.edit('soft', () => { tl.layers.find((l) => l.id === 'softmask').softMask = true; });
+        return { hard, soft: await px() };
+      });
+      check('Soft mask', soft.hard[0] > 240 && soft.hard[1] < 15, `a normal mask shows the art fully (${soft.hard})`);
+      check('Soft mask', soft.soft[0] > 240 && soft.soft[1] > 100 && soft.soft[1] < 160, `a soft mask with a grey shape shows it half through (${soft.soft})`);
     }
 
     // Views

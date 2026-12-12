@@ -63,6 +63,7 @@ See [docs/ANIMATE_COMPARISON.md](docs/ANIMATE_COMPARISON.md) for a chapter-by-ch
 - Onion skin: earlier frames show in blue, later frames in green.
 - Layers: drag to reorder, show/hide, lock, outlines.
 - Layer types: folders, guide, mask, audio and camera layers, plus layer parenting.
+- **Soft masks** (Layer Properties): the mask's brightness sets how much shows through, so a white-to-black gradient fades the masked layers out. They look the same on the stage, in exports and in HTML5 Canvas publishing.
 - Frame editing: copy and paste frames, reverse frames, labels, and drag a span's end to retime it.
 - **Edit Multiple Frames:** moves the selection in every keyframe of the onion-skin range at once.
 - Document Settings › **Scale spans** keeps the length in seconds when you change the frame rate.
@@ -75,7 +76,8 @@ See [docs/ANIMATE_COMPARISON.md](docs/ANIMATE_COMPARISON.md) for a chapter-by-ch
 - Auto Lip-Sync from a voice track.
 - Audio layers with scrubbing.
 - **Photoshop import:** a `.psd` comes in as a graphic symbol with one layer per Photoshop layer, in order, with their names, opacity and visibility.
-- **Illustrator and PDF import:** an `.ai` (saved with “Create PDF Compatible File”, Illustrator's default) or `.pdf` comes in as editable shapes: fills, strokes, CMYK and spot colours, gradients, clipping paths, opacity and hidden layers. Opacity masks come in as pictures; convert text to outlines first.
+- **Illustrator and PDF import:** an `.ai` (saved with “Create PDF Compatible File”, Illustrator's default) or `.pdf` comes in as editable artwork: fills, strokes, CMYK and spot colours, gradients, clipping paths and opacity. Text comes in as text fields, each Illustrator layer becomes a timeline layer (hidden ones stay hidden), and opacity masks become soft mask layers.
+- **Open Animate files** (File › Open Animate File (FLA) or Open Animate Folder (XFL)): opens an FLA saved by Flash CS5 or later, or an Animate document, as a new CelLoop document. Shapes, gradients and bitmap fills, symbols and their library folders, instances with colour effects, filters and blend modes, bitmaps, sounds, text, layer folders, masks and guides, keyframes, labels, and classic and shape tweens all carry over. Simple ActionScript (stop, play, gotoAndPlay, gotoAndStop, trace) keeps working; other ActionScript stays in the frame scripts as comments. What can't be carried over is listed when the file opens.
 - A ready-made talking head, blinking eyes and mouth poses in Assets.
 
 **Test and publish**
@@ -171,7 +173,7 @@ The simplest way to get a Windows installer is GitHub Actions:
 1. Open **Actions → Desktop builds → Run workflow**.
 2. When it finishes, download the `CelLoop-Windows` artifact.
 
-Pushing a tag such as `v0.9.0` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
+Pushing a tag such as `v0.10.0` also publishes a GitHub Release with the installers attached. The builds are not code-signed yet, so Windows SmartScreen will warn the first time you run one.
 
 ## Project layout
 
