@@ -12,8 +12,8 @@
 // instead of drifting.
 
 import { namedEase } from './eases';
-import { compositeOp, filterCSS, pixelFilterList, pixelFilters } from './effects';
-import { has3D, projector } from './three';
+import { compositeOp, filterCSS, filterPad, pixelFilterList, pixelFilters } from './effects';
+import { projector } from './three';
 import createjsSource from 'createjs/builds/1.0.0/createjs.min.js?raw';
 import {
   cameraMatrix,
@@ -24,7 +24,6 @@ import {
   layerMatrix,
   layerVisible,
   resolveLayer,
-  setMatrix,
   symbolFrame,
 } from './evaluate';
 import { apply, boundsOfPoints, mul, transformRect, unionRects, type Mat, type Rect } from './geometry';
@@ -754,23 +753,19 @@ class Translator {
         const sym = findSymbol(this.doc, el.symbolId);
         if (!sym) return null;
         const fx = el.fx;
-        let tf = el.tf;
-        if (has3D(el)) {
-          // CreateJS has no perspective: the affine transform that fits three corners of the projected box.
-          this.report.add('3D rotation and depth are flattened to the nearest 2D transform (CreateJS has no perspective)', where);
-          const b = elementBounds({ ...el, tf: undefined, d3: undefined } as Element, this.doc, elapsed) ?? { x: 0, y: 0, w: 1, h: 1 };
+        // A movie clip in 3D: drawn flat, then laid onto its projected box (cl.p3) with true perspective.
+        const d3 = !!el.d3;
+        let q3: Props | null = null;
+        if (d3) {
+          const pad = filterPad(el.filters) + 2;
+          const b0 = elementBounds({ ...el, tf: undefined, d3: undefined } as Element, this.doc, elapsed) ?? { x: 0, y: 0, w: 1, h: 1 };
+          const b = { x: b0.x - pad, y: b0.y - pad, w: b0.w + pad * 2, h: b0.h + pad * 2 };
           const pr = projector(this.doc, el);
-          const p0 = pr(b.x, b.y);
-          const p1 = pr(b.x + b.w, b.y);
-          const p3 = pr(b.x, b.y + b.h);
-          const a = (p1.x - p0.x) / (b.w || 1);
-          const bb = (p1.y - p0.y) / (b.w || 1);
-          const c = (p3.x - p0.x) / (b.h || 1);
-          const d = (p3.y - p0.y) / (b.h || 1);
-          tf = etf();
-          setMatrix(tf, [a, bb, c, d, p0.x - a * b.x - c * b.y, p0.y - bb * b.x - d * b.y]);
+          const q = [pr(b.x, b.y), pr(b.x + b.w, b.y), pr(b.x + b.w, b.y + b.h), pr(b.x, b.y + b.h)];
+          q3 = { clBx: b.x, clBy: b.y, clBw: b.w, clBh: b.h };
+          q.forEach((v, i) => Object.assign(q3 as Props, { [`clQ${i}x`]: v.x, [`clQ${i}y`]: v.y }));
         }
-        const p: Props = { ...elementProps(m0, tf), alpha: alpha * fx.alpha };
+        const p: Props = { ...(q3 ? { ...matrixProps(m0), ...q3 } : elementProps(m0, el.tf)), alpha: alpha * fx.alpha };
         const live = this.hasFx(el);
         if (live) {
           const t = parseColor(fx.tint ?? '#000000');
@@ -789,7 +784,7 @@ class Translator {
           c.startPosition = String(sf);
         }
         const mode = sym.type === 'graphic' ? (el.loop === 'single' || el.loop === 'reverse' ? 'single' : `synched:${el.loop}`) : 'independent';
-        return { ident: `instance:${sym.id}:${mode}:${el.instanceName ?? ''}:${el.onClick ?? ''}:${live ? 'fx' : ''}${use.filters || use.blend ? ':flat' : ''}`, state: { p, c, sf } };
+        return { ident: `instance:${sym.id}:${mode}:${el.instanceName ?? ''}:${el.onClick ?? ''}:${live ? 'fx' : ''}${use.filters || use.blend ? ':flat' : ''}${d3 ? ':3d' : ''}`, state: { p, c, sf } };
       }
     }
     return null;
@@ -890,6 +885,10 @@ class Translator {
         if (ident.endsWith(':flat')) {
           this.report.add('Filters and blend modes are drawn with the canvas filter and composite properties (browsers without canvas filters show filters off)', where);
           after.push(`cl.fx(this.${o.name});`);
+        }
+        if (ident.endsWith(':3d')) {
+          this.report.add('3D movie clips are drawn in perspective through a projected mesh of the flattened clip', where);
+          after.push(`cl.p3(this.${o.name});`);
         }
         break;
       }
@@ -1286,6 +1285,55 @@ const RUNTIME = String.raw`var cl = window.cl = {
 			ctx.restore();
 			cl.pool.push(c);
 			return r;
+		};
+		return o;
+	},
+	/** A movie clip in 3D: drawn flat into a picture, laid onto its projected box (clQ0–3, from clB) by triangles. */
+	p3: function(o) {
+		var draw = o.draw;
+		o.draw = function(ctx, ignoreCache) {
+			var bx = o.clBx, by = o.clBy, bw = o.clBw, bh = o.clBh;
+			if (!(bw > 0 && bh > 0)) return true;
+			var q = [o.clQ0x, o.clQ0y, o.clQ1x, o.clQ1y, o.clQ2x, o.clQ2y, o.clQ3x, o.clQ3y];
+			// Unit square to the quad (a projective map, exact for a turned plane).
+			var dx1 = q[2] - q[4], dx2 = q[6] - q[4], dx3 = q[0] - q[2] + q[4] - q[6];
+			var dy1 = q[3] - q[5], dy2 = q[7] - q[5], dy3 = q[1] - q[3] + q[5] - q[7];
+			var den = dx1 * dy2 - dx2 * dy1 || 1e-9;
+			var g = (dx3 * dy2 - dx2 * dy3) / den, h = (dx1 * dy3 - dx3 * dy1) / den;
+			var A = q[2] - q[0] + g * q[2], B = q[6] - q[0] + h * q[6], D = q[3] - q[1] + g * q[3], E = q[7] - q[1] + h * q[7];
+			var map = function(u, v) { var w = g * u + h * v + 1; return { x: (A * u + B * v + q[0]) / w, y: (D * u + E * v + q[1]) / w }; };
+			var t = ctx.getTransform(), zoom = Math.sqrt(Math.abs(t.a * t.d - t.b * t.c)) || 1;
+			var qx = Math.max(q[0], q[2], q[4], q[6]) - Math.min(q[0], q[2], q[4], q[6]), qy = Math.max(q[1], q[3], q[5], q[7]) - Math.min(q[1], q[3], q[5], q[7]);
+			var k = Math.min(4096 / bw, 4096 / bh, Math.max(1, Math.max(qx / bw, qy / bh) * zoom));
+			var c = cl.pool.pop() || document.createElement("canvas");
+			var W = Math.max(1, Math.ceil(bw * k)), H = Math.max(1, Math.ceil(bh * k));
+			if (c.width < W || c.height < H) { c.width = Math.max(c.width, W); c.height = Math.max(c.height, H); }
+			var x = c.getContext("2d");
+			x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, c.width, c.height);
+			x.setTransform(k, 0, 0, k, -bx * k, -by * k);
+			draw.call(this, x, ignoreCache);
+			var n = 10, pad = 1.5 / zoom, P = [], S = [];
+			for (var j = 0; j <= n; j++) for (var i = 0; i <= n; i++) { P.push(map(i / n, j / n)); S.push({ x: bw * k * i / n, y: bh * k * j / n }); }
+			var tri = function(s0, s1, s2, d0, d1, d2) {
+				var dn = (s1.x - s0.x) * (s2.y - s0.y) - (s2.x - s0.x) * (s1.y - s0.y);
+				if (Math.abs(dn) < 1e-9) return;
+				var a = ((d1.x - d0.x) * (s2.y - s0.y) - (d2.x - d0.x) * (s1.y - s0.y)) / dn, b = ((d1.y - d0.y) * (s2.y - s0.y) - (d2.y - d0.y) * (s1.y - s0.y)) / dn;
+				var cc = ((d2.x - d0.x) * (s1.x - s0.x) - (d1.x - d0.x) * (s2.x - s0.x)) / dn, dd = ((d2.y - d0.y) * (s1.x - s0.x) - (d1.y - d0.y) * (s2.x - s0.x)) / dn;
+				var cx = (d0.x + d1.x + d2.x) / 3, cy = (d0.y + d1.y + d2.y) / 3;
+				var gr = function(p) { var l = Math.hypot(p.x - cx, p.y - cy) || 1; return [p.x + (p.x - cx) / l * pad, p.y + (p.y - cy) / l * pad]; };
+				var g0 = gr(d0), g1 = gr(d1), g2 = gr(d2);
+				ctx.save(); ctx.beginPath(); ctx.moveTo(g0[0], g0[1]); ctx.lineTo(g1[0], g1[1]); ctx.lineTo(g2[0], g2[1]); ctx.closePath(); ctx.clip();
+				ctx.transform(a, b, cc, dd, d0.x - a * s0.x - cc * s0.y, d0.y - b * s0.x - dd * s0.y);
+				ctx.drawImage(c, 0, 0);
+				ctx.restore();
+			};
+			for (var r = 0; r < n; r++) for (var col = 0; col < n; col++) {
+				var a0 = r * (n + 1) + col, a1 = a0 + 1, a2 = a0 + n + 2, a3 = a0 + n + 1;
+				tri(S[a0], S[a1], S[a2], P[a0], P[a1], P[a2]);
+				tri(S[a0], S[a2], S[a3], P[a0], P[a2], P[a3]);
+			}
+			cl.pool.push(c);
+			return true;
 		};
 		return o;
 	},

@@ -191,6 +191,13 @@ module.exports = function buildFixture() {
       kf(20, [inst('spin1', 'sym_spin', T(600, 140, { sx: 0.5, sy: 0.5 }), { instanceName: 'spinner' })]),
     ]),
   );
+  // A movie clip turning and moving in 3D (drawn in perspective).
+  layers.push(
+    layer('l_3d', '3D', [
+      kf(0, [inst('d3a', 'sym_head', T(470, 330), { d3: { rx: 0, ry: 25, z: 0 } })], { tween: tw('classic') }),
+      kf(20, [inst('d3a', 'sym_head', T(500, 320), { d3: { rx: 50, ry: -40, z: 120 } })]),
+    ]),
+  );
   // Motion tween along a path, oriented (baked).
   layers.push(
     layer('l_motion', 'Motion', [
