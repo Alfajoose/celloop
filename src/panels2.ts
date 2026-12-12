@@ -53,7 +53,7 @@ export async function importFiles(app: App, files: File[], toStage: boolean): Pr
         // Illustrator files carry a PDF copy of their artwork: read it as vectors.
         const { pdfToSVG } = await import('./pdf');
         const res = await pdfToSVG(new Uint8Array(await file.arrayBuffer()));
-        await importSvgText(app, file.name, res.svg, base, toStage, res.notes);
+        await importSvgText(app, file.name, res.svg, base, toStage, res.notes, res.layers);
       } else if (file.type.startsWith('image/')) {
         const { width, height } = await loadImageSize(src);
         const item: LibraryItem = { id: uid('bmp'), kind: 'bitmap', name: uniqueName(app.doc, base), folder: '', src, width, height };
@@ -140,14 +140,23 @@ async function importSvgFile(app: App, file: File, base: string, toStage: boolea
   await importSvgText(app, file.name, await file.text(), base, toStage);
 }
 
-async function importSvgText(app: App, fileName: string, text: string, base: string, toStage: boolean, skipped: string[] = []): Promise<void> {
+async function importSvgText(app: App, fileName: string, text: string, base: string, toStage: boolean, skipped: string[] = [], parts?: { name: string; hidden: boolean; svg: string }[]): Promise<void> {
   const file = { name: fileName };
   const { importSVGText } = await import('./svgImport');
-  const res = importSVGText(text);
+  const tl = createTimeline(1, 'Artwork');
+  // Illustrator layers become timeline layers, the top one first.
+  const each = parts?.length ? parts.map((p) => ({ ...p, res: importSVGText(p.svg) })).filter((p) => p.res.elements.length) : [];
+  const res = each.length ? { elements: each.flatMap((p) => p.res.elements), bitmaps: each.flatMap((p) => p.res.bitmaps), symbols: each.flatMap((p) => p.res.symbols), notes: [...new Set(each.flatMap((p) => p.res.notes))] } : importSVGText(text);
   res.notes.push(...skipped.filter((n) => !res.notes.includes(n)));
   if (!res.elements.length) return app.notify(`${file.name}: nothing to import${res.notes.length ? ` (not imported: ${res.notes.join(', ')})` : ''}`);
-  const tl = createTimeline(1, 'Artwork');
-  tl.layers[0].keyframes[0].elements = res.elements;
+  if (each.length) {
+    tl.layers = each.reverse().map((p) => {
+      const l = createTimeline(1, p.name).layers[0];
+      l.visible = !p.hidden;
+      l.keyframes[0].elements = p.res.elements;
+      return l;
+    });
+  } else tl.layers[0].keyframes[0].elements = res.elements;
   const sym: SymbolItem = { id: uid('sym'), kind: 'symbol', name: uniqueName(app.doc, base), type: 'graphic', folder: '', timeline: tl };
   // Effect symbols get names after the main one, so they sort beside it.
   for (const s of res.symbols) s.name = uniqueName(app.doc, `${sym.name} ${s.name.toLowerCase()}`);
@@ -171,7 +180,8 @@ async function importSvgText(app: App, fileName: string, text: string, base: str
     app.selection = [{ layerId: layer.id, id }];
   }
   const shapes = [...res.elements, ...res.symbols.flatMap((s) => s.timeline.layers[0].keyframes[0].elements)].filter((e) => e.kind === 'bezier').length;
-  app.notify(`Imported ${file.name}: ${shapes} shape${shapes === 1 ? '' : 's'}${res.bitmaps.length ? `, ${res.bitmaps.length} image(s)` : ''}${res.symbols.length ? `, ${res.symbols.length} with effects` : ''} as symbol “${sym.name}”${res.notes.length ? `. Not imported: ${res.notes.join(', ')}` : ''}`);
+  const texts = res.elements.filter((e) => e.kind === 'text').length;
+  app.notify(`Imported ${file.name}: ${shapes} shape${shapes === 1 ? '' : 's'}${texts ? `, ${texts} text field${texts === 1 ? '' : 's'}` : ''}${res.bitmaps.length ? `, ${res.bitmaps.length} image(s)` : ''}${res.symbols.length ? `, ${res.symbols.length} with effects` : ''} ${each.length > 1 ? `on ${each.length} layers ` : ''}as symbol “${sym.name}”${res.notes.length ? `. Not imported: ${res.notes.join(', ')}` : ''}`);
 }
 
 export function pickFiles(accept: string, multiple = true): Promise<File[]> {

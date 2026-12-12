@@ -605,6 +605,19 @@ interface GState {
   clips: string[];
   /** Soft mask (opacity mask) in force, as an SVG mask id. */
   mask: string | null;
+  text: TextState;
+}
+
+interface TextState {
+  font: PFont | null;
+  size: number;
+  /** Character and word spacing, horizontal scale (1 = 100%), leading, rise, render mode. */
+  tc: number;
+  tw: number;
+  th: number;
+  tl: number;
+  rise: number;
+  mode: number;
 }
 
 const GRAY: Space = { kind: 'gray', n: 1 };
@@ -644,9 +657,169 @@ const css = (space: Space, c: number[]) => {
   return `#${hex2(r)}${hex2(g)}${hex2(b)}`;
 };
 
+
+// ---------------------------------------------------------------------------
+// Text: fonts, their codes and widths
+
+interface PFont {
+  /** Bytes per character code. */
+  bytes: 1 | 2;
+  uni: Map<number, string>;
+  /** Advance of a code in 1/1000 of the font size. */
+  width: (code: number) => number;
+  family: string;
+  bold: boolean;
+  italic: boolean;
+}
+
+/** Windows-1252 codes 128–159 (WinAnsi), the rest being Latin-1. */
+const WIN = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ';
+/** Glyph names (Adobe Glyph List) seen in Differences arrays, beyond single letters. */
+const GLYPHS: Record<string, string> = {
+  space: ' ', exclam: '!', quotedbl: '"', numbersign: '#', dollar: '$', percent: '%', ampersand: '&', quotesingle: "'", quoteright: '’', quoteleft: '‘',
+  parenleft: '(', parenright: ')', asterisk: '*', plus: '+', comma: ',', hyphen: '-', minus: '−', period: '.', slash: '/', colon: ':', semicolon: ';',
+  less: '<', equal: '=', greater: '>', question: '?', at: '@', bracketleft: '[', backslash: '\\', bracketright: ']', asciicircum: '^', underscore: '_',
+  grave: '`', braceleft: '{', bar: '|', braceright: '}', asciitilde: '~', zero: '0', one: '1', two: '2', three: '3', four: '4', five: '5', six: '6',
+  seven: '7', eight: '8', nine: '9', endash: '–', emdash: '—', bullet: '•', ellipsis: '…', quotedblleft: '“', quotedblright: '”', quotesinglbase: '‚',
+  quotedblbase: '„', copyright: '©', registered: '®', trademark: '™', degree: '°', section: '§', paragraph: '¶', dagger: '†', daggerdbl: '‡',
+  fi: 'fi', fl: 'fl', ff: 'ff', ffi: 'ffi', ffl: 'ffl', Euro: '€', sterling: '£', yen: '¥', cent: '¢', nbspace: ' ', exclamdown: '¡', questiondown: '¿',
+  guillemotleft: '«', guillemotright: '»', multiply: '×', divide: '÷', plusminus: '±', germandbls: 'ß', ae: 'æ', AE: 'Æ', oe: 'œ', OE: 'Œ', oslash: 'ø', Oslash: 'Ø',
+  dotlessi: 'ı', periodcentered: '·', florin: 'ƒ', perthousand: '‰', onehalf: '½', onequarter: '¼', threequarters: '¾',
+};
+const ACCENTS: Record<string, string> = { acute: '́', grave: '̀', circumflex: '̂', dieresis: '̈', tilde: '̃', ring: '̊', cedilla: '̧', caron: '̌' };
+function glyphChar(name: string): string | undefined {
+  if (GLYPHS[name]) return GLYPHS[name];
+  if (/^[A-Za-z]$/.test(name)) return name;
+  let m = /^uni([0-9A-Fa-f]{4,})$/.exec(name);
+  if (m) return String.fromCodePoint(...(m[1].match(/.{4}/g) ?? []).map((h) => parseInt(h, 16)));
+  m = /^u([0-9A-Fa-f]{4,6})$/.exec(name);
+  if (m) return String.fromCodePoint(parseInt(m[1], 16));
+  m = /^([A-Za-z])(acute|grave|circumflex|dieresis|tilde|ring|cedilla|caron)$/.exec(name);
+  if (m) return (m[1] + ACCENTS[m[2]]).normalize('NFC');
+  m = /^(.+)\.\w+$/.exec(name); // a.sc, one.oldstyle
+  return m ? glyphChar(m[1]) : undefined;
+}
+
+const utf16 = (hex: string) => {
+  let s = '';
+  for (let i = 0; i + 4 <= hex.length; i += 4) s += String.fromCharCode(parseInt(hex.slice(i, i + 4), 16));
+  return s;
+};
+
+/** Code → text from a ToUnicode CMap (bfchar and bfrange). */
+function parseToUnicode(text: string, uni: Map<number, string>): void {
+  for (const blk of text.matchAll(/beginbfchar([\s\S]*?)endbfchar/g))
+    for (const m of blk[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]*)>/g)) uni.set(parseInt(m[1], 16), utf16(m[2]));
+  for (const blk of text.matchAll(/beginbfrange([\s\S]*?)endbfrange/g))
+    for (const m of blk[1].matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<[0-9A-Fa-f]*>|\[[^\]]*\])/g)) {
+      const lo = parseInt(m[1], 16),
+        hi = Math.min(parseInt(m[2], 16), lo + 65535);
+      if (m[3].startsWith('[')) {
+        const list = [...m[3].matchAll(/<([0-9A-Fa-f]*)>/g)].map((x) => utf16(x[1]));
+        for (let c = lo; c <= hi && c - lo < list.length; c++) uni.set(c, list[c - lo]);
+      } else {
+        const hex = m[3].slice(1, -1);
+        const base = parseInt(hex.slice(-4) || '0', 16);
+        const pre = utf16(hex.slice(0, -4));
+        for (let c = lo; c <= hi; c++) uni.set(c, pre + String.fromCharCode(base + c - lo));
+      }
+    }
+}
+
+const STD14: Record<string, string> = { Helvetica: 'Arial', Times: 'Times New Roman', 'Times-Roman': 'Times New Roman', Courier: 'Courier New', ZapfDingbats: 'Wingdings' };
+/** Family and style from a font's PostScript name, e.g. ABCDEF+MyriadPro-BoldIt. */
+export function fontStyle(baseFont: string, family?: string): { family: string; bold: boolean; italic: boolean } {
+  const ps = baseFont.replace(/^[A-Z]{6}\+/, '');
+  const cut = ps.search(/[-,]/);
+  const fam0 = cut < 0 ? ps : ps.slice(0, cut);
+  const st = cut < 0 ? '' : ps.slice(cut + 1).toLowerCase();
+  const bold = /bold|black|heavy|semibold|demi|^bd$/.test(st) || /(Bold|Black|Heavy)$/.test(fam0);
+  const italic = /italic|oblique|it$/.test(st);
+  const fam =
+    family ||
+    STD14[fam0] ||
+    fam0
+      .replace(/(Bold|Black|Heavy)$/, '')
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/\s*(PS)?MT$/, '')
+      .trim();
+  return { family: fam || 'Arial', bold, italic };
+}
+
+const pdfText = (v: Val | undefined): string | undefined => (v instanceof Uint8Array ? (v[0] === 0xfe && v[1] === 0xff ? utf16([...v.subarray(2)].map((b) => b.toString(16).padStart(2, '0')).join('')) : latin1(v)) : undefined);
+
+async function loadFont(pdf: Pdf, d: Dict): Promise<PFont> {
+  const sub = pdf.get(d.get('Subtype'));
+  const type0 = isName(sub) && sub.n === 'Type0';
+  const base = pdf.get(d.get('BaseFont'));
+  const desc0 = type0 ? pdf.dict(pdf.arr(d.get('DescendantFonts'))[0]) : d;
+  const desc = pdf.dict(desc0?.get('FontDescriptor'));
+  const st = fontStyle(isName(base) ? base.n : 'Arial', pdfText(pdf.get(desc?.get('FontFamily'))));
+  const weight = pdf.num(desc?.get('FontWeight'), 0);
+  const flags = pdf.num(desc?.get('Flags'), 0);
+  if (weight >= 600 || flags & (1 << 18)) st.bold = true;
+  if (pdf.num(desc?.get('ItalicAngle'), 0) !== 0 || flags & (1 << 6)) st.italic = true;
+  const uni = new Map<number, string>();
+  let width: (c: number) => number;
+  if (type0) {
+    const dw = pdf.num(desc0?.get('DW'), 1000);
+    const w = new Map<number, number>();
+    const W = pdf.arr(desc0?.get('W'));
+    for (let i = 0; i < W.length; ) {
+      const c0 = pdf.num(W[i]);
+      const nx = pdf.get(W[i + 1]);
+      if (Array.isArray(nx)) {
+        nx.forEach((v, k) => w.set(c0 + k, pdf.num(v)));
+        i += 2;
+      } else {
+        const c1 = pdf.num(nx),
+          v = pdf.num(W[i + 2]);
+        for (let c = c0; c <= c1 && c - c0 < 65536; c++) w.set(c, v);
+        i += 3;
+      }
+    }
+    width = (c) => w.get(c) ?? dw;
+  } else {
+    const first = pdf.num(d.get('FirstChar'), 0);
+    const ws = pdf.arr(d.get('Widths')).map((v) => pdf.num(v));
+    const miss = pdf.num(desc?.get('MissingWidth'), 500);
+    width = (c) => ws[c - first] ?? miss;
+    // Built-in encoding first, then the Differences over it.
+    for (let c = 32; c < 256; c++) uni.set(c, c >= 128 && c < 160 ? WIN[c - 128] : String.fromCharCode(c));
+    const enc = pdf.get(d.get('Encoding'));
+    const diffs = isDict(enc) ? pdf.arr(enc.get('Differences')) : [];
+    let code = 0;
+    for (const v of diffs) {
+      const x = pdf.get(v);
+      if (typeof x === 'number') code = x;
+      else if (isName(x)) {
+        const ch = glyphChar(x.n);
+        if (ch !== undefined) uni.set(code, ch);
+        code++;
+      }
+    }
+  }
+  const tu = pdf.get(d.get('ToUnicode'));
+  if (isStream(tu))
+    try {
+      parseToUnicode(latin1(await pdf.data(tu)), uni);
+    } catch {
+      /* keep the encoding */
+    }
+  return { bytes: type0 ? 2 : 1, uni, width, ...st };
+}
+
+export interface PdfLayer {
+  name: string;
+  hidden: boolean;
+  svg: string;
+}
+
 export interface PdfSvg {
   svg: string;
   notes: string[];
+  /** The artwork split by Illustrator layer (optional content), bottom layer first; absent when the file has none. */
+  layers?: PdfLayer[];
 }
 
 /** Read the first page of a PDF or PDF-compatible .ai file as SVG. */
@@ -848,7 +1021,7 @@ export async function pdfToSVG(bytes: Uint8Array): Promise<PdfSvg> {
     if (!href) return;
     // Images fill the unit square, top row first.
     const m = mul([1 / w, 0, 0, -1 / h, 0, 1], ctm);
-    out.push(wrap(`<image width="${w}" height="${h}" preserveAspectRatio="none" transform="matrix(${m.map(f).join(' ')})" href="${href}"/>`));
+    put(wrap(`<image width="${w}" height="${h}" preserveAspectRatio="none" transform="matrix(${m.map(f).join(' ')})" href="${href}"/>`));
   };
 
   const wrap = (el: string) => {
@@ -857,6 +1030,15 @@ export async function pdfToSVG(bytes: Uint8Array): Promise<PdfSvg> {
   };
   /** Where drawing goes: the page, or a mask being built. */
   let out = body;
+  /** The Illustrator layer each piece of the page belongs to. */
+  const bodyLayer: number[] = [];
+  const layerList: { name: string; hidden: boolean }[] = [{ name: '', hidden: false }];
+  let layer = 0;
+  const put = (s: string) => {
+    out.push(s);
+    if (out === body) bodyLayer.push(layer);
+  };
+  const fonts = new Map<unknown, Promise<PFont>>();
   /** Marked content: true where an Illustrator layer (optional content) is hidden. */
   const hiddenOC = new Set<number>();
   for (const v of pdf.objs.values()) {
@@ -882,7 +1064,9 @@ export async function pdfToSVG(bytes: Uint8Array): Promise<PdfSvg> {
     join: 0,
     miter: 10,
     dash: '',
-    clips: [], mask: null,
+    clips: [],
+    mask: null,
+    text: { font: null, size: 12, tc: 0, tw: 0, th: 1, tl: 0, rise: 0, mode: 0 },
   };
 
   /** An opacity mask (PDF soft mask) as an SVG mask: its group is drawn into the mask. */
@@ -920,12 +1104,80 @@ export async function pdfToSVG(bytes: Uint8Array): Promise<PdfSvg> {
     let d = '';
     let pendingClip: string | null = null;
     let inText = false;
-    const marked: boolean[] = [];
-    const hidden = () => marked.includes(true);
+    const marked: { off: boolean; layer?: number }[] = [];
+    const hidden = () => marked.some((m) => m.off);
+    let tm: M = [1, 0, 0, 1, 0, 0],
+      tlm: M = [1, 0, 0, 1, 0, 0];
+    /** Text shown so far that may run on into the next piece on the same line. */
+    let pending: { key: string; str: string; m: M; size: number; endX: number; attrs: string } | null = null;
+    const flushText = () => {
+      if (!pending) return;
+      const p = pending;
+      pending = null;
+      const text = p.str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      if (p.str.trim()) put(wrap(`<text transform="matrix(${mul([1, 0, 0, -1, 0, 0], p.m).map(f).join(' ')})" font-size="${f(p.size)}"${p.attrs} xml:space="preserve">${text}</text>`));
+    };
+    const showText = (items: Val[]) => {
+      const t = gs.text;
+      const font = t.font;
+      if (!font) {
+        notes.add('some text');
+        return;
+      }
+      const start = tm;
+      let str = '';
+      for (const it of items) {
+        if (typeof it === 'number') {
+          tm = mul([1, 0, 0, 1, (-it / 1000) * t.size * t.th, 0], tm);
+          // A wide gap stands for a space.
+          if (it < -200 && str && !str.endsWith(' ')) str += ' ';
+          continue;
+        }
+        if (!(it instanceof Uint8Array)) continue;
+        for (let i = 0; i + font.bytes <= it.length; i += font.bytes) {
+          const code = font.bytes === 2 ? (it[i] << 8) | it[i + 1] : it[i];
+          str += font.uni.get(code) ?? (font.bytes === 1 ? String.fromCharCode(code) : '');
+          const w = (font.width(code) / 1000) * t.size + t.tc + (font.bytes === 1 && code === 32 ? t.tw : 0);
+          tm = mul([1, 0, 0, 1, w * t.th, 0], tm);
+        }
+      }
+      const mode = t.mode & 3;
+      if (mode === 3 || hidden()) return;
+      if (t.mode >= 4) notes.add('text used as a clipping mask');
+      const full = mul(mul([t.th, 0, 0, 1, 0, t.rise], start), gs.ctm);
+      const k = Math.hypot(full[2], full[3]) || 1;
+      const m: M = [full[0] / k, full[1] / k, full[2] / k, full[3] / k, full[4], full[5]];
+      const size = t.size * k;
+      const paintOf = mode === 1 ? gs.stroke : gs.fill;
+      const op = (mode === 1 ? gs.sa : gs.fa) * gs.ga;
+      const attrs = ` font-family="${font.family.replace(/"/g, '')}" fill="${'css' in paintOf ? paintOf.css : '#000000'}"${op < 1 ? ` fill-opacity="${f(op)}"` : ''}${font.bold ? ' font-weight="bold"' : ''}${font.italic ? ' font-style="italic"' : ''}`;
+      const key = `${attrs}|${f(size)}|${m.slice(0, 4).map((v) => f(v)).join(',')}|${gs.clips.join(',')}|${gs.mask}`;
+      // Where this piece starts and ends along the line of the one before.
+      const end = ap(mul(mul([t.th, 0, 0, 1, 0, t.rise], tm), gs.ctm), 0, 0);
+      const local = (p: M, x: number, y: number) => {
+        const det = p[0] * p[3] - p[1] * p[2] || 1;
+        const dx = x - p[4],
+          dy = y - p[5];
+        return [(p[3] * dx - p[2] * dy) / det, (-p[1] * dx + p[0] * dy) / det];
+      };
+      if (pending && pending.key === key) {
+        const [sx, sy] = local(pending.m, m[4], m[5]);
+        const gap = sx - pending.endX;
+        if (Math.abs(sy) < size * 0.1 && gap > -size * 0.3 && gap < size * 1.5) {
+          if (gap > size * 0.15 && !pending.str.endsWith(' ') && !str.startsWith(' ')) pending.str += ' ';
+          pending.str += str;
+          pending.endX = local(pending.m, end[0], end[1])[0];
+          return;
+        }
+      }
+      flushText();
+      pending = { key, str, m, size, endX: local(m, end[0], end[1])[0], attrs };
+    };
     const pt = (x: number, y: number) => ap(gs.ctm, x, y);
     const n = (k: number) => (typeof args[k] === 'number' ? (args[k] as number) : 0);
     const nums = () => args.filter((a): a is number => typeof a === 'number');
     const paint = (fill: boolean, stroke: boolean, evenOdd: boolean) => {
+      flushText();
       if (d && !inText && !hidden()) {
         const sc = Math.sqrt(Math.abs(gs.ctm[0] * gs.ctm[3] - gs.ctm[1] * gs.ctm[2])) || 1;
         const a = [`d="${d.trim()}"`, `fill="${fill ? paintAttr(gs.fill) : 'none'}"`];
@@ -944,7 +1196,7 @@ export async function pdfToSVG(bytes: Uint8Array): Promise<PdfSvg> {
                 .join(' ')}"`,
             );
         }
-        out.push(wrap(`<path ${a.join(' ')}/>`));
+        put(wrap(`<path ${a.join(' ')}/>`));
       }
       if (pendingClip !== null && d) {
         const cid = id('c');
@@ -966,7 +1218,7 @@ export async function pdfToSVG(bytes: Uint8Array): Promise<PdfSvg> {
       const op = v.op;
       switch (op) {
         case 'q':
-          stack.push({ ...gs, clips: [...gs.clips] });
+          stack.push({ ...gs, clips: [...gs.clips], text: { ...gs.text } });
           break;
         case 'Q':
           if (stack.length) gs = stack.pop() as GState;
@@ -1137,7 +1389,7 @@ export async function pdfToSVG(bytes: Uint8Array): Promise<PdfSvg> {
           const s = isName(args[0]) ? pdf.dict(res?.get('Shading'))?.get(args[0].n) : undefined;
           const g = await gradient(s, gs.ctm);
           if (g) {
-            out.push(
+            put(
               wrap(`<rect x="${f(x0)}" y="${f(y0)}" width="${f(x1 - x0)}" height="${f(y1 - y0)}" fill="url(#${g})"${gs.fa * gs.ga < 1 ? ` fill-opacity="${f(gs.fa * gs.ga)}"` : ''}/>`),
             );
           }
@@ -1148,7 +1400,7 @@ export async function pdfToSVG(bytes: Uint8Array): Promise<PdfSvg> {
           if (!isStream(xo)) break;
           const sub = xo.dict.get('Subtype');
           if (isName(sub) && sub.n === 'Form' && depth < 12) {
-            const saved = { ...gs, clips: [...gs.clips] };
+            const saved = { ...gs, clips: [...gs.clips], text: { ...gs.text } };
             // The form draws as a group with the current opacity.
             gs.ga *= gs.fa;
             gs.fa = 1;
@@ -1180,27 +1432,99 @@ export async function pdfToSVG(bytes: Uint8Array): Promise<PdfSvg> {
         case 'BDC':
         case 'BMC': {
           let off = false;
+          let ly: number | undefined;
           if (op === 'BDC' && isName(args[0]) && args[0].n === 'OC' && isName(args[1])) {
             const ref = pdf.dict(res?.get('Properties'))?.get(args[1].n);
             off = isRef(ref) && hiddenOC.has(ref.r);
+            // An outermost layer on the page: kept as its own layer, hidden ones included.
+            if (depth === 0 && out === body && !marked.length) {
+              flushText();
+              const name = pdfText(pdf.get(pdf.dict(ref)?.get('Name'))) ?? args[1].n;
+              let i = layerList.findIndex((l) => l.name === name);
+              if (i < 0) i = layerList.push({ name, hidden: off }) - 1;
+              ly = layer;
+              layer = i;
+              off = false;
+            }
           }
-          marked.push(off);
+          marked.push({ off, layer: ly });
           break;
         }
-        case 'EMC':
-          marked.pop();
+        case 'EMC': {
+          const m = marked.pop();
+          if (m?.layer !== undefined) {
+            flushText();
+            layer = m.layer;
+          }
           break;
+        }
         case 'BT':
           inText = true;
+          tm = tlm = [1, 0, 0, 1, 0, 0];
           break;
         case 'ET':
           inText = false;
+          flushText();
+          break;
+        case 'Tf': {
+          const fd = isName(args[0]) ? pdf.get(pdf.dict(res?.get('Font'))?.get(args[0].n)) : undefined;
+          const key = isName(args[0]) ? (pdf.dict(res?.get('Font'))?.get(args[0].n) as unknown) : undefined;
+          gs.text.size = n(1);
+          if (isDict(fd)) {
+            const ck = isRef(key) ? key.r : fd;
+            if (!fonts.has(ck)) fonts.set(ck, loadFont(pdf, fd));
+            try {
+              gs.text.font = await (fonts.get(ck) as Promise<PFont>);
+            } catch {
+              gs.text.font = null;
+            }
+          }
+          break;
+        }
+        case 'Tc':
+          gs.text.tc = n(0);
+          break;
+        case 'Tw':
+          gs.text.tw = n(0);
+          break;
+        case 'Tz':
+          gs.text.th = n(0) / 100;
+          break;
+        case 'TL':
+          gs.text.tl = n(0);
+          break;
+        case 'Ts':
+          gs.text.rise = n(0);
+          break;
+        case 'Tr':
+          gs.text.mode = n(0);
+          break;
+        case 'Td':
+        case 'TD':
+          if (op === 'TD') gs.text.tl = -n(1);
+          tm = tlm = mul([1, 0, 0, 1, n(0), n(1)], tlm);
+          break;
+        case 'Tm':
+          tm = tlm = [n(0), n(1), n(2), n(3), n(4), n(5)];
+          break;
+        case 'T*':
+          tm = tlm = mul([1, 0, 0, 1, 0, -gs.text.tl], tlm);
           break;
         case 'Tj':
+          showText([args[0]]);
+          break;
         case 'TJ':
+          showText(Array.isArray(args[0]) ? args[0] : []);
+          break;
         case "'":
+          tm = tlm = mul([1, 0, 0, 1, 0, -gs.text.tl], tlm);
+          showText([args[0]]);
+          break;
         case '"':
-          notes.add('text (in Illustrator, choose Type › Create Outlines first)');
+          gs.text.tw = n(0);
+          gs.text.tc = n(1);
+          tm = tlm = mul([1, 0, 0, 1, 0, -gs.text.tl], tlm);
+          showText([args[2]]);
           break;
         case 'BI':
           break;
@@ -1213,6 +1537,7 @@ export async function pdfToSVG(bytes: Uint8Array): Promise<PdfSvg> {
       }
       args.length = 0;
     }
+    flushText();
   };
 
   const contents = pdf.get(page.get('Contents'));
@@ -1229,8 +1554,17 @@ export async function pdfToSVG(bytes: Uint8Array): Promise<PdfSvg> {
   const w = x1 - x0,
     h = y1 - y0;
   // PDF y runs up from the bottom of the page; SVG y runs down.
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${f(w)}" height="${f(h)}" viewBox="0 0 ${f(w)} ${f(h)}"><defs>${defs.join('')}</defs><g transform="matrix(1 0 0 -1 ${f(-x0)} ${f(y1)})">${body.join('')}</g></svg>`;
-  return { svg: masked ? await rasterMasks(svg, x0, y1, notes) : svg, notes: [...notes] };
+  const doc = (parts: string[]) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${f(w)}" height="${f(h)}" viewBox="0 0 ${f(w)} ${f(h)}"><defs>${defs.join('')}</defs><g transform="matrix(1 0 0 -1 ${f(-x0)} ${f(y1)})">${parts.join('')}</g></svg>`;
+  const finish = async (svg: string) => (masked ? await rasterMasks(svg, x0, y1, notes) : svg);
+  const res: PdfSvg = { svg: await finish(doc(body)), notes: [] };
+  const used = layerList.map((_, i) => i).filter((i) => bodyLayer.includes(i));
+  if (layerList.length > 1 && used.length)
+    res.layers = await Promise.all(
+      used.map(async (i) => ({ name: layerList[i].name || 'Artwork', hidden: layerList[i].hidden, svg: await finish(doc(body.filter((_, k) => bodyLayer[k] === i))) })),
+    );
+  res.notes = [...notes];
+  return res;
 }
 
 /** CelLoop shapes have no opacity masks: draw each masked part exactly and bring it in as a picture. */

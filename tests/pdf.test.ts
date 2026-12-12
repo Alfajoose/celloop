@@ -38,9 +38,38 @@ describe('PDF / Illustrator import', () => {
     expect(svg).toMatch(/fill="#f[0-9a-f]{5}"/); // orange through the CMYK profile
   });
 
-  it('notes text and refuses PostScript-only Illustrator files', async () => {
-    const { notes } = await pdfToSVG(makePdf('BT /F1 12 Tf (Hi) Tj ET'));
-    expect(notes.join()).toContain('text');
+  it('reads text as editable text, with fonts, ToUnicode and kerning gaps', async () => {
+    const cmap = 'begincmap 1 beginbfchar <0001> <0041> endbfchar 1 beginbfrange <0002> <0003> <00E9> endbfrange endcmap';
+    const extra =
+      '5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding << /Differences [65 /quotedblleft /eacute] >> >> endobj\n' +
+      '6 0 obj << /Type /Font /Subtype /Type0 /BaseFont /ABCDEF+MyriadPro-It /Encoding /Identity-H /DescendantFonts [7 0 R] /ToUnicode 8 0 R >> endobj\n' +
+      '7 0 obj << /Type /Font /Subtype /CIDFontType0 /DW 500 >> endobj\n' +
+      `8 0 obj << /Length ${cmap.length} >>\nstream\n${cmap}\nendstream\nendobj\n`;
+    const content = 'BT /F1 20 Tf 1 0 0 1 10 50 Tm [(Hi) -400 (AB)] TJ (!) Tj ET 1 0 0 rg BT /F2 6 Tf 2 0 0 2 10 20 Tm <000100020003> Tj ET BT 3 Tr /F1 9 Tf (hidden) Tj ET';
+    const { svg, notes } = await pdfToSVG(makePdf(content, extra, '<< /Font << /F1 5 0 R /F2 6 0 R >> >>'));
+    expect(notes).toEqual([]);
+    // One run per line: the TJ gap becomes a space, the next Tj runs on.
+    expect(svg).toContain('font-size="20" font-family="Arial" fill="#000000" font-weight="bold" xml:space="preserve">Hi “é!</text>');
+    expect(svg).toContain('matrix(1 0 0 -1 10 50)');
+    // A scaled text matrix becomes the font size.
+    expect(svg).toContain('font-size="12" font-family="Myriad Pro" fill="#ff0000" font-style="italic" xml:space="preserve">Aéê</text>');
+    expect(svg).not.toContain('hidden');
+  });
+
+  it('keeps Illustrator layers apart, hidden ones too', async () => {
+    const extra = '10 0 obj << /Type /OCG /Name (Back) >> endobj\n11 0 obj << /Type /OCG /Name (Guides) >> endobj\n9 0 obj << /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [10 0 R 11 0 R] /D << /OFF [11 0 R] >> >> >> endobj\n';
+    const pdf = makePdf('/OC /a BDC 1 0 0 rg 0 0 5 5 re f EMC /OC /b BDC 0 0 1 rg 9 9 5 5 re f EMC', extra, '<< /Properties << /a 10 0 R /b 11 0 R >> >>');
+    const { layers } = await pdfToSVG(pdf);
+    expect(layers?.map((l) => [l.name, l.hidden])).toEqual([
+      ['Back', false],
+      ['Guides', true],
+    ]);
+    expect(layers?.[0].svg).toContain('#ff0000');
+    expect(layers?.[0].svg).not.toContain('#0000ff');
+    expect(layers?.[1].svg).toContain('#0000ff');
+  });
+
+  it('refuses PostScript-only Illustrator files', async () => {
     await expect(pdfToSVG(enc('%!PS-Adobe-3.0\n%%Creator: Adobe Illustrator'))).rejects.toThrow(/PDF Compatible/);
   });
 
