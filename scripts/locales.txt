@@ -629,6 +629,7 @@ Advanced ¦ Avanzado ¦ Avancé ¦ Erweitert ¦ Avançado ¦ 詳細 ¦ 高级
 Red ¦ Rojo ¦ Rouge ¦ Rot ¦ Vermelho ¦ 赤 ¦ 红
 Green ¦ Verde ¦ Vert ¦ Grün ¦ Verde ¦ 緑 ¦ 绿
 Blue ¦ Azul ¦ Bleu ¦ Blau ¦ Azul ¦ 青 ¦ 蓝
+Save as Animate FLA… ¦ Guardar como FLA de Animate… ¦ Enregistrer en FLA Animate… ¦ Als Animate-FLA speichern… ¦ Salvar como FLA do Animate… ¦ Animate FLA として保存… ¦ 另存为 Animate FLA…
 # Eases: family names, then the endings.
 @ease Ease ¦ Suavizado ¦ Accélération ¦ Beschleunigung ¦ Atenuação ¦ イージング ¦ 缓动
 @ease Sine ¦ Seno ¦ Sinus ¦ Sinus ¦ Seno ¦ サイン ¦ 正弦

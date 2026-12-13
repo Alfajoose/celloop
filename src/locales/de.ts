@@ -524,6 +524,7 @@ const d: Record<string, string> = {
   "Run Command": "Befehl ausführen",
   "Save": "Speichern",
   "Save As": "Speichern unter",
+  "Save as Animate FLA…": "Als Animate-FLA speichern…",
   "Save as Uncompressed Folder": "Als unkomprimierten Ordner speichern",
   "Saved Commands": "Gespeicherte Befehle",
   "Scale": "Skalieren",

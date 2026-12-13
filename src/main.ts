@@ -412,6 +412,16 @@ async function exportSheet(): Promise<void> {
   if (v) await guard('Export Sprite Sheet', () => exportSpriteSheet(app.doc, { scene: sceneArg(v.scene), transparent: !!v.transparent }));
 }
 
+/** Save a copy as an Animate FLA (zipped XFL). */
+async function exportFla(): Promise<void> {
+  await guard('Save as Animate FLA', async () => {
+    const { docToFla } = await import('./xflExport');
+    const { data, notes } = await docToFla(app.doc);
+    if (await saveBytes(data, `${safeName(app.doc.name)}.fla`, 'Animate document', ['fla'], 'application/octet-stream'))
+      toast(`Saved an Animate FLA${notes.length ? `. Written differently or left out: ${notes.join('; ')}` : ''}`);
+  });
+}
+
 async function importToStage(toStage: boolean): Promise<void> {
   const files = await pickFiles('image/*,.svg,.psd,.ai,.pdf,audio/*,.celloop', true);
   const projects = files.filter((f) => f.name.endsWith('.celloop'));
@@ -569,6 +579,7 @@ commands.register([
   { id: 'file.exportVideo', label: 'Export Video (with sound)…', category: 'File', shortcut: 'Ctrl+Alt+Shift+S', run: () => void exportMovie() },
   { id: 'file.exportFFmpeg', label: 'Export with FFmpeg (ProRes, AVI, GIF)…', category: 'File', run: () => void exportFFmpeg() },
   { id: 'file.exportSheet', label: 'Export Sprite Sheet…', category: 'File', run: () => void exportSheet() },
+  { id: 'file.exportFla', label: 'Save as Animate FLA…', category: 'File', run: () => void exportFla() },
   { id: 'file.publish', label: 'Publish HTML5 Canvas (CelLoop player)…', category: 'File', shortcut: 'Shift+F12', run: () => void guard('Publish', async () => (await publishHTML(app.doc)) && toast('Published HTML5 Canvas page')) },
   { id: 'file.publishCreateJS', label: 'Publish HTML5 Canvas (CreateJS)…', category: 'File', shortcut: 'Ctrl+Shift+F12', run: () => void guard('Publish', publishCreateJS) },
   { id: 'file.settings', label: 'Document Settings…', category: 'File', shortcut: 'Ctrl+J', run: () => void docSettings() },
@@ -933,7 +944,7 @@ const menus: Menu[] = [
       mi('file.revert'),
       S,
       { label: 'Import', submenu: [mi('file.importStage'), mi('file.importLibrary')] },
-      { label: 'Export', submenu: [mi('file.exportImage'), mi('file.exportSequence'), mi('file.exportSvg'), mi('file.exportGif'), mi('file.exportVideo'), mi('file.exportFFmpeg'), mi('file.exportSheet')] },
+      { label: 'Export', submenu: [mi('file.exportImage'), mi('file.exportSequence'), mi('file.exportSvg'), mi('file.exportGif'), mi('file.exportVideo'), mi('file.exportFFmpeg'), mi('file.exportSheet'), mi('file.exportFla')] },
       { label: 'Publish', submenu: [mi('file.publish'), mi('file.publishCreateJS')] },
       S,
       mi('file.settings'),
@@ -1574,7 +1585,7 @@ void startup();
     gpuScene(g, x, mf.tl, mf.frame, { doc: d }, !transparent);
     x.restore();
     return { pixels: x.getImageData(0, 0, d.width, d.height), stats: { ...g.stats }, name: g.name };
-  }, ffmpeg: async (d: Doc, o: import('./ffmpegExport').FFSettings) => (await import('./ffmpegExport')).ffmpegExport(d, o, () => {}), ffmpegFrame: async (b: Uint8Array, ext: string, f?: number) => (await import('./ffmpegExport')).ffmpegFramePNG(b, ext, f), pdfToSVG: async (b: Uint8Array) => (await import('./pdf')).pdfToSVG(b), xflToDoc: async (files: Map<string, Uint8Array>, name: string) => (await import('./xfl')).xflToDoc(files, name), svg: async (d: Doc, f: number) => {
+  }, ffmpeg: async (d: Doc, o: import('./ffmpegExport').FFSettings) => (await import('./ffmpegExport')).ffmpegExport(d, o, () => {}), ffmpegFrame: async (b: Uint8Array, ext: string, f?: number) => (await import('./ffmpegExport')).ffmpegFramePNG(b, ext, f), pdfToSVG: async (b: Uint8Array) => (await import('./pdf')).pdfToSVG(b), xflToDoc: async (files: Map<string, Uint8Array>, name: string) => (await import('./xfl')).xflToDoc(files, name), docToFla: async (d: Doc) => (await import('./xflExport')).docToFla(d), svg: async (d: Doc, f: number) => {
   const mf = movieFrames(d)[f];
   return (await import('./svg')).frameSVG(d, mf.tl, mf.frame);
 } };

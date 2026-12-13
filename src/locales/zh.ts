@@ -524,6 +524,7 @@ const d: Record<string, string> = {
   "Run Command": "运行命令",
   "Save": "保存",
   "Save As": "另存为",
+  "Save as Animate FLA…": "另存为 Animate FLA…",
   "Save as Uncompressed Folder": "另存为未压缩文件夹",
   "Saved Commands": "已保存的命令",
   "Scale": "缩放",

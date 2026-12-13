@@ -947,7 +947,7 @@ export async function xflToDoc(input: Files, fallbackName = 'Imported'): Promise
           const filters = filtersOf(n);
           if (filters.length) el.filters = filters;
           if (n.a.blendMode && n.a.blendMode !== 'normal') {
-            const b = normBlend(n.a.blendMode) as BlendMode | undefined;
+            const b = normBlend(n.a.blendMode === 'hardlight' ? 'hard-light' : n.a.blendMode) as BlendMode | undefined;
             if (b) el.blend = b;
             else notes.add(`blend mode ${n.a.blendMode}`);
           }
