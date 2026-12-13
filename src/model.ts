@@ -367,6 +367,8 @@ export interface Layer {
   folderId: string | null;
   /** Mask layer this layer is masked by. */
   maskId: string | null;
+  /** Classic motion guide: a guide layer whose first stroke this layer's classic tweens follow. */
+  guideId?: string | null;
   /** Parent layer (parenting) and the parent's matrix when linked. */
   parentId: string | null;
   parentRest?: number[];
@@ -855,10 +857,12 @@ function normTimeline(raw: unknown, fallbackLength: number): Timeline {
       keyframes,
     });
     if (lr.softMask === true && layer.type === 'mask') layer.softMask = true;
+    if (typeof lr.guideId === 'string' && layer.type === 'normal') layer.guideId = lr.guideId;
     if (Array.isArray(lr.parentRest) && lr.parentRest.length === 6) layer.parentRest = lr.parentRest.map(Number);
     tl.layers.push(layer);
   }
   if (tl.layers.length === 0) tl.layers.push(createLayer('Layer_1'));
+  for (const l of tl.layers) if (l.guideId && !tl.layers.some((g) => g.id === l.guideId && g.type === 'guide')) delete l.guideId;
   tl.frameCount = Math.max(tl.frameCount, contentLength(tl));
   return tl;
 }

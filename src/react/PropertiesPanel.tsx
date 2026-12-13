@@ -738,7 +738,7 @@ function InstanceProps({ app, e, svc }: { app: App; e: InstanceEl; svc: Services
 
 function FrameProps({ app, svc }: { app: App; svc: Services }) {
   const layer = app.layer;
-  const r = resolveLayer(layer, app.frame);
+  const r = resolveLayer(layer, app.frame, app.timeline);
   const kf = r.key;
   const exact = keyframeAt(layer, app.frame);
   const edit = (label: string, fn: (k: Keyframe) => void) => app.edit(label, () => fn(kf));

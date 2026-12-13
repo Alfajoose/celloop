@@ -322,7 +322,7 @@ export function framePickerPanel(app: App, svc: Services): PanelDef {
       const card = h('button', { class: `picker-card${f === current && inst.loop === 'single' ? ' active' : ''}`, title: `Frame ${f + 1}${lab ? ` (${lab})` : ''}` }, thumbnail(app.doc, sym.timeline, f, 72, 54, '#ffffff'), h('span', {}, lab ?? String(f + 1)));
       card.addEventListener('click', () => {
         app.edit('Frame Picker', () => {
-          if (createKey && !keyframeAt(layer, app.frame)) insertKeyframe(layer, app.frame, false, resolveLayer(layer, app.frame), app.timeline);
+          if (createKey && !keyframeAt(layer, app.frame)) insertKeyframe(layer, app.frame, false, resolveLayer(layer, app.frame, app.timeline), app.timeline);
           const kf = app.editTarget(layer);
           const e = kf?.elements.find((x) => x.id === inst.id);
           if (e?.kind === 'instance') {
@@ -356,7 +356,7 @@ const PRESETS: [string, [number, number, number, number]][] = [
 export function motionEditorPanel(app: App): PanelDef {
   return panel('motion', 'Motion Editor', 'tween', (el) => {
     const layer = app.layer;
-    const r = resolveLayer(layer, app.frame);
+    const r = resolveLayer(layer, app.frame, app.timeline);
     const kf = r.key;
     const next = layer.keyframes[r.keyIndex + 1];
     const tw = kf.tween;
@@ -487,7 +487,7 @@ export function motionEditorPanel(app: App): PanelDef {
     const id = kf.elements[0]?.id;
     const series: Record<string, number[]> = { x: [], y: [], rotation: [], scale: [] };
     for (let f = kf.frame; f <= next.frame; f++) {
-      const e = resolveLayer(layer, f).elements.find((x) => x.id === id);
+      const e = resolveLayer(layer, f, app.timeline).elements.find((x) => x.id === id);
       series.x.push(e?.tf?.x ?? 0);
       series.y.push(e?.tf?.y ?? 0);
       series.rotation.push(e?.tf?.r ?? 0);
@@ -534,7 +534,7 @@ export function actionsPanel(app: App): PanelDef {
     const sel = app.selectedElements();
     const button1 = sel.find((s) => s.el.kind === 'instance' && findSymbol(app.doc, s.el.symbolId)?.type === 'button');
     const layer = app.layer;
-    const kf = resolveLayer(layer, app.frame).key;
+    const kf = resolveLayer(layer, app.frame, app.timeline).key;
     const targetLabel = button1 ? `Button “${(button1.el as InstanceEl).instanceName ?? findSymbol(app.doc, (button1.el as InstanceEl).symbolId)?.name}” · on click` : `${layer.name} · frame ${kf.frame + 1}`;
     const value = button1 ? ((button1.el as InstanceEl).onClick ?? '') : (kf.script ?? '');
     const ta = h('textarea', { class: 'code', rows: 10, spellcheck: false }) as HTMLTextAreaElement;
@@ -553,7 +553,7 @@ export function actionsPanel(app: App): PanelDef {
       if (button1) app.editSelection('Button Action', (x) => x.kind === 'instance' && (v ? (x.onClick = v) : delete x.onClick));
       else
         app.edit('Frame Script', () => {
-          const k = keyframeAt(layer, app.frame) ?? (v ? insertKeyframe(layer, app.frame, false, resolveLayer(layer, app.frame), app.timeline) : null);
+          const k = keyframeAt(layer, app.frame) ?? (v ? insertKeyframe(layer, app.frame, false, resolveLayer(layer, app.frame, app.timeline), app.timeline) : null);
           if (!k) return;
           if (v) k.script = v;
           else delete k.script;

@@ -23,7 +23,7 @@ import { icon } from './icons';
 import { autoLipSync } from './lipsync';
 import { MenuBar, showContextMenu, type Menu, type MenuEntry, type MenuItem } from './menubar';
 import { missingFonts } from './fonts';
-import { createDoc, fillColor, findSymbol, normalizeDoc, retimeDoc, uid, type Doc, type ShapeEl, type SymbolType } from './model';
+import { createDoc, createLayer, fillColor, findSymbol, normalizeDoc, retimeDoc, uid, type Doc, type ShapeEl, type SymbolType } from './model';
 import { alignPanel, colorPanel, infoPanel, swatchesPanel, TOOL_TITLES, transformPanel, type Services } from './panels';
 import { actionsPanel, assetsPanel, framePickerPanel, importFiles, motionEditorPanel, pickFiles } from './panels2';
 import { LibraryPanel } from './react/LibraryPanel';
@@ -657,6 +657,24 @@ commands.register([
   { id: 'timeline.distribute', label: 'Distribute to Layers', category: 'Timeline', shortcut: 'Ctrl+Shift+D', run: () => F.distributeToLayers(app), enabled: hasSel },
   { id: 'timeline.label', label: 'Frame Label…', category: 'Timeline', run: () => void frameLabel() },
   { id: 'timeline.duplicateLayer', label: 'Duplicate Layer', category: 'Timeline', run: () => duplicateLayer() },
+  {
+    id: 'timeline.addMotionGuide',
+    label: 'Add Classic Motion Guide',
+    category: 'Timeline',
+    enabled: () => app.layer.type === 'normal',
+    run: () => {
+      // A guide layer directly above the current layer; draw a stroke on it and the layer's classic tweens follow it.
+      const tl = app.timeline;
+      const cur = app.layer;
+      const guide = createLayer(`Guide: ${cur.name}`, 'guide');
+      app.edit('Add Classic Motion Guide', () => {
+        guide.folderId = cur.folderId;
+        tl.layers.splice(tl.layers.indexOf(cur) + 1, 0, guide);
+        cur.guideId = guide.id;
+      });
+      app.setLayer(guide.id);
+    },
+  },
   { id: 'timeline.deleteLayer', label: 'Delete Layer', category: 'Timeline', run: () => deleteLayer() },
 
   // Modify
@@ -816,6 +834,7 @@ function deleteLayer(): void {
     tl.layers = tl.layers.filter((x) => !doomed.has(x.id));
     for (const x of tl.layers) {
       if (x.maskId && doomed.has(x.maskId)) x.maskId = null;
+      if (x.guideId && doomed.has(x.guideId)) x.guideId = null;
       if (x.parentId && doomed.has(x.parentId)) x.parentId = null;
     }
   });
@@ -980,7 +999,7 @@ const menus: Menu[] = [
       mi('insert.classicTween'),
       mi('insert.removeTween'),
       S,
-      { label: 'Timeline', submenu: [mi('timeline.newLayer'), mi('timeline.newFolder'), mi('timeline.newAudio'), mi('timeline.newCamera'), S, mi('insert.frame'), mi('insert.keyframe'), mi('insert.blankKeyframe')] },
+      { label: 'Timeline', submenu: [mi('timeline.newLayer'), mi('timeline.newFolder'), mi('timeline.newAudio'), mi('timeline.newCamera'), mi('timeline.addMotionGuide'), S, mi('insert.frame'), mi('insert.keyframe'), mi('insert.blankKeyframe')] },
       mi('insert.scene'),
     ],
   },

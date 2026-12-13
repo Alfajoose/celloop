@@ -587,7 +587,7 @@ function selectTool(st: StageApi): Tool {
           for (const layer of app.timeline.layers) {
             if (layerLocked(app.timeline, layer) || !layerVisible(app.timeline, layer) || layer.type === 'folder' || layer.type === 'audio' || layer.type === 'camera') continue;
             const lm = layerMatrix(app.timeline, layer, app.frame);
-            for (const el of resolveLayer(layer, app.frame).elements) {
+            for (const el of resolveLayer(layer, app.frame, app.timeline).elements) {
               if (el.kind === 'erase') continue;
               const b = elementBounds(el, app.doc);
               if (!b) continue;
@@ -922,7 +922,7 @@ function lassoTool(st: StageApi): Tool {
     for (const layer of app.timeline.layers) {
       if (layerLocked(app.timeline, layer) || !layerVisible(app.timeline, layer)) continue;
       const lm = layerMatrix(app.timeline, layer, app.frame);
-      for (const el of resolveLayer(layer, app.frame).elements) {
+      for (const el of resolveLayer(layer, app.frame, app.timeline).elements) {
         if (el.kind === 'erase') continue;
         const corners = elementCorners(el, app.doc);
         const b = elementBounds(el, app.doc);

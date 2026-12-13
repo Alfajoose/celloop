@@ -621,6 +621,10 @@ Click the artwork to add a pin; with a pin selected, the next click adds one joi
 Open Animate File (FLA) ¦ Abrir archivo de Animate (FLA) ¦ Ouvrir un fichier Animate (FLA) ¦ Animate-Datei öffnen (FLA) ¦ Abrir arquivo do Animate (FLA) ¦ Animate ファイルを開く (FLA) ¦ 打开 Animate 文件 (FLA)
 Open Animate Folder (XFL) ¦ Abrir carpeta de Animate (XFL) ¦ Ouvrir un dossier Animate (XFL) ¦ Animate-Ordner öffnen (XFL) ¦ Abrir pasta do Animate (XFL) ¦ Animate フォルダーを開く (XFL) ¦ 打开 Animate 文件夹 (XFL)
 Soft mask (brightness sets opacity) ¦ Máscara suave (el brillo fija la opacidad) ¦ Masque doux (la luminosité règle l’opacité) ¦ Weiche Maske (Helligkeit bestimmt die Deckkraft) ¦ Máscara suave (o brilho define a opacidade) ¦ ソフトマスク (明るさで不透明度を決定) ¦ 柔和遮罩 (亮度决定不透明度)
+# 0.11.0
+Add Classic Motion Guide ¦ Añadir guía de movimiento clásica ¦ Ajouter un guide de mouvement classique ¦ Klassischen Bewegungspfad hinzufügen ¦ Adicionar guia de movimento clássica ¦ クラシックモーションガイドを追加 ¦ 添加传统运动引导层
+Release from Motion Guide ¦ Liberar de la guía de movimiento ¦ Libérer du guide de mouvement ¦ Vom Bewegungspfad lösen ¦ Liberar da guia de movimento ¦ モーションガイドから解除 ¦ 从运动引导层释放
+Guided by ¦ Guiada por ¦ Guidé par ¦ Geführt von ¦ Guiada por ¦ ガイド元 ¦ 引导层
 # Eases: family names, then the endings.
 @ease Ease ¦ Suavizado ¦ Accélération ¦ Beschleunigung ¦ Atenuação ¦ イージング ¦ 缓动
 @ease Sine ¦ Seno ¦ Sinus ¦ Sinus ¦ Seno ¦ サイン ¦ 正弦

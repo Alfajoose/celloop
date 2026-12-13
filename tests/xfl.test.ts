@@ -175,6 +175,28 @@ describe('FLA / XFL import', () => {
     }
   });
 
+  it('makes guided layers follow their motion guide', async () => {
+    const dom = `<DOMDocument xmlns="http://ns.adobe.com/xfl/2008/" width="200" height="200">
+      <symbols><Include href="Ball.xml"/></symbols>
+      <timelines><DOMTimeline name="Scene 1"><layers>
+        <DOMLayer name="Guide" layerType="guide"><frames><DOMFrame index="0" duration="11"><elements><DOMShape>
+          <strokes><StrokeStyle index="1"><SolidStroke weight="1"><fill><SolidColor color="#000000"/></fill></SolidStroke></StrokeStyle></strokes>
+          <edges><Edge strokeStyle="1" edges="!0 0|2000 0!2000 0|2000 2000"/></edges>
+        </DOMShape></elements></DOMFrame></frames></DOMLayer>
+        <DOMLayer name="Ball" layerType="guided" parentLayerIndex="0"><frames>
+          <DOMFrame index="0" duration="10" tweenType="motion"><elements><DOMSymbolInstance libraryItemName="Shapes/Ball"/></elements></DOMFrame>
+          <DOMFrame index="10"><elements><DOMSymbolInstance libraryItemName="Shapes/Ball"><matrix><Matrix tx="100" ty="100"/></matrix></DOMSymbolInstance></elements></DOMFrame>
+        </frames></DOMLayer>
+      </layers></DOMTimeline></timelines></DOMDocument>`;
+    const { doc, notes } = await xflToDoc(new Map([['DOMDocument.xml', enc(dom)], ['LIBRARY/Ball.xml', enc(BALL)]]));
+    expect(notes).toEqual([]);
+    const tl = doc.scenes[0].timeline;
+    const [ball, guide] = tl.layers;
+    expect(guide.type).toBe('guide');
+    expect(ball.guideId).toBe(guide.id);
+    expect((resolveLayer(ball, 5, tl).elements[0] as InstanceEl).tf).toMatchObject({ x: 100, y: 0 });
+  });
+
   it('explains files that are not XFL', async () => {
     await expect(xflToDoc(new Map([['a.txt', enc('x')]]))).rejects.toThrow(/DOMDocument\.xml/);
   });

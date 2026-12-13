@@ -356,7 +356,7 @@ class Writer {
   }
 
   layerContent(tl: Timeline, layer: Layer, frame: number, P: Mat, depth: number, path: string, clipFrame?: SvgFrameHook): string {
-    const r = resolveLayer(layer, frame);
+    const r = resolveLayer(layer, frame, tl);
     if (!r.elements.length) return '';
     const L = layerMatrix(tl, layer, frame);
     const M = mul(P, L);

@@ -82,11 +82,11 @@ export function insertKeyframes(app: App, blank: boolean): void {
           // F6 on an existing keyframe moves on to the next frame (Animate habit).
           if (start === end && !blank) {
             const next = f + 1;
-            if (!keyframeAt(l, next)) insertKeyframe(l, next, false, resolveLayer(l, next), tl);
+            if (!keyframeAt(l, next)) insertKeyframe(l, next, false, resolveLayer(l, next, tl), tl);
           }
           continue;
         }
-        insertKeyframe(l, f, blank, blank ? null : resolveLayer(l, f), tl);
+        insertKeyframe(l, f, blank, blank ? null : resolveLayer(l, f, tl), tl);
       }
     }
   });
@@ -111,7 +111,7 @@ export function convertToKeyframes(app: App, blank = false): void {
     for (const l of layers) {
       if (!editable(app, l)) continue;
       const snapshots = new Map<number, ReturnType<typeof resolveLayer>>();
-      for (let f = start; f <= end; f++) snapshots.set(f, resolveLayer(l, f));
+      for (let f = start; f <= end; f++) snapshots.set(f, resolveLayer(l, f, tl));
       for (let f = start; f <= end; f++) {
         const r = snapshots.get(f);
         if (!keyframeAt(l, f) && r) insertKeyframe(l, f, blank, { elements: clone(r.elements), transform: { ...r.transform } }, tl);
@@ -141,7 +141,7 @@ export function createTween(app: App, type: Tween['type']): void {
           // A tween needs an end: add a keyframe at the end of the exposure.
           const endFrame = Math.max(kf.frame + 1, tl.frameCount - 1);
           if (endFrame <= kf.frame) continue;
-          next = insertKeyframe(l, endFrame, false, resolveLayer(l, endFrame), tl);
+          next = insertKeyframe(l, endFrame, false, resolveLayer(l, endFrame, tl), tl);
         }
         if (type === 'motion' && kf.elements.length > 1) {
           app.notify('Motion tweens move one object: convert the artwork to a symbol first');
@@ -174,7 +174,7 @@ export function copyFrames(app: App, cut = false): void {
     rows: layers.map((l) => {
       const keys: Keyframe[] = [];
       // The frame at the start becomes a keyframe in the copy.
-      const r = resolveLayer(l, start);
+      const r = resolveLayer(l, start, app.timeline);
       const first = keyframeAt(l, start) ?? { ...createKeyframe(start), elements: clone(r.elements), transform: { ...r.transform }, tween: r.key.tween ? clone(r.key.tween) : null };
       keys.push({ ...clone(first), frame: 0 });
       for (const k of l.keyframes) if (k.frame > start && k.frame <= end) keys.push({ ...clone(k), frame: k.frame - start });
@@ -201,7 +201,7 @@ export function pasteFrames(app: App): void {
       if (!editable(app, layer)) return;
       // Keep what follows the pasted range.
       const after = at + row.length;
-      if (!keyframeAt(layer, after) && after < tl.frameCount) insertKeyframe(layer, after, false, resolveLayer(layer, after), tl);
+      if (!keyframeAt(layer, after) && after < tl.frameCount) insertKeyframe(layer, after, false, resolveLayer(layer, after, tl), tl);
       layer.keyframes = layer.keyframes.filter((k) => k.frame < at || k.frame >= after);
       for (const k of row.keyframes) layer.keyframes.push({ ...clone(k), frame: k.frame + at, elements: clone(k.elements) });
       layer.keyframes.sort((a, b) => a.frame - b.frame);
@@ -219,8 +219,8 @@ export function reverseFrames(app: App): void {
   app.edit('Reverse Frames', () => {
     for (const l of layers) {
       if (!editable(app, l)) continue;
-      if (!keyframeAt(l, start)) insertKeyframe(l, start, false, resolveLayer(l, start), tl);
-      if (end + 1 < tl.frameCount && !keyframeAt(l, end + 1)) insertKeyframe(l, end + 1, false, resolveLayer(l, end + 1), tl);
+      if (!keyframeAt(l, start)) insertKeyframe(l, start, false, resolveLayer(l, start, tl), tl);
+      if (end + 1 < tl.frameCount && !keyframeAt(l, end + 1)) insertKeyframe(l, end + 1, false, resolveLayer(l, end + 1, tl), tl);
       const inside = l.keyframes.filter((k) => k.frame >= start && k.frame <= end);
       // Each keyframe keeps its exposure length, mirrored inside the range.
       const spans = inside.map((k, i) => ({ k, len: (inside[i + 1]?.frame ?? end + 1) - k.frame }));

@@ -170,7 +170,7 @@ export class TimelinePanel {
     const tl = this.app.timeline;
     let d = 0;
     for (let f = tl.layers.find((x) => x.id === l.folderId); f && d < 16; f = tl.layers.find((x) => x.id === f?.folderId)) d++;
-    if (l.maskId) d++;
+    if (l.maskId || l.guideId) d++;
     return d;
   }
 
@@ -359,7 +359,7 @@ export class TimelinePanel {
       const target = this.app.findLayer(el.dataset.id as string);
       const r = el.getBoundingClientRect();
       const y = (ev.clientY - r.top) / r.height;
-      const where = target && (target.type === 'folder' || target.type === 'mask') && y > 0.25 && y < 0.75 ? 'into' : y < 0.5 ? 'above' : 'below';
+      const where = target && (target.type === 'folder' || target.type === 'mask' || target.type === 'guide') && y > 0.25 && y < 0.75 ? 'into' : y < 0.5 ? 'above' : 'below';
       el.classList.add(`drop-${where}`);
       this.layerDrag = { id: l.id, target: { id: el.dataset.id as string, where } };
     };
@@ -375,7 +375,7 @@ export class TimelinePanel {
     window.addEventListener('pointerup', up);
   }
 
-  /** Reorder a layer (with a folder's contents) relative to another; 'into' puts it in a folder or under a mask. */
+  /** Reorder a layer (with a folder's contents) relative to another; 'into' puts it in a folder, under a mask or under a motion guide. */
   moveLayer(id: string, targetId: string, where: 'above' | 'below' | 'into'): void {
     const app = this.app;
     const tl = app.timeline;
@@ -392,9 +392,15 @@ export class TimelinePanel {
         if (target.type === 'folder') {
           layer.folderId = target.id;
           layer.maskId = null;
+          layer.guideId = null;
+        } else if (target.type === 'guide') {
+          layer.folderId = target.folderId;
+          layer.maskId = null;
+          if (layer.type === 'normal') layer.guideId = target.id;
         } else {
           layer.folderId = target.folderId;
           layer.maskId = target.id;
+          layer.guideId = null;
         }
         // Inside goes directly below the folder/mask row (array: before it).
         tl.layers.splice(idx, 0, ...group);
@@ -402,6 +408,7 @@ export class TimelinePanel {
       }
       layer.folderId = target.folderId;
       layer.maskId = target.maskId;
+      layer.guideId = layer.type === 'normal' ? (target.guideId ?? null) : null;
       if (where === 'above') idx += 1;
       else {
         // Below a folder means below all of its contents.
@@ -422,7 +429,17 @@ export class TimelinePanel {
       { label: 'Delete Layer', action: () => this.commands.run('timeline.deleteLayer') },
       { label: 'Duplicate Layer', action: () => this.commands.run('timeline.duplicateLayer') },
       'separator',
-      { label: 'Guide', checked: () => l.type === 'guide', action: () => app.edit('Guide Layer', () => (l.type = l.type === 'guide' ? 'normal' : 'guide')) },
+      {
+        label: 'Guide',
+        checked: () => l.type === 'guide',
+        action: () =>
+          app.edit('Guide Layer', () => {
+            l.type = l.type === 'guide' ? 'normal' : 'guide';
+            if (l.type !== 'guide') for (const g of tl.layers) if (g.guideId === l.id) g.guideId = null;
+          }),
+      },
+      { label: 'Add Classic Motion Guide', enabled: () => l.type === 'normal', action: () => this.commands.run('timeline.addMotionGuide') },
+      { label: 'Release from Motion Guide', enabled: () => !!l.guideId, action: () => app.edit('Release from Guide', () => (l.guideId = null)) },
       {
         label: 'Mask',
         checked: () => l.type === 'mask',
@@ -458,10 +475,12 @@ export class TimelinePanel {
     const app = this.app;
     const tl = app.timeline;
     const masks = tl.layers.filter((m) => m.type === 'mask' && m.id !== l.id);
+    const guides = tl.layers.filter((m) => m.type === 'guide' && m.id !== l.id);
     const r = await showForm('Layer Properties', [
       { key: 'name', label: 'Name', type: 'text', value: l.name },
       { key: 'type', label: 'Type', type: 'select', value: l.type, options: [['normal', 'Normal'], ['folder', 'Folder'], ['mask', 'Mask'], ['guide', 'Guide'], ['audio', 'Audio'], ['camera', 'Camera']] },
       { key: 'mask', label: 'Masked by', type: 'select', value: l.maskId ?? '', options: [['', 'None'], ...masks.map((m) => [m.id, m.name] as [string, string])] },
+      { key: 'guide', label: 'Guided by', type: 'select', value: l.guideId ?? '', options: [['', 'None'], ...guides.map((m) => [m.id, m.name] as [string, string])] },
       { key: 'soft', label: 'Soft mask (brightness sets opacity)', type: 'checkbox', value: !!l.softMask },
       { key: 'color', label: 'Outline color', type: 'color', value: l.color },
       { key: 'outline', label: 'View as outlines', type: 'checkbox', value: l.outline },
@@ -471,8 +490,11 @@ export class TimelinePanel {
     if (!r) return;
     app.edit('Layer Properties', () => {
       l.name = String(r.name).trim() || l.name;
+      const wasGuide = l.type === 'guide';
       l.type = r.type as LayerType;
       l.maskId = (r.mask as string) || null;
+      l.guideId = l.type === 'normal' ? (r.guide as string) || null : null;
+      if (wasGuide && l.type !== 'guide') for (const g of tl.layers) if (g.guideId === l.id) g.guideId = null;
       if (l.type === 'mask' && r.soft) l.softMask = true;
       else delete l.softMask;
       l.color = String(r.color);
@@ -895,7 +917,7 @@ function collectGroup(tl: TL, layer: Layer): Layer[] {
     grew = false;
     for (const l of tl.layers) {
       if (ids.has(l.id)) continue;
-      if ((l.folderId && ids.has(l.folderId)) || (l.maskId && ids.has(l.maskId))) {
+      if ((l.folderId && ids.has(l.folderId)) || (l.maskId && ids.has(l.maskId)) || (l.guideId && ids.has(l.guideId))) {
         ids.add(l.id);
         grew = true;
       }

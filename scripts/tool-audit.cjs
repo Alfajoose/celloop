@@ -776,6 +776,44 @@ async function main() {
       check('Soft mask', soft.soft[0] > 240 && soft.soft[1] > 100 && soft.soft[1] < 160, `a soft mask with a grey shape shows it half through (${soft.soft})`);
     }
 
+    // Classic motion guide: the command adds a guide layer; a line drawn on it bends the tween.
+    console.log('Motion guide');
+    await fresh();
+    {
+      await ed(() => {
+        const { app } = globalThis.celloop_editor;
+        const tl = app.timeline;
+        const base = tl.layers[0];
+        const box = (x, y) => ({ id: 'mg', kind: 'rect', x: -10, y: -10, w: 20, h: 20, radius: 0, object: true, style: { stroke: '#000000', strokeWidth: 1, fill: '#ff0000' }, tf: { x, y, r: 0, sx: 1, sy: 1, kx: 0, ky: 0, px: 0, py: 0 } });
+        app.edit('setup', () => {
+          tl.frameCount = Math.max(tl.frameCount, 11);
+          base.keyframes = [
+            { frame: 0, elements: [box(150, 150)], transform: base.keyframes[0].transform, tween: { type: 'classic', ease: 'linear', curve: [0.42, 0, 0.58, 1], spins: 0, path: null, orient: false } },
+            { frame: 10, elements: [box(350, 150)], transform: base.keyframes[0].transform, tween: null },
+          ];
+        });
+        app.setLayer(base.id);
+        globalThis.celloop_editor.commands.run('timeline.addMotionGuide');
+      });
+      const made = await ed(() => {
+        const { app } = globalThis.celloop_editor;
+        const g = app.layer;
+        return { guide: g.type === 'guide', linked: app.timeline.layers.some((l) => l.guideId === g.id) };
+      });
+      check('Classic motion guide', made.guide && made.linked, 'Add Classic Motion Guide makes a guide layer the current layer is guided by');
+      await key('n');
+      await drag([[150, 150], [350, 350]]);
+      const mid = await ed(() => {
+        const { app } = globalThis.celloop_editor;
+        const l = app.timeline.layers.find((x) => x.guideId);
+        app.frame = 5;
+        const r = app.resolved(l).elements[0];
+        return { x: r.tf.x, y: r.tf.y, strokes: app.layer.keyframes[0].elements.length };
+      });
+      // Start (150,150) and end (350,150) project to 0 and halfway along the diagonal; frame 5 is a quarter of the way.
+      check('Classic motion guide', mid.strokes === 1 && Math.abs(mid.x - 200) < 4 && Math.abs(mid.y - 200) < 4, `the guided tween follows the drawn line (frame 5 at ${mid.x.toFixed(0)},${mid.y.toFixed(0)}; straight would be 250,150)`);
+    }
+
     // Views
     console.log('View');
     await fresh();

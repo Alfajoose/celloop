@@ -437,7 +437,7 @@ function drawEraseMarks(o: CanvasRenderingContext2D, els: Element[]): void {
 
 /** Draw one layer's content at a frame (in timeline space). */
 export function drawLayerContent(ctx: CanvasRenderingContext2D, tl: Timeline, layer: Layer, frame: number, env: Env): void {
-  const r = resolveLayer(layer, frame);
+  const r = resolveLayer(layer, frame, tl);
   if (r.elements.length === 0) return;
   const outline = env.opts.outline ?? (env.opts.editor && layer.outline ? layer.color : undefined);
   ctx.save();
@@ -574,7 +574,7 @@ export function hitElement(el: Element, x: number, y: number, tol: number, doc: 
       for (let i = sym.timeline.layers.length - 1; i >= 0; i--) {
         const layer = sym.timeline.layers[i];
         if (layer.type === 'folder' || layer.type === 'audio' || layer.type === 'guide' || layer.type === 'camera') continue;
-        const r = resolveLayer(layer, f);
+        const r = resolveLayer(layer, f, sym.timeline);
         const lm = layerMatrix(sym.timeline, layer, f);
         const q = apply(invert(lm), lp.x, lp.y);
         for (let k = r.elements.length - 1; k >= 0; k--) {
@@ -629,7 +629,7 @@ export function timelineBounds(doc: Doc, tl: Timeline, frame: number, depth = 0)
   const rects: (Rect | null)[] = [];
   for (const layer of tl.layers) {
     if (layer.type === 'folder' || layer.type === 'audio' || layer.type === 'guide' || layer.type === 'camera') continue;
-    const r = resolveLayer(layer, frame);
+    const r = resolveLayer(layer, frame, tl);
     const lm = mul(layerMatrix(tl, layer, frame), [1, 0, 0, 1, 0, 0]);
     for (const e of r.elements) {
       const b = elementBounds(e, doc, e.kind === 'instance' ? instanceElapsed(layer, frame, e.id) : r.elapsed, depth);

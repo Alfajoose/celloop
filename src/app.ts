@@ -322,7 +322,7 @@ export class App {
   }
 
   resolved(layer: Layer = this.layer): Resolved {
-    return resolveLayer(layer, this.frame);
+    return resolveLayer(layer, this.frame, this.timeline);
   }
 
   /** Current timeline space -> scene (stage) space. */
@@ -1010,7 +1010,7 @@ export class App {
           parts = [];
           for (const l of sym.timeline.layers) {
             if (l.type !== 'normal' && l.type !== 'mask') continue;
-            const r = resolveLayer(l, f);
+            const r = resolveLayer(l, f, sym.timeline);
             const lm = mul(outer, layerMatrix(sym.timeline, l, f));
             for (const e of r.elements) if (e.kind !== 'erase') parts.push(place(e, lm));
           }

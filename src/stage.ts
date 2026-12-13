@@ -508,7 +508,7 @@ export class Stage implements StageApi {
       const layer = list[i];
       if (layer.type === 'folder' || layer.type === 'audio' || layer.type === 'camera') continue;
       if (layerLocked(tl, layer) || !layerVisible(tl, layer)) continue;
-      const r = resolveLayer(layer, app.frame);
+      const r = resolveLayer(layer, app.frame, tl);
       const q = apply(invert(layerMatrix(tl, layer, app.frame)), t.x, t.y);
       for (let k = r.elements.length - 1; k >= 0; k--) {
         const el = r.elements[k];
@@ -533,7 +533,7 @@ export class Stage implements StageApi {
       for (const layer of tl.layers) {
         if (!layerVisible(tl, layer) || layer.type === 'folder' || layer.type === 'audio' || layer.type === 'camera') continue;
         const lm = layerMatrix(tl, layer, app.frame);
-        for (const el of resolveLayer(layer, app.frame).elements) {
+        for (const el of resolveLayer(layer, app.frame, tl).elements) {
           if (exclude?.has(el.id) || el.kind === 'erase') continue;
           const b = elementBounds(el, app.doc);
           if (!b) continue;

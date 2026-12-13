@@ -277,3 +277,46 @@ describe('loading', () => {
     expect(again.scenes[0].name).toBe('Scene 1');
   });
 });
+
+describe('classic motion guides', () => {
+  const setup = (orient = false) => {
+    const tl = createTimeline(11);
+    const layer = tl.layers[0];
+    const guide = createLayer('Guide', 'guide');
+    // An L-shaped stroke: right 100, then down 100 (total length 200).
+    guide.keyframes[0].elements = [{ id: 'g', kind: 'path', pts: [0, 0, 100, 0, 100, 100], closed: false, style: { fill: null, stroke: '#000000', strokeWidth: 1 } } as never];
+    tl.layers.push(guide);
+    layer.guideId = guide.id;
+    const inst = (x: number, y: number): InstanceEl => ({ id: 'i', kind: 'instance', symbolId: 's', loop: 'loop', firstFrame: 0, fx: defaultFx(), tf: { ...etf(), x, y } });
+    layer.keyframes = [
+      { frame: 0, elements: [inst(0, 0)], transform: layer.keyframes[0].transform, tween: { ...defaultTween(), type: 'classic', orient } },
+      { frame: 10, elements: [inst(100, 100)], transform: layer.keyframes[0].transform, tween: null },
+    ];
+    return { tl, layer, guide };
+  };
+
+  it('moves the registration point along the guide stroke', () => {
+    const { tl, layer } = setup();
+    const at = (f: number) => (resolveLayer(layer, f, tl).elements[0] as InstanceEl).tf;
+    expect(at(5)).toMatchObject({ x: 100, y: 0 }); // halfway along the path is the corner
+    expect(at(3)?.x).toBeCloseTo(60);
+    expect(at(8)?.y).toBeCloseTo(60);
+    // Without the timeline (or the guide) it tweens straight.
+    expect((resolveLayer(layer, 5).elements[0] as InstanceEl).tf).toMatchObject({ x: 50, y: 50 });
+  });
+
+  it('turns with the path when orienting to it', () => {
+    const { tl, layer } = setup(true);
+    expect((resolveLayer(layer, 2, tl).elements[0] as InstanceEl).tf?.r).toBeCloseTo(0);
+    expect((resolveLayer(layer, 8, tl).elements[0] as InstanceEl).tf?.r).toBeCloseTo(90);
+  });
+
+  it('keeps guides valid when loading', () => {
+    const doc = createDoc();
+    const { tl, guide } = setup();
+    doc.scenes[0].timeline = tl;
+    expect(normalizeDoc(JSON.parse(JSON.stringify(doc))).scenes[0].timeline.layers[0].guideId).toBe(guide.id);
+    guide.type = 'normal';
+    expect(normalizeDoc(JSON.parse(JSON.stringify(doc))).scenes[0].timeline.layers[0].guideId).toBeUndefined();
+  });
+});

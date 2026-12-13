@@ -390,7 +390,11 @@ export interface Resolved {
   elapsed: number;
 }
 
-export function resolveLayer(layer: Layer, frame: number): Resolved {
+/**
+ * What a layer shows at a frame. Pass the layer's timeline so classic tweens on
+ * a guided layer can follow their motion guide.
+ */
+export function resolveLayer(layer: Layer, frame: number, tl?: Timeline): Resolved {
   const i = keyframeIndexAt(layer, frame);
   const a = layer.keyframes[i];
   const b = layer.keyframes[i + 1];
@@ -435,6 +439,14 @@ export function resolveLayer(layer: Layer, frame: number): Resolved {
       if (tw.type === 'motion' && tw.path && out.tf) applyMotionPath(e, m, out, tw, p);
       return out;
     });
+    const guide = tw.type === 'classic' && layer.guideId && tl ? guidePath(tl, layer.guideId, a.frame) : null;
+    if (guide) {
+      elements = elements.map((out) => {
+        const ea = a.elements.find((x) => x.id === out.id);
+        const eb = byId.get(out.id);
+        return ea && eb && out.tf ? followGuide(guide, ea, eb, out, tw, p) : out;
+      });
+    }
   }
   return { elements, transform, key: a, keyIndex: i, tweening: true, elapsed };
 }
@@ -456,6 +468,94 @@ function applyMotionPath(a: Element, b: Element, out: Element, tw: Tween, p: num
     const ang = (Math.atan2(q2.y - q1.y, q2.x - q1.x) - Math.atan2(s0.y - pa.y, s0.x - pa.x)) * (180 / Math.PI);
     tf.r += ang;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Classic motion guides
+
+/** A guide's stroke as a polyline with cumulative lengths, in timeline space. */
+export interface GuidePath {
+  pts: Point[];
+  len: number[];
+}
+
+/** The first stroke on a guide layer at a frame (what Animate's motion guide uses). */
+export function guidePath(tl: Timeline, guideId: string, frame: number): GuidePath | null {
+  const g = tl.layers.find((l) => l.id === guideId && l.type === 'guide');
+  if (!g) return null;
+  const find = (els: Element[], m: Mat): Point[] | null => {
+    for (const e of els) {
+      const em = mul(m, elementMatrix(e.tf));
+      if (e.kind === 'group') {
+        const r = find(e.children, em);
+        if (r) return r;
+      } else if (isShape(e)) {
+        const o = shapeOutline(e);
+        if (o.pts.length < 2) continue;
+        const pts = o.pts.map((q) => ({ x: em[0] * q.x + em[2] * q.y + em[4], y: em[1] * q.x + em[3] * q.y + em[5] }));
+        if (o.closed) pts.push(pts[0]);
+        return pts;
+      }
+    }
+    return null;
+  };
+  const r = resolveLayer(g, frame);
+  const pts = find(r.elements, keyMatrix(r.transform));
+  if (!pts) return null;
+  const len = [0];
+  for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+  return len[len.length - 1] > 0 ? { pts, len } : null;
+}
+
+/** Distance along the guide of the point nearest to p. */
+export function guideProject(g: GuidePath, p: Point): number {
+  let best = Infinity;
+  let at = 0;
+  for (let i = 1; i < g.pts.length; i++) {
+    const a = g.pts[i - 1];
+    const b = g.pts[i];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0;
+    const d = Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y);
+    if (d < best) {
+      best = d;
+      at = g.len[i - 1] + (g.len[i] - g.len[i - 1]) * t;
+    }
+  }
+  return at;
+}
+
+/** Point and direction (degrees) at a distance along the guide. */
+export function guideAt(g: GuidePath, s: number): { x: number; y: number; angle: number } {
+  const total = g.len[g.len.length - 1];
+  const d = Math.max(0, Math.min(total, s));
+  let i = 1;
+  while (i < g.len.length - 1 && g.len[i] < d) i++;
+  const a = g.pts[i - 1];
+  const b = g.pts[i];
+  const seg = g.len[i] - g.len[i - 1] || 1;
+  const t = (d - g.len[i - 1]) / seg;
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, angle: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI };
+}
+
+/** Move an element's registration point along the guide, between the points nearest its two keyframes. */
+function followGuide(g: GuidePath, a: Element, b: Element, out: Element, tw: Tween, p: number): Element {
+  const ta = a.tf ?? etf();
+  const tb = b.tf ?? etf();
+  const sa = guideProject(g, { x: ta.x + ta.px, y: ta.y + ta.py });
+  const sb = guideProject(g, { x: tb.x + tb.px, y: tb.y + tb.py });
+  const q = guideAt(g, sa + (sb - sa) * p);
+  const tf = { ...(out.tf as ETransform) };
+  tf.x = q.x - tf.px;
+  tf.y = q.y - tf.py;
+  if (tw.orient) {
+    let turn = q.angle - guideAt(g, sa).angle;
+    turn = ((((turn + 180) % 360) + 360) % 360) - 180;
+    tf.r = ta.r + (tb.r - ta.r) * p + turn;
+  }
+  return { ...out, tf };
 }
 
 // ---------------------------------------------------------------------------

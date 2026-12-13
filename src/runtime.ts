@@ -317,7 +317,7 @@ export class Player {
 
   private findChild(path: string, tl: Timeline, frame: number, name: string): Controller | null {
     for (const layer of tl.layers) {
-      for (const el of resolveLayer(layer, frame).elements) {
+      for (const el of resolveLayer(layer, frame, tl).elements) {
         if (el.kind !== 'instance' || el.instanceName !== name) continue;
         const childPath = `${path}/${layer.id}/${el.id}`;
         const sym = findSymbol(this.doc, el.symbolId);
@@ -438,7 +438,7 @@ export class Player {
       if (depth > 12) return;
       for (const layer of tl.layers) {
         if (layer.type === 'folder' || layer.type === 'audio' || layer.type === 'guide' || layer.type === 'camera' || !layerVisible(tl, layer)) continue;
-        const r = resolveLayer(layer, frame);
+        const r = resolveLayer(layer, frame, tl);
         const lm = mul(m, layerMatrix(tl, layer, frame));
         for (const el of r.elements) {
           if (el.kind !== 'instance') continue;

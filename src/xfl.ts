@@ -974,7 +974,6 @@ export async function xflToDoc(input: Files, fallbackName = 'Imported'): Promise
     layersX.forEach((lx, li) => {
       const t = lx.a.layerType ?? 'normal';
       const type: LayerType = t === 'folder' ? 'folder' : t === 'mask' ? 'mask' : t === 'guide' ? 'guide' : t === 'camera' ? 'camera' : 'normal';
-      if (t === 'guided') notes.add('motion guide paths (the tweens run straight)');
       const layer = createLayer(lx.a.name ?? `Layer ${li + 1}`, type);
       if (lx.a.color) layer.color = colour(lx.a.color);
       layer.visible = lx.a.visible !== 'false';
@@ -1041,9 +1040,10 @@ export async function xflToDoc(input: Files, fallbackName = 'Imported'): Promise
       if (!parent) return;
       if (parent.type === 'folder') made[li].folderId = parent.id;
       else if (parent.type === 'mask') made[li].maskId = parent.id;
+      else if (parent.type === 'guide' && lx.a.layerType === 'guided') made[li].guideId = parent.id;
     });
-    // A masked layer inside a folder: Animate lists the mask as parent; folder membership comes from the mask.
-    for (const l of made) if (l.maskId && !l.folderId) l.folderId = made.find((m) => m.id === l.maskId)?.folderId ?? null;
+    // A masked or guided layer inside a folder: Animate lists the mask or guide as parent; folder membership comes from it.
+    for (const l of made) if ((l.maskId || l.guideId) && !l.folderId) l.folderId = made.find((m) => m.id === (l.maskId ?? l.guideId))?.folderId ?? null;
     if (!made.length) made.push(createLayer('Layer 1'));
     void where;
     // CelLoop keeps layers bottom first.

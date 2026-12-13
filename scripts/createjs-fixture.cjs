@@ -205,6 +205,21 @@ module.exports = function buildFixture() {
       kf(18, [{ id: 'arrow', kind: 'star', x: -10, y: -10, w: 20, h: 20, sides: 3, star: false, depth: 0.5, style: style('#ff7043', '#bf360c', 1), tf: T(300, 160) }]),
     ]),
   );
+  // Classic motion guide: a guided classic tween follows a curved stroke, oriented (baked).
+  layers.push(
+    layer('l_guided', 'Guided', [
+      kf(0, [inst('gd1', 'sym_spin', T(40, 230, { sx: 0.4, sy: 0.4 }))], { tween: tw('classic', 'easeIn', { orient: true }) }),
+      kf(16, [inst('gd1', 'sym_spin', T(200, 260, { sx: 0.4, sy: 0.4 }))]),
+    ], { guideId: 'l_guide' }),
+  );
+  layers.push(
+    layer('l_guide', 'Motion guide', [
+      kf(0, [{ id: 'gpath', kind: 'bezier', closed: false, nodes: [
+        { x: 40, y: 230, ix: 40, iy: 230, ox: 80, oy: 170 },
+        { x: 200, y: 260, ix: 160, iy: 320, ox: 200, oy: 260 },
+      ], style: style(null, '#90a4ae', 1) }]),
+    ], { type: 'guide' }),
+  );
   // Shape tween: rectangle into star (baked).
   layers.push(
     layer('l_morph', 'Morph', [

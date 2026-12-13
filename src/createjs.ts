@@ -666,12 +666,12 @@ class Translator {
     const frames: { key: string; el: Element; m0: Mat; alpha: number; elapsed: number; span: SpanInfo }[][] = [];
     let baked = false;
     for (let f = 0; f < N; f++) {
-      const r = resolveLayer(layer, f);
+      const r = resolveLayer(layer, f, tl);
       const lm = layerMatrix(tl, layer, f);
       const m0 = mul(cams[f] ?? ID, lm);
       const next = layer.keyframes[r.keyIndex + 1];
       const span: SpanInfo = { start: r.key.frame, end: next ? next.frame : N, tween: next && r.key.tween ? r.key.tween : null };
-      if (span.tween && (span.tween.type === 'shape' || span.tween.path)) baked = true;
+      if (span.tween && (span.tween.type === 'shape' || span.tween.path || (layer.guideId && span.tween.type === 'classic'))) baked = true;
       const seen = new Map<string, number>();
       const row: (typeof frames)[number] = [];
       for (const el of r.elements) {
@@ -1133,7 +1133,7 @@ class Translator {
   private layerBounds(tl: Timeline, layer: Layer, cams: (Mat | null)[]): Rect | null {
     const rects: (Rect | null)[] = [];
     for (let f = 0; f < tl.frameCount; f++) {
-      const r = resolveLayer(layer, f);
+      const r = resolveLayer(layer, f, tl);
       const m = mul(cams[f] ?? ID, layerMatrix(tl, layer, f));
       for (const e of r.elements) {
         if (e.kind === 'erase') continue;
