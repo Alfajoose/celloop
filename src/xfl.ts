@@ -65,6 +65,9 @@ export function parseXML(src: string): XNode {
       for (const at of (m[4] ?? '').matchAll(/([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) a[at[1].replace(/^\w+:/, '')] = unent(at[2] ?? at[3] ?? '');
       const n: XNode = { name: m[3].replace(/^\w+:/, ''), a, c: [], t: '' };
       top.c.push(n);
+      // TLF line breaks and tabs keep their place in the surrounding text.
+      if (n.name === 'br') top.t += '\u2028';
+      else if (n.name === 'tab') top.t += '\t';
       if (!m[5]) stack.push(n);
     } else if (m[6]) top.t += unent(m[6]);
   }
@@ -818,6 +821,83 @@ export async function xflToDoc(input: Files, fallbackName = 'Imported'): Promise
     return el;
   };
 
+  // TLF text: the Text Layout Framework markup (a TextFlow of paragraphs and
+  // spans) is stored either as XML children or as escaped markup text.
+  const tlfText = (n: XNode, ids: (k: string) => string): Element | null => {
+    const find = (x: XNode): XNode | null => {
+      if (x.name === 'TextFlow') return x;
+      for (const c of x.c) {
+        const r = find(c);
+        if (r) return r;
+      }
+      if (x.t.includes('<TextFlow')) return find(parseXML(x.t));
+      return null;
+    };
+    const flow = find(n);
+    if (!flow) return null;
+    const paras: { p: XNode; spans: XNode[]; text: string }[] = [];
+    const walkP = (x: XNode) => {
+      for (const c of x.c) {
+        if (c.name === 'p') {
+          const spans: XNode[] = [];
+          let text = '';
+          const inline = (y: XNode) => {
+            for (const k of y.c) {
+              if (k.name === 'span') {
+                spans.push(k);
+                // Source line breaks are layout; <br/> left a marker in its place.
+                text += k.t.replace(/\r\n?|\n/g, '').replace(/\u2028/g, '\n');
+              } else if (k.name === 'br') text += '\n';
+              else if (k.name === 'tab') text += '\t';
+              else if (k.name === 'a' || k.name === 'tcy' || k.name === 'g') inline(k);
+            }
+          };
+          if (!c.c.length && c.t) text = c.t;
+          inline(c);
+          paras.push({ p: c, spans, text });
+        } else if (c.name === 'div' || c.name === 'list' || c.name === 'li') walkP(c);
+      }
+    };
+    walkP(flow);
+    const str = paras.map((q) => q.text).join('\n');
+    if (!str.trim()) return null;
+    const first = paras.find((q) => q.spans.length) ?? paras[0];
+    const attr = (k: string) => first?.spans[0]?.a[k] ?? first?.p.a[k] ?? flow.a[k];
+    const family = (attr('fontFamily') ?? 'Arial').split(',')[0].replace(/['"]/g, '').trim();
+    const st = fontStyle(family);
+    const size = num(attr('fontSize'), 12);
+    const lh = attr('lineHeight') ?? '120%';
+    const lineHeight = lh.endsWith('%') ? num(lh.slice(0, -1), 120) / 100 : num(lh, size * 1.2) / size;
+    const align = attr('textAlign') ?? 'start';
+    const styles = new Set(paras.flatMap((q) => q.spans.map((sp) => ['fontFamily', 'fontSize', 'color', 'fontWeight', 'fontStyle'].map((k) => sp.a[k] ?? '').join('|'))));
+    if (styles.size > 1) notes.add('mixed styles inside one text field (the first style is used)');
+    const left = num(n.a.left);
+    const width = num(n.a.width, num(n.a.right) - left);
+    const tf = etf();
+    setMatrix(tf, matrixOf(n));
+    const el: Element = {
+      id: ids('t'),
+      kind: 'text',
+      x: r3(left + 2),
+      y: r3(num(n.a.top) + 2),
+      text: str,
+      font: st.family,
+      size,
+      color: colour(attr('color') ?? '#000000', num(attr('textAlpha'), 1)),
+      bold: attr('fontWeight') === 'bold' || st.bold,
+      italic: attr('fontStyle') === 'italic' || st.italic,
+      align: align === 'center' ? 'center' : align === 'right' || align === 'end' ? 'right' : 'left',
+      lineHeight: r3(Math.max(0.5, lineHeight)),
+      object: true,
+    };
+    if (el.align === 'center') el.x = r3(left + width / 2);
+    else if (el.align === 'right') el.x = r3(left + width - 2);
+    const track = num(attr('trackingRight'));
+    if (track) el.tracking = r3((track * size) / 1000);
+    if (!identityTf(tf)) el.tf = tf;
+    return el;
+  };
+
   const primitive = (n: XNode, ids: (k: string) => string): Element | null => {
     const fill = paint(kid(n, 'fill')?.c[0]);
     const stroke = strokeStyle(kid(n, 'stroke')?.c[0]);
@@ -901,9 +981,12 @@ export async function xflToDoc(input: Files, fallbackName = 'Imported'): Promise
           if (p) out.push(p);
           break;
         }
-        case 'DOMTLFText':
-          notes.add('TLF text');
+        case 'DOMTLFText': {
+          const t = tlfText(n, (k) => ids(`tlf${out.length}:${k}`));
+          if (t) out.push(t);
+          else notes.add('TLF text that could not be read');
           break;
+        }
         case 'DOMCompiledClipInstance':
         case 'DOMComponentInstance':
           notes.add('components and compiled clips');

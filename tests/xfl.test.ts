@@ -207,6 +207,22 @@ describe('FLA / XFL import', () => {
     expect((doc.scenes[0].timeline.layers[0].keyframes[0].elements[0] as InstanceEl).fx.adv).toEqual([0.6015625, 0.6015625, 0.6015625, 1, 20, 102, 0, 0]);
   });
 
+  it('reads TLF text, as XML children or as escaped markup', async () => {
+    const flow = `<TextFlow xmlns="http://ns.adobe.com/textLayout/2008" fontFamily="Georgia" fontSize="20" color="#336699" lineHeight="150%">
+      <p textAlign="center"><span fontWeight="bold">Hello</span><span fontWeight="bold"> TLF</span></p><p><span fontWeight="bold">line<br/>two</span></p></TextFlow>`;
+    const esc = flow.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const dom = `<DOMDocument xmlns="http://ns.adobe.com/xfl/2008/"><timelines><DOMTimeline name="S"><layers><DOMLayer name="L"><frames><DOMFrame index="0"><elements>
+        <DOMTLFText left="0" top="0" width="200" height="80"><matrix><Matrix tx="10" ty="20"/></matrix><markup><tlfTextObject>${flow}</tlfTextObject></markup></DOMTLFText>
+        <DOMTLFText left="0" top="0" width="100" height="80"><markup>${esc}</markup></DOMTLFText>
+      </elements></DOMFrame></frames></DOMLayer></layers></DOMTimeline></timelines></DOMDocument>`;
+    const { doc, notes } = await xflToDoc(new Map([['DOMDocument.xml', enc(dom)]]));
+    expect(notes).toEqual([]);
+    const [a, b] = doc.scenes[0].timeline.layers[0].keyframes[0].elements as TextEl[];
+    expect(a).toMatchObject({ kind: 'text', text: 'Hello TLF\nline\ntwo', font: 'Georgia', size: 20, color: '#336699', bold: true, align: 'center', x: 100, lineHeight: 1.5 });
+    expect(a.tf).toMatchObject({ x: 10, y: 20 });
+    expect(b).toMatchObject({ text: 'Hello TLF\nline\ntwo', x: 50 });
+  });
+
   it('explains files that are not XFL', async () => {
     await expect(xflToDoc(new Map([['a.txt', enc('x')]]))).rejects.toThrow(/DOMDocument\.xml/);
   });
