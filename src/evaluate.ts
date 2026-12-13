@@ -8,6 +8,7 @@ import { cubicBezierEase, decompose, invert, mul, quadPoint, resample, rotate, s
 import {
   clamp,
   etf,
+  fxToAdv,
   isBitmapFill,
   type BitmapFill,
   isShape,
@@ -155,6 +156,12 @@ export function lerpTransform(a: Transform, b: Transform, t: number): Transform 
 }
 
 function lerpFx(a: ColorFx, b: ColorFx, t: number): ColorFx {
+  if (a.adv || b.adv) {
+    // Between an advanced effect and anything else: tween the multipliers and offsets.
+    const A = fxToAdv(a);
+    const B = fxToAdv(b);
+    return { alpha: lerp(a.alpha, b.alpha, t), brightness: 0, tint: null, tintAmount: 0, adv: A.map((v, i) => lerp(v, B[i], t)) };
+  }
   return {
     alpha: lerp(a.alpha, b.alpha, t),
     brightness: lerp(a.brightness, b.brightness, t),

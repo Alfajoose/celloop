@@ -718,7 +718,14 @@ export async function xflToDoc(input: Files, fallbackName = 'Imported'): Promise
       fx.tint = colour(c.a.tintColor);
       fx.tintAmount = Math.max(0, Math.min(1, num(c.a.tintMultiplier)));
     }
-    if (['redMultiplier', 'greenMultiplier', 'blueMultiplier', 'redOffset', 'greenOffset', 'blueOffset', 'alphaOffset'].some((k) => c.a[k] !== undefined && !c.a.tintColor)) notes.add('advanced colour effects (only alpha kept)');
+    if (!c.a.tintColor && ['redMultiplier', 'greenMultiplier', 'blueMultiplier', 'redOffset', 'greenOffset', 'blueOffset', 'alphaOffset'].some((k) => c.a[k] !== undefined)) {
+      // Advanced: multipliers and offsets per channel (alpha included).
+      fx.adv = [num(c.a.redMultiplier, 1), num(c.a.greenMultiplier, 1), num(c.a.blueMultiplier, 1), num(c.a.alphaMultiplier, 1), num(c.a.redOffset), num(c.a.greenOffset), num(c.a.blueOffset), num(c.a.alphaOffset)].map((v, i) =>
+        i < 4 ? Math.max(-1, Math.min(1, v)) : Math.max(-255, Math.min(255, v)),
+      );
+      fx.alpha = 1;
+      fx.brightness = 0;
+    }
     return fx;
   };
 

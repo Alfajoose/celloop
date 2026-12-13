@@ -7,7 +7,7 @@ import type { App } from '../app';
 import { layerMatrix, resolveLayer } from '../evaluate';
 import { mul, scale, translate } from '../geometry';
 import { t } from '../i18n';
-import { defaultTween, findItem, findSymbol, isShape, keyframeAt, type Doc, type Ease, type InstanceEl, type Space3D, type Keyframe, type LoopMode, type StrokeStyle, type Style, type SymbolType, type Tween } from '../model';
+import { defaultTween, findItem, fxToAdv, findSymbol, isShape, keyframeAt, type Doc, type Ease, type InstanceEl, type Space3D, type Keyframe, type LoopMode, type StrokeStyle, type Style, type SymbolType, type Tween } from '../model';
 import { EASES, FONTS, fillHex, invertSafe, setRot, setScale, setSkew, TOOL_TITLES, type Services } from '../panels';
 import type { Stage } from '../stage';
 import { BtnRow, Button, Check, ColorInput, Grid2, Hint, Icon, NumInput, Row, Section, Segmented, Select, Slider, TextArea, TextInput } from './kit';
@@ -621,7 +621,7 @@ function InstanceProps({ app, e, svc }: { app: App; e: InstanceEl; svc: Services
   const syms = app.doc.library.filter((i) => i.kind === 'symbol');
   const ed = app.editSelection.bind(app);
   const fx = e.fx;
-  const mode = fx.tint && fx.tintAmount > 0 ? 'tint' : fx.brightness !== 0 ? 'brightness' : fx.alpha < 1 ? 'alpha' : 'none';
+  const mode = fx.adv ? 'advanced' : fx.tint && fx.tintAmount > 0 ? 'tint' : fx.brightness !== 0 ? 'brightness' : fx.alpha < 1 ? 'alpha' : 'none';
   return (
     <>
       <div className="tool-head">
@@ -696,15 +696,26 @@ function InstanceProps({ app, e, svc }: { app: App; e: InstanceEl; svc: Services
               ['alpha', 'Alpha'],
               ['brightness', 'Brightness'],
               ['tint', 'Tint'],
+              ['advanced', 'Advanced'],
             ]}
             onChange={(v) =>
               ed('Colour Effect', (x) => {
                 if (x.kind !== 'instance') return;
-                x.fx = { alpha: v === 'alpha' ? 0.5 : 1, brightness: v === 'brightness' ? 0.3 : 0, tint: v === 'tint' ? '#ff7a59' : null, tintAmount: v === 'tint' ? 0.5 : 0 };
+                // Advanced starts from what the current effect does, so switching keeps the look.
+                if (v === 'advanced') x.fx = { alpha: 1, brightness: 0, tint: null, tintAmount: 0, adv: fxToAdv(x.fx).map((n, i) => (i === 3 ? x.fx.alpha : n)) };
+                else x.fx = { alpha: v === 'alpha' ? 0.5 : 1, brightness: v === 'brightness' ? 0.3 : 0, tint: v === 'tint' ? '#ff7a59' : null, tintAmount: v === 'tint' ? 0.5 : 0 };
               })
             }
           />
         </Row>
+        {mode === 'advanced' &&
+          (['Red', 'Green', 'Blue', 'Alpha'] as const).map((ch, i) => (
+            <Row key={ch} label={ch}>
+              <NumInput value={Math.round((fx.adv?.[i] ?? 1) * 100)} min={-100} max={100} onChange={(v) => ed('Advanced Colour', (x) => x.kind === 'instance' && x.fx.adv && (x.fx.adv[i] = Math.max(-1, Math.min(1, v / 100))))} />
+              <span className="muted">{`% ×${ch[0]} +`}</span>
+              <NumInput value={Math.round(fx.adv?.[4 + i] ?? 0)} min={-255} max={255} onChange={(v) => ed('Advanced Colour', (x) => x.kind === 'instance' && x.fx.adv && (x.fx.adv[4 + i] = Math.max(-255, Math.min(255, Math.round(v)))))} />
+            </Row>
+          ))}
         {mode === 'alpha' && <Slider label="Alpha" value={Math.round(fx.alpha * 100)} min={0} max={100} unit="%" onChange={(v) => ed('Alpha', (x) => x.kind === 'instance' && (x.fx.alpha = v / 100))} />}
         {mode === 'brightness' && <Slider label="Brightness" value={Math.round(fx.brightness * 100)} min={-100} max={100} unit="%" onChange={(v) => ed('Brightness', (x) => x.kind === 'instance' && (x.fx.brightness = v / 100))} />}
         {mode === 'tint' && (

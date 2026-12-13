@@ -197,6 +197,16 @@ describe('FLA / XFL import', () => {
     expect((resolveLayer(ball, 5, tl).elements[0] as InstanceEl).tf).toMatchObject({ x: 100, y: 0 });
   });
 
+  it('keeps advanced colour effects', async () => {
+    const dom = `<DOMDocument xmlns="http://ns.adobe.com/xfl/2008/"><symbols><Include href="Ball.xml"/></symbols>
+      <timelines><DOMTimeline name="S"><layers><DOMLayer name="L"><frames><DOMFrame index="0"><elements>
+        <DOMSymbolInstance libraryItemName="Shapes/Ball"><color><Color redMultiplier="0.6015625" blueMultiplier="0.6015625" greenMultiplier="0.6015625" redOffset="20" greenOffset="102"/></color></DOMSymbolInstance>
+      </elements></DOMFrame></frames></DOMLayer></layers></DOMTimeline></timelines></DOMDocument>`;
+    const { doc, notes } = await xflToDoc(new Map([['DOMDocument.xml', enc(dom)], ['LIBRARY/Ball.xml', enc(BALL)]]));
+    expect(notes).toEqual([]);
+    expect((doc.scenes[0].timeline.layers[0].keyframes[0].elements[0] as InstanceEl).fx.adv).toEqual([0.6015625, 0.6015625, 0.6015625, 1, 20, 102, 0, 0]);
+  });
+
   it('explains files that are not XFL', async () => {
     await expect(xflToDoc(new Map([['a.txt', enc('x')]]))).rejects.toThrow(/DOMDocument\.xml/);
   });

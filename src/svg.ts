@@ -6,7 +6,7 @@
 import { compositeOp, isPixelFilter, pixelFilterList, stopAt, type Filter, type FilterStop } from './effects';
 import { cameraMatrix, elementMatrix, findLayer, instanceElapsed, layerMatrix, layerVisible, resolveLayer, symbolFrame } from './evaluate';
 import { boundsOfPoints, invert, mul, type Mat, type Point, type Rect } from './geometry';
-import { findItem, findSymbol, gradientFrame, isShape, type BitmapEl, type Doc, type Element, type Fill, type InstanceEl, type Layer, type ShapeEl, type TextEl, type Timeline } from './model';
+import { advIsIdentity, findItem, findSymbol, gradientFrame, isShape, type BitmapEl, type Doc, type Element, type Fill, type InstanceEl, type Layer, type ShapeEl, type TextEl, type Timeline } from './model';
 import { buildShape, isFilledStroke, outlinePoints, PathData } from './shapes';
 import { drawElement, elementBounds, meshGrid } from './render';
 import { has3D } from './three';
@@ -158,13 +158,26 @@ class Writer {
     let last = 'SourceGraphic';
     let k = 0;
     const next = () => `r${++k}`;
-    if (fx.tint && fx.tintAmount > 0) {
+    if (fx.adv && !advIsIdentity(fx.adv)) {
+      // Advanced colour: a colour matrix, then cut back to the symbol's own pixels
+      // so alpha offsets don't fill the empty space around it.
+      const [rm, gm, bm, am, ro, go, bo, ao] = fx.adv;
+      const c = next();
+      const a = next();
+      const o = next();
+      parts.push(
+        `<feColorMatrix in="${last}" type="matrix" values="${[rm, 0, 0, 0, ro / 255, 0, gm, 0, 0, go / 255, 0, 0, bm, 0, bo / 255, 0, 0, 0, am, ao / 255].map(n).join(' ')}" result="${c}"/>`,
+        `<feComponentTransfer in="${last}" result="${a}"><feFuncA type="linear" slope="255" intercept="0"/></feComponentTransfer>`,
+        `<feComposite in="${c}" in2="${a}" operator="in" result="${o}"/>`,
+      );
+      last = o;
+    } else if (fx.tint && fx.tintAmount > 0) {
       const f = next();
       const o = next();
       parts.push(`<feFlood flood-color="${esc(fx.tint)}" flood-opacity="${n(fx.tintAmount)}" result="${f}"/>`, `<feComposite in="${f}" in2="${last}" operator="atop" result="${o}"/>`);
       last = o;
     }
-    if (fx.brightness !== 0) {
+    if (fx.brightness !== 0 && !(fx.adv && !advIsIdentity(fx.adv))) {
       const f = next();
       const o = next();
       parts.push(`<feFlood flood-color="${fx.brightness > 0 ? '#ffffff' : '#000000'}" flood-opacity="${n(Math.min(1, Math.abs(fx.brightness)))}" result="${f}"/>`, `<feComposite in="${f}" in2="${last}" operator="atop" result="${o}"/>`);

@@ -205,6 +205,13 @@ module.exports = function buildFixture() {
       kf(18, [{ id: 'arrow', kind: 'star', x: -10, y: -10, w: 20, h: 20, sides: 3, star: false, depth: 0.5, style: style('#ff7043', '#bf360c', 1), tf: T(300, 160) }]),
     ]),
   );
+  // Advanced colour effect (multipliers and offsets), tweening from a tint-like look to an inverted one.
+  layers.push(
+    layer('l_adv', 'Advanced colour', [
+      kf(0, [inst('adv1', 'sym_head', T(400, 110, { sx: 0.6, sy: 0.6 }), { fx: { alpha: 1, brightness: 0, tint: null, tintAmount: 0, adv: [0.6, 0.6, 0.6, 1, 20, 102, 0, 0] } })], { tween: tw('classic') }),
+      kf(20, [inst('adv1', 'sym_head', T(420, 110, { sx: 0.6, sy: 0.6 }), { fx: { alpha: 1, brightness: 0, tint: null, tintAmount: 0, adv: [-1, -1, 0, 0.8, 255, 255, 60, 0] } })]),
+    ]),
+  );
   // Classic motion guide: a guided classic tween follows a curved stroke, oriented (baked).
   layers.push(
     layer('l_guided', 'Guided', [

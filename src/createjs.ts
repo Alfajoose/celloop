@@ -33,6 +33,8 @@ import {
   findItem,
   findSymbol,
   isBitmapFill,
+  advIsIdentity,
+  fxToAdv,
   isShape,
   labels as timelineLabels,
   walkElements,
@@ -793,8 +795,9 @@ class Translator {
         const p: Props = { ...(q3 ? { ...matrixProps(m0), ...q3 } : elementProps(m0, el.tf)), alpha: alpha * fx.alpha };
         const live = this.hasFx(el);
         if (live) {
-          const t = parseColor(fx.tint ?? '#000000');
-          Object.assign(p, { clTr: t[0], clTg: t[1], clTb: t[2], clTa: fx.tint ? fx.tintAmount : 0, clBr: fx.brightness });
+          // Tint, brightness and advanced colour all become multipliers and offsets per channel.
+          const a = fxToAdv(fx);
+          Object.assign(p, { clRm: a[0], clGm: a[1], clBm: a[2], clAm: a[3], clRo: a[4], clGo: a[5], clBo: a[6], clAo: a[7] });
         }
         const c: Record<string, string> = {};
         const use = this.effectUse(el);
@@ -825,7 +828,7 @@ class Translator {
       for (const l of tl.layers)
         for (const k of l.keyframes)
           for (const e of walkElements(k.elements))
-            if (e.kind === 'instance' && e.id === el.id && ((e.fx.tint && e.fx.tintAmount > 0) || e.fx.brightness !== 0)) any = true;
+            if (e.kind === 'instance' && e.id === el.id && ((e.fx.tint && e.fx.tintAmount > 0) || e.fx.brightness !== 0 || (e.fx.adv && !advIsIdentity(e.fx.adv)))) any = true;
     };
     for (const s of this.doc.scenes) visit(s.timeline);
     for (const it of this.doc.library) if (it.kind === 'symbol') visit(it.timeline);
@@ -1145,13 +1148,6 @@ class Translator {
   }
 }
 
-function parseColor(c: string): [number, number, number] {
-  const m = /^#([0-9a-f]{6})$/i.exec(c);
-  if (!m) return [0, 0, 0];
-  const n = parseInt(m[1], 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
 function sameState(o: Obj, f: number, k: number): boolean {
   const a = o.states[f] as State;
   const b = o.states[k] as State;
@@ -1274,6 +1270,19 @@ const RUNTIME = String.raw`var cl = window.cl = {
 		var pad = 4; c.cache(x - pad, y - pad, w + pad * 2, h + pad * 2, cl.res);
 		return c;
 	},
+	/** A colour transform (multipliers and offsets) that leaves empty pixels empty, like Animate's. */
+	color: function(v) {
+		var f = new cjs.ColorFilter(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7]);
+		f._applyFilter = function(img) {
+			var d = img.data;
+			for (var i = 0; i < d.length; i += 4) {
+				if (!d[i + 3]) continue;
+				d[i] = d[i] * v[0] + v[4]; d[i + 1] = d[i + 1] * v[1] + v[5]; d[i + 2] = d[i + 2] * v[2] + v[6]; d[i + 3] = d[i + 3] * v[3] + v[7];
+			}
+			return true;
+		};
+		return f;
+	},
 	/** Cache an object and refresh it every time it draws (filters, erasing). */
 	live: function(o, x, y, w, h, fx) {
 		o.cache(x, y, w, h, cl.res);
@@ -1281,9 +1290,9 @@ const RUNTIME = String.raw`var cl = window.cl = {
 		o.draw = function(ctx, ignoreCache) {
 			if (!ignoreCache) {
 				if (fx) {
-					var a = Math.max(0, Math.min(1, o.clTa || 0)), b = Math.max(-1, Math.min(1, o.clBr || 0)), k = 1 - Math.abs(b);
-					var m = (1 - a) * k, add = b > 0 ? 255 * b : 0;
-					o.filters = (a > 0 || b !== 0) ? [new cjs.ColorFilter(m, m, m, 1, (o.clTr || 0) * a * k + add, (o.clTg || 0) * a * k + add, (o.clTb || 0) * a * k + add, 0)] : null;
+					var v = [o.clRm, o.clGm, o.clBm, o.clAm, o.clRo, o.clGo, o.clBo, o.clAo];
+					var same = v[0] === 1 && v[1] === 1 && v[2] === 1 && v[3] === 1 && !v[4] && !v[5] && !v[6] && !v[7];
+					o.filters = same ? null : [cl.color(v)];
 				}
 				o.updateCache();
 			}

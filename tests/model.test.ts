@@ -320,3 +320,27 @@ describe('classic motion guides', () => {
     expect(normalizeDoc(JSON.parse(JSON.stringify(doc))).scenes[0].timeline.layers[0].guideId).toBeUndefined();
   });
 });
+
+describe('advanced colour effect', () => {
+  it('expresses tint and brightness as multipliers and offsets', async () => {
+    const { fxToAdv } = await import('../src/model');
+    expect(fxToAdv({ ...defaultFx(), tint: '#ff0000', tintAmount: 0.5 })).toEqual([0.5, 0.5, 0.5, 1, 127.5, 0, 0, 0]);
+    expect(fxToAdv({ ...defaultFx(), brightness: 0.4 }).map((v) => Math.round(v * 100) / 100)).toEqual([0.6, 0.6, 0.6, 1, 102, 102, 102, 0]);
+    expect(fxToAdv({ ...defaultFx(), brightness: -1 })).toEqual([0, 0, 0, 1, 0, 0, 0, 0]);
+  });
+
+  it('tweens between an advanced effect and a tint, and survives loading', () => {
+    const tl = createTimeline(11);
+    const layer = tl.layers[0];
+    const inst = (fx: InstanceEl['fx']): InstanceEl => ({ id: 'i', kind: 'instance', symbolId: 's', loop: 'loop', firstFrame: 0, fx, tf: etf() });
+    layer.keyframes = [
+      { frame: 0, elements: [inst({ ...defaultFx(), adv: [1, 1, 1, 1, 100, 0, 0, 0] })], transform: layer.keyframes[0].transform, tween: defaultTween() },
+      { frame: 10, elements: [inst({ ...defaultFx(), tint: '#0000ff', tintAmount: 1 })], transform: layer.keyframes[0].transform, tween: null },
+    ];
+    expect((resolveLayer(layer, 5).elements[0] as InstanceEl).fx.adv).toEqual([0.5, 0.5, 0.5, 1, 50, 0, 127.5, 0]);
+    const doc = createDoc();
+    doc.scenes[0].timeline = tl;
+    const back = normalizeDoc(JSON.parse(JSON.stringify(doc))).scenes[0].timeline.layers[0].keyframes[0].elements[0] as InstanceEl;
+    expect(back.fx.adv).toEqual([1, 1, 1, 1, 100, 0, 0, 0]);
+  });
+});

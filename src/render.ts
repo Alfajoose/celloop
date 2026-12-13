@@ -19,6 +19,7 @@ import { getImage } from './media';
 import {
   findItem,
   findSymbol,
+  advIsIdentity,
   isShape,
   type BitmapEl,
   type Doc,
@@ -315,7 +316,8 @@ function drawInstance(ctx: CanvasRenderingContext2D, el: InstanceEl, elapsed: nu
   const fx = el.fx;
   const draw = (c: CanvasRenderingContext2D) =>
     renderTimeline(c, sym.timeline, frame, { ...env, depth: env.depth + 1, path }, sym.type === 'button');
-  const needsFx = !env.opts.outline && ((fx.tint && fx.tintAmount > 0) || fx.brightness !== 0);
+  const adv = fx.adv && !advIsIdentity(fx.adv) ? fx.adv : null;
+  const needsFx = !env.opts.outline && (!!adv || (fx.tint && fx.tintAmount > 0) || fx.brightness !== 0);
   ctx.save();
   ctx.globalAlpha *= env.opts.outline ? 1 : fx.alpha;
   let composite: { filter: string; op: GlobalCompositeOperation } | undefined;
@@ -341,6 +343,11 @@ function drawInstance(ctx: CanvasRenderingContext2D, el: InstanceEl, elapsed: nu
               return;
             }
             o.setTransform(1, 0, 0, 1, 0, 0);
+            if (adv) {
+              advancedColor(o.canvas, adv);
+              if (px.length) pixelFilters(o.canvas, px, kx);
+              return;
+            }
             o.globalCompositeOperation = 'source-atop';
             if (fx.tint && fx.tintAmount > 0) {
               o.globalAlpha = fx.tintAmount;
@@ -360,6 +367,26 @@ function drawInstance(ctx: CanvasRenderingContext2D, el: InstanceEl, elapsed: nu
       composite,
     );
   ctx.restore();
+}
+
+/**
+ * Animate's Advanced colour effect on a drawn symbol: each channel times its
+ * multiplier plus its offset. Pixels the symbol doesn't cover stay empty.
+ */
+export function advancedColor(canvas: HTMLCanvasElement | OffscreenCanvas, adv: number[]): void {
+  const c = canvas.getContext('2d') as CanvasRenderingContext2D | null;
+  if (!c || !canvas.width || !canvas.height) return;
+  const img = c.getImageData(0, 0, canvas.width, canvas.height);
+  const d = img.data;
+  const [rm, gm, bm, am, ro, go, bo, ao] = adv;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    d[i] = d[i] * rm + ro;
+    d[i + 1] = d[i + 1] * gm + go;
+    d[i + 2] = d[i + 2] * bm + bo;
+    d[i + 3] = d[i + 3] * am + ao;
+  }
+  c.putImageData(img, 0, 0);
 }
 
 /** A movie clip turned in 3D: drawn flat into a picture, then laid onto its projected grid by triangles. */

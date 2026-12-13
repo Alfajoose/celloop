@@ -625,6 +625,10 @@ Soft mask (brightness sets opacity) ¦ Máscara suave (el brillo fija la opacida
 Add Classic Motion Guide ¦ Añadir guía de movimiento clásica ¦ Ajouter un guide de mouvement classique ¦ Klassischen Bewegungspfad hinzufügen ¦ Adicionar guia de movimento clássica ¦ クラシックモーションガイドを追加 ¦ 添加传统运动引导层
 Release from Motion Guide ¦ Liberar de la guía de movimiento ¦ Libérer du guide de mouvement ¦ Vom Bewegungspfad lösen ¦ Liberar da guia de movimento ¦ モーションガイドから解除 ¦ 从运动引导层释放
 Guided by ¦ Guiada por ¦ Guidé par ¦ Geführt von ¦ Guiada por ¦ ガイド元 ¦ 引导层
+Advanced ¦ Avanzado ¦ Avancé ¦ Erweitert ¦ Avançado ¦ 詳細 ¦ 高级
+Red ¦ Rojo ¦ Rouge ¦ Rot ¦ Vermelho ¦ 赤 ¦ 红
+Green ¦ Verde ¦ Vert ¦ Grün ¦ Verde ¦ 緑 ¦ 绿
+Blue ¦ Azul ¦ Bleu ¦ Blau ¦ Azul ¦ 青 ¦ 蓝
 # Eases: family names, then the endings.
 @ease Ease ¦ Suavizado ¦ Accélération ¦ Beschleunigung ¦ Atenuação ¦ イージング ¦ 缓动
 @ease Sine ¦ Seno ¦ Sinus ¦ Sinus ¦ Seno ¦ サイン ¦ 正弦

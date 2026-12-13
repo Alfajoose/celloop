@@ -249,7 +249,38 @@ export interface ColorFx {
   brightness: number;
   tint: string | null;
   tintAmount: number;
+  /**
+   * Advanced colour effect, as Animate's: [red, green, blue, alpha multipliers
+   * (-1..1), red, green, blue, alpha offsets (-255..255)]. When set it replaces
+   * brightness and tint; alpha still multiplies.
+   */
+  adv?: number[];
 }
+
+/** The advanced form of any colour effect: multipliers and offsets per channel. */
+export function fxToAdv(fx: ColorFx): number[] {
+  if (fx.adv) return [...fx.adv];
+  const out = [1, 1, 1, 1, 0, 0, 0, 0];
+  if (fx.tint && fx.tintAmount > 0) {
+    const n = parseInt(fx.tint.slice(1, 7), 16) || 0;
+    const k = fx.tintAmount;
+    for (let i = 0; i < 3; i++) out[i] = 1 - k;
+    [(n >> 16) & 255, (n >> 8) & 255, n & 255].forEach((c, i) => (out[4 + i] = c * k));
+  }
+  if (fx.brightness) {
+    // Brightness is laid over the tinted colour.
+    const b = Math.max(-1, Math.min(1, fx.brightness));
+    const k = 1 - Math.abs(b);
+    for (let i = 0; i < 3; i++) {
+      out[i] *= k;
+      out[4 + i] = out[4 + i] * k + (b > 0 ? 255 * b : 0);
+    }
+  }
+  return out;
+}
+
+/** True when an advanced effect changes nothing. */
+export const advIsIdentity = (a: number[]): boolean => a.every((v, i) => Math.abs(v - (i < 4 ? 1 : 0)) < 1e-6);
 
 export interface InstanceEl extends Base {
   kind: 'instance';
@@ -766,7 +797,13 @@ function normElement(raw: unknown): Element | null {
       if (typeof e.symbolId !== 'string') return null;
       e.loop = ['loop', 'once', 'single', 'reverse'].includes(e.loop as string) ? e.loop : 'loop';
       e.firstFrame = num(e.firstFrame, 0, 0);
-      e.fx = { ...defaultFx(), ...(isObj(e.fx) ? e.fx : {}) };
+    {
+      const fx: ColorFx = { ...defaultFx(), ...(isObj(e.fx) ? e.fx : {}) };
+      const adv: unknown = fx.adv;
+      if (Array.isArray(adv) && adv.length === 8 && adv.every((v) => typeof v === 'number' && isFinite(v))) fx.adv = adv.map((v: number, i) => (i < 4 ? Math.max(-1, Math.min(1, v)) : Math.max(-255, Math.min(255, v))));
+      else delete fx.adv;
+      e.fx = fx;
+    }
       e.filters = normFilters(e.filters);
       e.blend = normBlend(e.blend);
       if (!e.filters) delete e.filters;

@@ -13,7 +13,7 @@ import { cameraMatrix, elementMatrix, findLayer, instanceElapsed, layerMatrix, l
 import { boundsOfPoints, mul, scale as scaleM, translate, type Mat, type Rect } from './geometry';
 import { getImage } from './media';
 import { has3D } from './three';
-import { findItem, findSymbol, gradientFrame, isBitmapFill, isShape, type Element, type InstanceEl, type Layer, type ShapeEl, type Timeline } from './model';
+import { advIsIdentity, findItem, findSymbol, gradientFrame, isBitmapFill, isShape, type Element, type InstanceEl, type Layer, type ShapeEl, type Timeline } from './model';
 import { drawElement, drawLayerContent, elementBounds, renderTimeline, textMetrics, type RenderOptions } from './render';
 import { buildShape, isFilledStroke, outlinePoints } from './shapes';
 
@@ -267,8 +267,8 @@ export class GpuRenderer {
   private instance(el: InstanceEl, elapsed: number, env: Env, m: Mat, mm: Mat, alpha: number, parent: Container): void {
     const sym = findSymbol(env.opts.doc, el.symbolId);
     if (!sym || env.depth > 24) return;
-    if (el.filters?.length || el.blend || has3D(el)) {
-      // Filters, blend modes and 3D composite the whole symbol: drawn by Canvas 2D.
+    if (el.filters?.length || el.blend || has3D(el) || (el.fx.adv && !advIsIdentity(el.fx.adv))) {
+      // Filters, blend modes, 3D and advanced colour composite the whole symbol: drawn by Canvas 2D.
       this.canvasDraw(parent, m, alpha, (c) => drawElement(c, el, elapsed, env));
       return;
     }
