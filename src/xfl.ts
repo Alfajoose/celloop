@@ -220,6 +220,185 @@ function runs(segs: Seg[]): Seg[][] {
 }
 
 // ---------------------------------------------------------------------------
+// CC motion tweens: an AnimationCore block holds one curve per property
+// (Motion_X, Rotation_Z, Alpha_Amount...). Each keyframe has an anchor
+// (time offset, value) and Bezier handles `next` / `previous` whose time is
+// relative to the keyframe and whose value is absolute.
+
+interface MKey {
+  f: number;
+  v: number;
+  nt: number;
+  nv: number;
+  pt: number;
+  pv: number;
+}
+export interface MotionCurves {
+  /** Frames the tween spans (offsets 0..length-1). */
+  length: number;
+  /** Frame offsets where any property has a keyframe. */
+  keys: number[];
+  /** True when every property is linear between `keys` and there is no overall ease. */
+  linear: boolean;
+  orient: boolean;
+  /** Ids of the properties that change. */
+  ids: string[];
+  has(id: string): boolean;
+  value(id: string, f: number, def: number): number;
+  /** Motion path position (Motion_X, Motion_Y) at frame offset f. */
+  pos(f: number): [number, number];
+  spring: boolean;
+}
+
+const pair = (s: string | undefined): [number, number] => {
+  const [a, b] = (s ?? '0,0').split(',').map(Number);
+  return [a || 0, b || 0];
+};
+
+function bez(a: number, b: number, c: number, d: number, t: number): number {
+  const u = 1 - t;
+  return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
+}
+
+export function motionCurves(ac: XNode, frames: number): MotionCurves {
+  const length = Math.max(1, frames);
+  const last = Math.max(1, length - 1);
+  const upf = num(ac.a.duration) > 0 ? num(ac.a.duration) / length : 1000;
+  // Overall eases. Quadratic: positive strength eases out, negative eases in.
+  // Spring: a damped oscillation that settles near 70% of the change (fitted
+  // to what Animate publishes; strength sets how many times it swings).
+  const timeMaps = kids(ac, 'TimeMap').map((tm) => {
+    const strength = Math.max(-100, Math.min(100, num(tm.a.strength))) / 100;
+    if (!strength) return null;
+    if (tm.a.type === 'Spring') {
+      const w = 7.1 * Math.abs(strength * 100);
+      return (f: number) => {
+        const t = Math.max(0, Math.min(1, f / last));
+        const e = Math.exp(-9.2 * t);
+        return (1 - e * (Math.cos(w * t) - 0.1945 * Math.sin(w * t))) * 0.6963 * last;
+      };
+    }
+    return (f: number) => {
+      const p = Math.max(0, Math.min(1, f / last));
+      const q = strength > 0 ? p * (2 - p) : p * p;
+      return (p + (q - p) * Math.abs(strength)) * last;
+    };
+  });
+  const props = new Map<string, { keys: MKey[]; map: ((f: number) => number) | null }>();
+  const walk = (n: XNode) => {
+    for (const c of n.c) {
+      if (c.name === 'PropertyContainer') walk(c);
+      else if (c.name === 'Property' && c.a.enabled !== '0' && c.a.id) {
+        const keys = kids(c, 'Keyframe').map((k) => {
+          const [, v] = pair(k.a.anchor);
+          const [nt, nv] = pair(k.a.next);
+          const [pt, pv] = pair(k.a.previous);
+          return { f: num(k.a.timevalue) / upf, v, nt: nt / upf, nv, pt: pt / upf, pv };
+        });
+        keys.sort((a, b) => a.f - b.f);
+        const map = c.a.ignoreTimeMap === '1' ? null : (timeMaps[num(c.a.TimeMapIndex)] ?? null);
+        if (keys.length) props.set(c.a.id, { keys, map });
+      }
+    }
+  };
+  walk(ac);
+  const isLinear = (a: MKey, b: MKey) => Math.abs(a.nv - a.v) < 1e-9 && Math.abs(b.pv - b.v) < 1e-9;
+  const keySet = new Set<number>([0]);
+  let linear = true;
+  for (const { keys, map } of props.values()) {
+    if (map && new Set(keys.map((k) => k.v)).size > 1) linear = false;
+    keys.forEach((k, i) => {
+      if (k.f <= last + 1e-6) keySet.add(Math.round(k.f * 1000) / 1000);
+      if (Math.abs(k.f - Math.round(k.f)) > 1e-6) linear = false;
+      if (i && !isLinear(keys[i - 1], k)) linear = false;
+    });
+  }
+  const orient = kid(at(ac, 'metadata'), 'Settings')?.a.orientToPath === '1';
+  if (orient) linear = false;
+  const segment = (ks: MKey[], t: number): number => {
+    if (t <= ks[0].f) return 0;
+    if (t >= ks[ks.length - 1].f) return ks.length - 1;
+    let i = 1;
+    while (ks[i].f < t) i++;
+    return i;
+  };
+  const value = (id: string, f: number, def: number): number => {
+    const p = props.get(id);
+    if (!p) return def;
+    const t = p.map ? p.map(f) : f;
+    const ks = p.keys;
+    const i = segment(ks, t);
+    if (i === 0 || t >= ks[ks.length - 1].f) return ks[i].v;
+    const a = ks[i - 1];
+    const b = ks[i];
+    if (isLinear(a, b)) return a.v + ((b.v - a.v) * (t - a.f)) / (b.f - a.f || 1);
+    // Other properties: a Bezier in (time, value); solve its time curve for t.
+    const t1 = a.f + Math.max(0, a.nt);
+    const t2 = b.f + Math.min(0, b.pt);
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 40; k++) {
+      const mid = (lo + hi) / 2;
+      if (bez(a.f, t1, t2, b.f, mid) < t) lo = mid;
+      else hi = mid;
+    }
+    return bez(a.v, a.nv, b.pv, b.v, (lo + hi) / 2);
+  };
+  // Motion_X and Motion_Y together are the motion path: between two keyframes
+  // the object moves along the Bezier their handles describe, at constant speed.
+  const px = props.get('Motion_X');
+  const py = props.get('Motion_Y');
+  const paired = !!px && !!py && px.keys.length === py.keys.length && px.keys.every((k, i) => Math.abs(k.f - py.keys[i].f) < 1e-6);
+  const arcs = new Map<number, Float64Array>();
+  const pos = (f: number): [number, number] => {
+    if (!paired || !px || !py) return [value('Motion_X', f, 0), value('Motion_Y', f, 0)];
+    const t = px.map ? px.map(f) : f;
+    const xs = px.keys;
+    const ys = py.keys;
+    const i = segment(xs, t);
+    if (i === 0 || t >= xs[xs.length - 1].f) return [xs[i].v, ys[i].v];
+    const a = xs[i - 1];
+    const b = xs[i];
+    const c = ys[i - 1];
+    const d = ys[i];
+    const u = (t - a.f) / (b.f - a.f || 1);
+    if (isLinear(a, b) && isLinear(c, d)) return [a.v + (b.v - a.v) * u, c.v + (d.v - c.v) * u];
+    const N = 256;
+    let L = arcs.get(i);
+    if (!L) {
+      L = new Float64Array(N + 1);
+      let qx = a.v;
+      let qy = c.v;
+      for (let k = 1; k <= N; k++) {
+        const s = k / N;
+        const x = bez(a.v, a.nv, b.pv, b.v, s);
+        const y = bez(c.v, c.nv, d.pv, d.v, s);
+        L[k] = L[k - 1] + Math.hypot(x - qx, y - qy);
+        qx = x;
+        qy = y;
+      }
+      arcs.set(i, L);
+    }
+    const want = u * L[N];
+    let k = 1;
+    while (k < N && L[k] < want) k++;
+    const s = (k - 1 + (want - L[k - 1]) / (L[k] - L[k - 1] || 1)) / N;
+    return [bez(a.v, a.nv, b.pv, b.v, s), bez(c.v, c.nv, d.pv, d.v, s)];
+  };
+  return {
+    length,
+    keys: [...keySet].filter((f) => f >= 0 && f <= last).sort((a, b) => a - b),
+    linear,
+    orient,
+    ids: [...props.entries()].filter(([, p]) => new Set(p.keys.map((k) => k.v)).size > 1).map(([id]) => id),
+    has: (id) => props.has(id),
+    value,
+    pos,
+    spring: kids(ac, 'TimeMap').some((tm) => tm.a.type === 'Spring' && num(tm.a.strength) !== 0),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // ActionScript
 
 /**
@@ -732,6 +911,62 @@ export async function xflToDoc(input: Files, fallbackName = 'Imported'): Promise
     return out;
   };
 
+  // A CC motion tween becomes CelLoop keyframes: at the property keyframes with
+  // linear classic tweens between them when every curve is linear, otherwise
+  // one keyframe per frame so eases, Bezier curves and orient-to-path play exactly.
+  const MOTION_IDS = new Set(['Motion_X', 'Motion_Y', 'Rotation_Z', 'Scale_X', 'Scale_Y', 'Skew_X', 'Skew_Y', 'Alpha_Amount', 'Brightness_Amount', 'Tint_Amount', 'Tint_Color']);
+  const motionKeys = (first: Keyframe, m: MotionCurves): Keyframe[] => {
+    const base = first.elements;
+    const frames = m.linear ? m.keys : Array.from({ length: m.length }, (_, i) => i);
+    const apply = (f: number): Element[] => {
+      const [mx, my] = m.pos(f);
+      let rz = m.value('Rotation_Z', f, 0);
+      if (m.orient) {
+        const d = 0.25;
+        const pa = m.pos(Math.max(0, f - d));
+        const pb = m.pos(Math.min(m.length - 1, f + d));
+        if (Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) > 1e-6) rz += (Math.atan2(pb[1] - pa[1], pb[0] - pa[0]) * 180) / Math.PI;
+      }
+      const sx = m.value('Scale_X', f, 100) / 100;
+      const sy = m.value('Scale_Y', f, 100) / 100;
+      const kx = m.value('Skew_X', f, 0);
+      const ky = m.value('Skew_Y', f, 0);
+      return base.map((e) => {
+        const c = structuredClone(e);
+        const t = c.tf ?? etf();
+        t.x += mx;
+        t.y += my;
+        t.r += rz;
+        t.sx *= sx;
+        t.sy *= sy;
+        t.kx += kx;
+        t.ky += ky;
+        c.tf = t;
+        if (c.kind === 'instance') {
+          if (m.has('Alpha_Amount')) c.fx.alpha = Math.max(0, Math.min(1, (e as typeof c).fx.alpha * (m.value('Alpha_Amount', f, 100) / 100)));
+          if (m.has('Brightness_Amount')) c.fx.brightness = Math.max(-1, Math.min(1, m.value('Brightness_Amount', f, 0) / 100));
+          if (m.has('Tint_Amount')) {
+            const amt = m.value('Tint_Amount', f, 0) / 100;
+            const col = Math.round(m.value('Tint_Color', f, 0));
+            c.fx.tint = colour('#' + (col >>> 0).toString(16).padStart(6, '0').slice(-6));
+            c.fx.tintAmount = Math.max(0, Math.min(1, amt));
+          }
+        }
+        return c;
+      });
+    };
+    if (m.spring) notes.add('spring eases in motion tweens (approximated)');
+    if (m.ids.some((id) => !MOTION_IDS.has(id) && !/ColorXform$/.test(id))) notes.add('filter and advanced colour animation in motion tweens (first values kept)');
+    const out: Keyframe[] = [];
+    first.elements = apply(0);
+    if (frames.length > 1) first.tween = m.linear ? { type: 'classic', ease: 'linear', curve: [0.42, 0, 0.58, 1], spins: 0, path: null, orient: false } : null;
+    for (const f of frames) {
+      if (f <= 0) continue;
+      out.push({ frame: first.frame + f, elements: apply(f), transform: { ...first.transform }, tween: m.linear && f !== frames[frames.length - 1] ? { type: 'classic', ease: 'linear', curve: [0.42, 0, 0.58, 1], spins: 0, path: null, orient: false } : null });
+    }
+    return out;
+  };
+
   const timeline = (tn: XNode, where: string): Timeline => {
     const layersX = kids(kid(tn, 'layers'), 'DOMLayer');
     const made: Layer[] = [];
@@ -760,14 +995,25 @@ export async function xflToDoc(input: Files, fallbackName = 'Imported'): Promise
         const kf: Keyframe = { frame: index, elements: elements(kid(fx, 'elements')?.c ?? [], ids), transform: { x: 0, y: 0, rotation: 0, scale: 1, alpha: 1, px: 0, py: 0 }, tween: null };
         const tt = fx.a.tweenType;
         if (tt === 'motion' || tt === 'shape') {
-          const acc = num(fx.a.acceleration);
-          const tw: Tween = { type: tt === 'shape' ? 'shape' : 'classic', ease: acc > 0 ? 'easeOut' : acc < 0 ? 'easeIn' : 'linear', curve: [0.42, 0, 0.58, 1], spins: 0, path: null, orient: fx.a.motionTweenOrientToPath === 'true' };
+          // Animate blends linear with a quadratic ease by |acceleration|/100
+          // (negative starts fast and slows down). The blend is exactly a cubic
+          // Bezier with control points at thirds.
+          const acc = Math.max(-100, Math.min(100, num(fx.a.acceleration))) / 100;
+          const s = Math.abs(acc);
+          const tw: Tween = {
+            type: tt === 'shape' ? 'shape' : 'classic',
+            ease: !acc ? 'linear' : acc === -1 ? 'easeOut' : acc === 1 ? 'easeIn' : 'custom',
+            curve: acc < 0 ? [1 / 3, (1 + s) / 3, 2 / 3, (2 + s) / 3] : acc > 0 ? [1 / 3, (1 - s) / 3, 2 / 3, (2 - s) / 3] : [0.42, 0, 0.58, 1],
+            spins: 0,
+            path: null,
+            orient: fx.a.motionTweenOrientToPath === 'true',
+          };
           const times = num(fx.a.motionTweenRotateTimes, 1);
           if (fx.a.motionTweenRotate === 'clockwise' || fx.a.motionTweenRotate === 'cw') tw.spins = times;
           else if (fx.a.motionTweenRotate === 'counter-clockwise' || fx.a.motionTweenRotate === 'ccw') tw.spins = -times;
           if (kid(fx, 'tweens')?.c.some((c) => c.name === 'CustomEase')) notes.add('custom ease curves (approximated)');
           kf.tween = tw;
-        } else if (tt === 'motion object') notes.add('motion tweens with property keyframes (CC motion tweens keep their first frame only)');
+        }
         if (fx.a.name) kf.label = fx.a.name;
         if (fx.a.soundName) {
           const snd = byName.get(fx.a.soundName);
@@ -780,6 +1026,8 @@ export async function xflToDoc(input: Files, fallbackName = 'Imported'): Promise
           if (!r.whole) notes.add('ActionScript beyond stop/play/goto/trace (kept in the frame scripts as comments)');
         }
         kfs.push(kf);
+        const ac = tt === 'motion object' ? at(fx, 'motionObjectXML/AnimationCore') : undefined;
+        if (ac) kfs.push(...motionKeys(kf, motionCurves(ac, dur)));
       }
       if (!kfs.length || kfs[0].frame !== 0) kfs.unshift({ frame: 0, elements: [], transform: { x: 0, y: 0, rotation: 0, scale: 1, alpha: 1, px: 0, py: 0 }, tween: null });
       layer.keyframes = kfs;

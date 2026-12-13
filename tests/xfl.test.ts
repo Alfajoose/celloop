@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BezierEl, InstanceEl, SymbolItem, TextEl } from '../src/model';
-import { fromActionScript, loops, parseEdges, parseXML, xflToDoc } from '../src/xfl';
+import { resolveLayer } from '../src/evaluate';
+import { fromActionScript, loops, motionCurves, parseEdges, parseXML, xflToDoc } from '../src/xfl';
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
@@ -105,7 +106,9 @@ describe('FLA / XFL import', () => {
     expect(stroke.style).toMatchObject({ stroke: '#00ff00', strokeWidth: 2, cap: 'butt', fill: null });
 
     const k0 = ball.keyframes[0];
-    expect(k0.tween).toMatchObject({ type: 'classic', ease: 'easeIn', spins: 1 });
+    // acceleration -50: starts fast, half strength (an exact cubic Bezier).
+    expect(k0.tween).toMatchObject({ type: 'classic', ease: 'custom', spins: 1 });
+    expect(k0.tween?.curve.map((v) => Math.round(v * 1000) / 1000)).toEqual([0.333, 0.5, 0.667, 0.833]);
     expect(k0.label).toBe('start');
     expect(k0.script).toBe('stop();\ngotoAndPlay("start");');
     const i0 = k0.elements[0] as InstanceEl;
@@ -127,6 +130,49 @@ describe('FLA / XFL import', () => {
     const r = fromActionScript('stop();\nbtn.addEventListener(MouseEvent.CLICK, go);');
     expect(r.whole).toBe(false);
     expect(r.script.startsWith('stop();\n// ActionScript from Animate (not run):\n// stop();')).toBe(true);
+  });
+
+  it('turns CC motion tweens into keyframes', async () => {
+    const kf = (t: number, v: number) => `<Keyframe anchor="0,${v}" next="0,${v}" previous="0,${v}" roving="0" timevalue="${t}"/>`;
+    const prop = (id: string, ...k: string[]) => `<Property enabled="1" id="${id}" ignoreTimeMap="0">${k.join('')}</Property>`;
+    const dom = `<DOMDocument xmlns="http://ns.adobe.com/xfl/2008/" width="200" height="200" frameRate="24">
+      <symbols><Include href="Ball.xml"/></symbols>
+      <timelines><DOMTimeline name="Scene 1"><layers><DOMLayer name="L" animationType="motion object"><frames>
+        <DOMFrame index="0" duration="11" tweenType="motion object" isMotionObject="true">
+          <motionObjectXML><AnimationCore TimeScale="24000" Version="1" duration="11000"><TimeMap strength="0" type="Quadratic"/>
+            <PropertyContainer id="headContainer"><PropertyContainer id="Basic_Motion">
+              ${prop('Motion_X', kf(0, 0), kf(5000, 50), kf(10000, 50))}${prop('Motion_Y', kf(0, 0), kf(5000, 0), kf(10000, 20))}${prop('Rotation_Z', kf(0, 0), kf(10000, 90))}
+            </PropertyContainer><PropertyContainer id="Colors">${prop('Alpha_Amount', kf(0, 100), kf(10000, 0))}</PropertyContainer></PropertyContainer>
+          </AnimationCore></motionObjectXML>
+          <elements><DOMSymbolInstance libraryItemName="Shapes/Ball"><matrix><Matrix tx="10" ty="20"/></matrix></DOMSymbolInstance></elements>
+        </DOMFrame></frames></DOMLayer></layers></DOMTimeline></timelines></DOMDocument>`;
+    const { doc, notes } = await xflToDoc(new Map([['DOMDocument.xml', enc(dom)], ['LIBRARY/Ball.xml', enc(BALL)]]));
+    expect(notes).toEqual([]);
+    const layer = doc.scenes[0].timeline.layers[0];
+    // Linear curves: keyframes where any property has one, joined by linear classic tweens.
+    expect(layer.keyframes.map((k) => k.frame)).toEqual([0, 5, 10]);
+    expect(layer.keyframes[0].tween).toMatchObject({ type: 'classic', ease: 'linear' });
+    const at = (f: number) => resolveLayer(layer, f).elements[0] as InstanceEl;
+    expect(at(5).tf).toMatchObject({ x: 60, y: 20, r: 45 });
+    expect(at(10).tf).toMatchObject({ x: 60, y: 40, r: 90 });
+    expect(at(10).fx.alpha).toBe(0);
+    expect(at(2).tf?.x).toBeCloseTo(30);
+  });
+
+  it('moves along a curved motion path at constant speed', () => {
+    // Values Animate published for this path (a real file, checked against its SWF).
+    const ac = parseXML(`<AnimationCore TimeScale="24000" duration="510000"><TimeMap strength="0" type="Quadratic"/>
+      <PropertyContainer id="headContainer"><PropertyContainer id="Basic_Motion">
+        <Property id="Motion_X"><Keyframe anchor="0,0" next="169497,-726.4" previous="0,0" timevalue="0"/><Keyframe anchor="0,-588.05" next="0,-588.05" previous="-169496,-487.65" timevalue="509000"/></Property>
+        <Property id="Motion_Y"><Keyframe anchor="0,0" next="169497,-172.05" previous="0,0" timevalue="0"/><Keyframe anchor="0,-372.05" next="0,-372.05" previous="-169496,-208" timevalue="509000"/></Property>
+      </PropertyContainer></PropertyContainer></AnimationCore>`);
+    const m = motionCurves(ac.c[0], 510);
+    expect(m.linear).toBe(false);
+    for (const [f, x, y] of [[50, -72.7, -17.55], [250, -360.6, -99.15], [400, -545.45, -216.1]]) {
+      const [px, py] = m.pos(f);
+      expect(Math.abs(px - x)).toBeLessThan(0.2);
+      expect(Math.abs(py - y)).toBeLessThan(0.2);
+    }
   });
 
   it('explains files that are not XFL', async () => {
