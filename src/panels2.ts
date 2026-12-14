@@ -9,7 +9,7 @@ import { cubicBezierEase } from './geometry';
 import { icon } from './icons';
 import { computePeaks, getSound, loadImageSize, readFileAsDataUrl } from './media';
 import { showContextMenu } from './menubar';
-import { createTimeline, defaultFx, etf, findSymbol, insertKeyframe, keyframeAt, uid, uniqueName, walkElements, type Doc, type InstanceEl, type Layer, type LibraryItem, type SymbolItem, type Timeline } from './model';
+import { createTimeline, defaultFx, etf, findSymbol, insertKeyframe, keyframeAt, uid, uniqueName, walkElements, type Doc, type Element, type InstanceEl, type Layer, type LibraryItem, type SymbolItem, type Timeline } from './model';
 import { findItem } from './model';
 import { renderTimeline, timelineBounds } from './render';
 import { panel, type Services } from './panels';
@@ -92,35 +92,102 @@ export async function importFiles(app: App, files: File[], toStage: boolean): Pr
 /**
  * Photoshop files come in as a graphic symbol with one timeline layer per
  * Photoshop layer (same order, names, positions and visibility; opacity is
- * baked in), placed where the PSD's canvas sits on the stage.
+ * baked in), placed where the PSD's canvas sits on the stage. Groups become
+ * folders and type layers editable text. A layer with layer styles or a blend
+ * mode is wrapped in a movie clip that carries them as filters, a tint and a
+ * blend mode, as Animate does.
  */
 async function importPsdFile(app: App, file: File, base: string, toStage: boolean): Promise<void> {
-  const { readPSD } = await import('./psd');
+  const { readPSD, psdBlend, psdEffects, psdTextElement } = await import('./psd');
   const psd = readPSD(new Uint8Array(await file.arrayBuffer()));
   const pics = psd.layers.length
     ? psd.layers
     : psd.composite
-      ? [{ name: base, left: 0, top: 0, width: psd.width, height: psd.height, hidden: false, rgba: psd.composite }]
+      ? [{ name: base, left: 0, top: 0, width: psd.width, height: psd.height, hidden: false, rgba: psd.composite, blend: 'norm', group: null }]
       : [];
   if (!pics.length) return app.notify(`${file.name}: no pixel layers to import`);
   const folder = uniqueName(app.doc, base);
-  const bitmaps: LibraryItem[] = [];
+  const items: LibraryItem[] = [];
+  const notes = new Set<string>();
   const tl = createTimeline(1, 'Layer');
   tl.layers = [];
+  const owner: (number | null)[] = [];
   for (const l of pics) {
-    const c = document.createElement('canvas');
-    c.width = l.width;
-    c.height = l.height;
-    (c.getContext('2d') as CanvasRenderingContext2D).putImageData(new ImageData(new Uint8ClampedArray(l.rgba), l.width, l.height), 0, 0);
-    const item: LibraryItem = { id: uid('bmp'), kind: 'bitmap', name: `${l.name}.png`, folder, src: c.toDataURL('image/png'), width: l.width, height: l.height };
-    bitmaps.push(item);
+    let el: Element;
+    if ('text' in l && l.text) {
+      el = psdTextElement(l.text, uid('e'));
+      if (l.text.mixed) notes.add('mixed styles inside one text layer (the first style is used)');
+    } else {
+      if (l.width <= 0 || l.height <= 0) continue;
+      const c = document.createElement('canvas');
+      c.width = l.width;
+      c.height = l.height;
+      (c.getContext('2d') as CanvasRenderingContext2D).putImageData(new ImageData(new Uint8ClampedArray(l.rgba), l.width, l.height), 0, 0);
+      const item: LibraryItem = { id: uid('bmp'), kind: 'bitmap', name: `${l.name}.png`, folder, src: c.toDataURL('image/png'), width: l.width, height: l.height };
+      items.push(item);
+      el = { id: uid('e'), kind: 'bitmap', assetId: item.id, w: l.width, h: l.height, tf: etf(l.left, l.top) };
+    }
+    const fx = 'effects' in l && l.effects ? psdEffects(l.effects) : null;
+    const bl = psdBlend(l.blend);
+    if (bl.unsupported) notes.add(`blend mode ${bl.unsupported}`);
+    fx?.notes.forEach((n) => notes.add(n));
+    if (fx?.filters.length || fx?.tint || bl.blend) {
+      // A movie clip carries the styles.
+      const mc: SymbolItem = { id: uid('sym'), kind: 'symbol', name: uniqueName(app.doc, `${base} ${l.name}`), type: 'movieclip', folder, timeline: createTimeline(1, l.name) };
+      mc.timeline.layers[0].keyframes[0].elements = [el];
+      items.push(mc);
+      const inst: InstanceEl = { id: uid('e'), kind: 'instance', symbolId: mc.id, loop: 'loop', firstFrame: 0, fx: defaultFx(), tf: etf() };
+      if (fx?.filters.length) inst.filters = fx.filters;
+      if (fx?.tint) {
+        inst.fx.tint = fx.tint.color;
+        inst.fx.tintAmount = fx.tint.amount;
+      }
+      if (bl.blend) inst.blend = bl.blend;
+      el = inst;
+    }
     const layer = createTimeline(1, l.name).layers[0];
     layer.visible = !l.hidden;
-    layer.keyframes[0].elements = [{ id: uid('e'), kind: 'bitmap', assetId: item.id, w: l.width, h: l.height, tf: etf(l.left, l.top) }];
+    layer.keyframes[0].elements = [el];
     tl.layers.push(layer);
+    owner.push(l.group);
+  }
+  // Groups become folders, each just above the top layer it holds.
+  const folders = new Map<number, Layer>();
+  for (const [i, g] of psd.groups.entries()) {
+    const f = createTimeline(1, g.name).layers[0];
+    f.type = 'folder';
+    f.keyframes[0].elements = [];
+    f.visible = !g.hidden;
+    if (!g.open) f.collapsed = true;
+    folders.set(i, f);
+  }
+  const inGroup = (g: number | null, target: number): boolean => {
+    for (let k = 0; g !== null && k < 64; k++) {
+      if (g === target) return true;
+      g = psd.groups[g]?.parent ?? null;
+    }
+    return false;
+  };
+  tl.layers.forEach((layer, i) => {
+    const g = owner[i];
+    if (g !== null && folders.has(g)) layer.folderId = folders.get(g)?.id ?? null;
+  });
+  // Inner groups first, so outer folders land above them.
+  for (const i of [...folders.keys()].sort((a, b) => b - a)) {
+    const f = folders.get(i) as Layer;
+    const p = psd.groups[i].parent;
+    if (p !== null && folders.has(p)) f.folderId = folders.get(p)?.id ?? null;
+    let last = -1;
+    tl.layers.forEach((layer, k) => {
+      const lg = owner[k] ?? null;
+      if (layer.type === 'folder' ? [...folders.entries()].some(([gi, fl]) => fl === layer && inGroup(gi, i) && gi !== i) : inGroup(lg, i)) last = k;
+    });
+    if (last < 0) continue;
+    tl.layers.splice(last + 1, 0, f);
+    owner.splice(last + 1, 0, null);
   }
   const sym: SymbolItem = { id: uid('sym'), kind: 'symbol', name: uniqueName(app.doc, base), type: 'graphic', folder: '', timeline: tl };
-  app.edit(`Import ${file.name}`, () => app.doc.library.push(...bitmaps, sym));
+  app.edit(`Import ${file.name}`, () => app.doc.library.push(...items, sym));
   if (toStage) {
     const layer = app.layer;
     const id = uid('i');
@@ -132,7 +199,7 @@ async function importPsdFile(app: App, file: File, base: string, toStage: boolea
     app.selection = [{ layerId: layer.id, id }];
     app.emit('ui');
   }
-  if (pics.length > 1) app.notify(`${file.name}: ${pics.length} layers imported into the symbol “${sym.name}”`);
+  if (pics.length > 1 || notes.size) app.notify(`${file.name}: ${pics.length} layers imported into the symbol “${sym.name}”${notes.size ? `. Not carried over exactly: ${[...notes].join('; ')}` : ''}`);
 }
 
 /** SVG files come in as editable shapes inside a new graphic symbol. */
