@@ -75,9 +75,9 @@ Status: **Same**: works the way the manual describes. **Different**: works, but 
 | Loop, Play Once, Single Frame, first frame; Frame Picker | Same | |
 | Library folders, search, previews, use counts, safe delete | Same | |
 | Import to Stage / Library: PNG, JPEG, SVG, audio | Same | SVG keeps blurs, shadows, colour changes and blend modes. |
-| Import PSD / AI layers | Different | PSD (8-bit RGB or greyscale) comes in as a graphic symbol with one layer per Photoshop layer; adjustment layers, layer effects and text stay flattened. AI (and PDF) files come in as editable shapes from the PDF copy Illustrator saves inside them: fills, strokes, CMYK and spot colours, gradients, clipping, opacity and hidden layers. Text comes in as text fields, AI layers become timeline layers (hidden ones stay hidden), and opacity masks become soft mask layers. Files saved without “Create PDF Compatible File” can't be read. |
+| Import PSD / AI layers | Different | PSD (8-bit RGB or greyscale) comes in as a graphic symbol with one layer per Photoshop layer. Groups become folders and type layers editable text. Drop shadow, outer glow, bevel, colour overlay and stroke become filters and a tint on a movie clip per layer, with its blend mode; adjustment layers and other layer styles (inner shadow and glow, gradient and pattern overlay, satin) are flattened or reported. AI (and PDF) files come in as editable shapes from the PDF copy Illustrator saves inside them: fills, strokes, CMYK and spot colours, gradients, clipping, opacity and hidden layers. Text comes in as text fields, AI layers become timeline layers (hidden ones stay hidden), and opacity masks become soft mask layers. Files saved without “Create PDF Compatible File” can't be read. |
 | Relinking missing media | Missing | Media is stored inside the project file, so nothing can go missing. |
-| FLA / XFL | Different | File › Open Animate File (FLA) and Open Animate Folder (XFL) open documents saved by Flash CS5 or later and Animate: shapes, symbols, bitmaps, sounds, text, layers (folders, masks, guides), labels, and classic and shape tweens. CC-style motion tweens keep their first frame, motion guides are dropped, TLF text and components are skipped, and only simple ActionScript (stop, play, goto, trace) runs. CelLoop saves in its own format (.celloop or an uncompressed folder). |
+| FLA / XFL | Same | File › Open Animate File (FLA) and Open Animate Folder (XFL) open documents saved by Flash CS5 or later and Animate: shapes, symbols, bitmaps, sounds, text (including TLF), layers (folders, masks, guides, classic motion guides), labels, classic and shape tweens, and CC motion tweens (eases and curved paths play as in Animate; spring eases are approximated). Components are skipped, and only simple ActionScript (stop, play, goto, trace) runs. File › Export › Save as Animate FLA writes a document Animate opens: classic and shape tweens stay tweens; eases Animate has no classic form for, motion paths, layer transforms and parenting are written frame by frame. |
 
 ## Characters (chapters 19–21)
 
@@ -99,10 +99,10 @@ Status: **Same**: works the way the manual describes. **Different**: works, but 
 | Camera: pan, zoom, rotate | Same | |
 | Layer depth and parallax | Same | |
 | 3D Rotation (W) and 3D Translation (G) | Different | 3D Rotation is Shift+W, because W is Asset Warp. Works on movie clips with perspective angle and vanishing point. HTML5 Canvas publishing draws 3D clips in true perspective. |
-| Layer masks, animated masks, guide layers | Same | CelLoop also has soft masks: a mask whose brightness sets the opacity (Layer Properties), which Animate only offers through code. |
+| Layer masks, animated masks, guide layers, classic motion guides | Same | CelLoop also has soft masks: a mask whose brightness sets the opacity (Layer Properties), which Animate only offers through code. |
 | Filters: blur, drop shadow, glow, adjust colour | Same | |
 | Filters: bevel, gradient glow, gradient bevel | Same | Inner, outer and full, with knockout. Gradient stops are editable. Tweens between keyframes. |
-| Colour effects: alpha, brightness, tint | Same | |
+| Colour effects: alpha, brightness, tint, advanced | Same | |
 | Blend modes (multiply, screen, overlay, lighten, darken, difference, add, subtract, invert and more) | Same | |
 | Align, distribute, match size, align to stage | Same | |
 | Snap to grid, guides and objects; rulers | Same | |
@@ -138,5 +138,5 @@ Both happened because the tool keys were never passed to the tools.
 
 ## Still missing
 
-SWF and AIR publishing: Flash is no longer supported by browsers. CelLoop opens FLA/XFL files but saves in its own format.
+SWF and AIR publishing: Flash is no longer supported by browsers. CelLoop opens FLA/XFL files and can save a copy as an FLA.
 Relinking media isn't needed, because media is stored inside the project file.
